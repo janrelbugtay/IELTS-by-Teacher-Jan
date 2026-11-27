@@ -741,11 +741,15 @@ export async function awardStudentWallet(options: {
   let nextDollars = Math.max(0, dollarsDelta);
   let nextGems = Math.max(0, gemsDelta);
 
+  const INFINITE_THRESHOLD = 90000000;
+  let prevDollars = 0;
+  let prevGems = 0;
+
   if (typeof window !== 'undefined') {
-    const prevDollars = parseInt(localStorage.getItem('eraverse_dollars_v2') || '0', 10) || 0;
-    const prevGems = parseInt(localStorage.getItem('eraverse_gems_v2') || '0', 10) || 0;
-    nextDollars = Math.max(0, prevDollars + dollarsDelta);
-    nextGems = Math.max(0, prevGems + gemsDelta);
+    prevDollars = parseInt(localStorage.getItem('eraverse_dollars_v2') || '0', 10) || 0;
+    prevGems = parseInt(localStorage.getItem('eraverse_gems_v2') || '0', 10) || 0;
+    nextDollars = prevDollars >= INFINITE_THRESHOLD ? prevDollars : Math.max(0, prevDollars + dollarsDelta);
+    nextGems = prevGems >= INFINITE_THRESHOLD ? prevGems : Math.max(0, prevGems + gemsDelta);
     try {
       localStorage.setItem('eraverse_dollars_v2', String(nextDollars));
       localStorage.setItem('eraverse_gems_v2', String(nextGems));
@@ -759,7 +763,7 @@ export async function awardStudentWallet(options: {
       const userRef = doc(db, 'users', uid);
       const snap = await getDoc(userRef);
       const existingData = snap.exists() ? snap.data() : {};
-      const currentDollars =
+      const fsDollars =
         typeof existingData?.dollars === 'number'
           ? existingData.dollars
           : typeof existingData?.eraDollars === 'number'
@@ -767,7 +771,7 @@ export async function awardStudentWallet(options: {
           : typeof existingData?.eraverseAvatar?.eraDollars === 'number'
           ? existingData.eraverseAvatar.eraDollars
           : 0;
-      const currentGems =
+      const fsGems =
         typeof existingData?.eraGems === 'number'
           ? existingData.eraGems
           : typeof existingData?.gems === 'number'
@@ -776,17 +780,20 @@ export async function awardStudentWallet(options: {
           ? existingData.points
           : 0;
 
-      nextDollars = Math.max(0, currentDollars + dollarsDelta);
-      nextGems = Math.max(0, currentGems + gemsDelta);
+      const baseDollars = Math.max(prevDollars, fsDollars);
+      const baseGems = Math.max(prevGems, fsGems);
+
+      nextDollars = baseDollars >= INFINITE_THRESHOLD ? baseDollars : Math.max(0, baseDollars + dollarsDelta);
+      nextGems = baseGems >= INFINITE_THRESHOLD ? baseGems : Math.max(0, baseGems + gemsDelta);
 
       const updates: Record<string, any> = {
-        dollars: dollarsDelta !== 0 ? increment(dollarsDelta) : currentDollars,
-        eraDollars: dollarsDelta !== 0 ? increment(dollarsDelta) : currentDollars,
+        dollars: nextDollars,
+        eraDollars: nextDollars,
         updatedAt: Date.now()
       };
-      if (gemsDelta !== 0) {
-        updates.eraGems = increment(gemsDelta);
-        updates.gems = increment(gemsDelta);
+      if (gemsDelta !== 0 || nextGems > 0) {
+        updates.eraGems = nextGems;
+        updates.gems = nextGems;
       }
       if (xpDelta !== 0) {
         updates.xp = increment(xpDelta);

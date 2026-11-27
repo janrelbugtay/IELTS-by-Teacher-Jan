@@ -228,27 +228,39 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
         }
       } else if (e.data.type === 'BUBBLE_ISLAND_CORRECT') {
         // Award +5 Gems & +$5 Era Dollars per correct bubble/sentence in Bubble Island
-        awardStudentWallet({
-          userId: effectiveUid,
-          dollarsDelta: 5,
-          gemsDelta: 5,
-          xpDelta: 15
-        }).catch(() => {});
-        if (onWalletReward && activeBubbleGame) {
-          onWalletReward(5, 15, 5, `Bubble Island: ${activeBubbleGame.title}`);
+        if (onWalletReward) {
+          onWalletReward(
+            5,
+            15,
+            5,
+            `Bubble Island: ${activeBubbleGame?.title || 'Correct Answer'}`
+          );
+        } else {
+          awardStudentWallet({
+            userId: effectiveUid,
+            dollarsDelta: 5,
+            gemsDelta: 5,
+            xpDelta: 15
+          }).catch(() => {});
         }
       } else if (e.data.type === 'BUBBLE_ISLAND_WIN') {
         // Completion bonus when finishing Bubble Island round
         const bonusDollars = 25;
         const bonusGems = 30;
-        awardStudentWallet({
-          userId: effectiveUid,
-          dollarsDelta: bonusDollars,
-          gemsDelta: bonusGems,
-          xpDelta: 60
-        }).catch(() => {});
-        if (onWalletReward && activeBubbleGame) {
-          onWalletReward(bonusGems, 60, bonusDollars, `Completed Bubble Island: ${activeBubbleGame.title}`);
+        if (onWalletReward) {
+          onWalletReward(
+            bonusGems,
+            60,
+            bonusDollars,
+            `Completed Bubble Island: ${activeBubbleGame?.title || 'Round Win'}`
+          );
+        } else {
+          awardStudentWallet({
+            userId: effectiveUid,
+            dollarsDelta: bonusDollars,
+            gemsDelta: bonusGems,
+            xpDelta: 60
+          }).catch(() => {});
         }
       }
     };

@@ -461,6 +461,9 @@ interface EraFishingClubModalProps {
   eraDollars: number;
   eraGems: number;
   onEarnDollars: (dollarsAdded: number, xpAdded: number, summaryText: string) => void;
+  caughtFishBasket?: FishSpeciesSpec[];
+  onSellFish?: (fishIndex: number) => void;
+  onSellAllFish?: () => void;
   onCastFishingPoleIn3D?: () => void;
   onOpenEraShop?: () => void;
 }
@@ -473,6 +476,10 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   baitCount,
   onUpdateBaitCount,
   eraDollars,
+  onEarnDollars,
+  caughtFishBasket = [],
+  onSellFish,
+  onSellAllFish,
   onCastFishingPoleIn3D
 }) => {
   const autoDetectedCourse = useMemo(
@@ -595,6 +602,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     if (chosen?.isCorrect) {
       playGameSfx('correct');
       onUpdateBaitCount(baitCount + 2);
+      onEarnDollars(2, 15, `Correct ${activeCourse} Quiz Answer! +2 Bait 🪱 & +$2 Era Dollars 💵!`);
     } else {
       playGameSfx('wrong');
     }
@@ -612,15 +620,21 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const isChosenCorrect =
     isAnswerSubmitted && selectedOption !== null && displayedOptions[selectedOption]?.isCorrect;
   const correctOptionText = displayedOptions.find((o) => o.isCorrect)?.text || '';
+  const totalBasketDollars = caughtFishBasket.reduce(
+    (sum, item) => sum + (item.isTrash ? 0 : Math.max(0, item.price)),
+    0
+  );
+  const formattedDollars =
+    eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
         {/* Clean, minimal header */}
-        <div className="bg-gradient-to-r from-teal-700 to-cyan-600 px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-gradient-to-r from-teal-700 to-cyan-600 px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <span className="text-2xl">🎣</span>
-            <h2 className="text-lg font-black tracking-tight">Fishing Bait Quiz</h2>
+            <h2 className="text-lg font-black tracking-tight">Fishing Quiz & Fish Market</h2>
             <div className="flex items-center gap-1.5 bg-slate-950/30 border border-white/20 rounded-xl px-2.5 py-1">
               <GraduationCap className="w-3.5 h-3.5 text-cyan-200" />
               <select
@@ -650,7 +664,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
 
             <div className="bg-slate-950/35 border border-white/20 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
               <span className="text-sm">💵</span>
-              <span className="text-sm font-black">${eraDollars.toLocaleString()}</span>
+              <span className="text-sm font-black tabular-nums">{formattedDollars}</span>
             </div>
 
             <button
@@ -663,8 +677,66 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
           </div>
         </div>
 
-        {/* Clean Question Area — No unnecessary words */}
-        <div className="p-6">
+        {/* Scrollable Content */}
+        <div className="p-6 overflow-y-auto space-y-5">
+          {/* Caught Fish Basket — Instant 1-Click Selling for Era Dollars */}
+          {caughtFishBasket.length > 0 && (
+            <div className="p-4 rounded-2xl bg-emerald-50/80 border-2 border-emerald-400/70">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <div className="text-xs font-black uppercase tracking-wider text-emerald-800">
+                    🐟 Era Fish Market — Your Caught Fish Basket ({caughtFishBasket.length})
+                  </div>
+                  <div className="text-xs font-semibold text-emerald-700">
+                    Click any fish below or Sell All to add Era Dollars to your wallet!
+                  </div>
+                </div>
+                {onSellAllFish && (
+                  <button
+                    type="button"
+                    onClick={onSellAllFish}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md cursor-pointer shrink-0"
+                  >
+                    {totalBasketDollars > 0
+                      ? `💰 Sell All Fish (+$${totalBasketDollars} 💵)`
+                      : '🗑️ Clear Trash Basket ($0)'}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {caughtFishBasket.map((fish, idx) => {
+                  const isTrash = fish.isTrash || fish.price <= 0;
+                  return (
+                    <button
+                      key={`${fish.id}-${idx}`}
+                      type="button"
+                      onClick={() => onSellFish && onSellFish(idx)}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isTrash
+                          ? 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-800'
+                          : 'bg-white hover:bg-emerald-100 border-emerald-300 text-slate-800 shadow-xs'
+                      }`}
+                    >
+                      <span>{fish.emoji}</span>
+                      <span>{fish.name}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-black text-[11px] ${
+                          isTrash
+                            ? 'bg-rose-200/80 text-rose-900'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {isTrash ? 'Discard $0' : `Sell +$${fish.price}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Clean Question Area */}
           {currentQuestion && (
             <div>
               <h3 className="text-xl font-extrabold text-slate-900 leading-snug mb-5">
@@ -720,7 +792,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     isChosenCorrect ? (
                       <div className="flex items-center gap-2 text-emerald-700 font-extrabold text-sm">
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                        <span>Correct! +2 Bait 🪱 (Total: {baitCount} Bait)</span>
+                        <span>Correct! +2 Bait 🪱 & +$2 Era Dollars 💵!</span>
                       </div>
                     ) : (
                       <div className="text-rose-600 font-extrabold text-sm">
@@ -728,8 +800,8 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                       </div>
                     )
                   ) : (
-                    <span className="text-xs font-bold text-slate-400">
-                      Correct answer = +2 Bait 🪱
+                    <span className="text-xs font-bold text-slate-500">
+                      Correct answer = +2 Bait 🪱 & +$2 Era Dollars 💵
                     </span>
                   )}
                 </div>
@@ -765,15 +837,15 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
           )}
 
           {/* Compact $0 Trash & $1-$10 Fish Price Strip */}
-          <div className="mt-5 pt-4 border-t border-slate-100">
+          <div className="pt-4 border-t border-slate-100">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Fish className="w-3.5 h-3.5 text-cyan-600" />
-                Fish ($1 – $10) & Trash ($0)
+                Fish Market Prices ($1 – $10) & Trash ($0)
               </span>
               <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                Cast pole at the beach to catch fish
+                Catch fish at the beach & sell them here for Era Dollars
               </span>
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">

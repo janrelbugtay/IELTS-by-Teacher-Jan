@@ -1349,10 +1349,11 @@ export function EraVerse() {
     reelInFish: () => void;
     buyTicketAtBooth: () => void;
     boardCableCar: (freeReturnFallback?: boolean) => void;
+    launchParaglider: () => void;
     skipCableCarRide: () => void;
     teleportToCableCarStation: () => void;
     setTelescopePreset: (preset: 'city' | 'campus' | 'beach' | 'waterfall' | null) => void;
-    sitAtSummitBench: (bench: { seatX: number; seatZ: number; rotY: number }) => void;
+    sitAtSummitBench: (bench: { seatX: number; seatZ: number; rotY: number; label?: string }) => void;
   } | null>(null);
 
   const [activeBuildingModal, setActiveBuildingModal] = useState<string | null>(null);
@@ -1439,50 +1440,83 @@ export function EraVerse() {
     } catch {}
   };
 
-  // Mountain Cable Car ($5 Ticket Booth), Animated Ride & Walkable Summit Skywalk States
+  // Mountain Cable Car ($5 Ticket Booth), Animated Ride, Paraglider & Walkable Summit Skywalk States
   const [nearCableCarStation, setNearCableCarStation] = useState<'base' | 'summit' | null>(null);
   const [hasCableCarTicket, setHasCableCarTicket] = useState<boolean>(false);
   const hasCableCarTicketRef = useRef<boolean>(false);
   hasCableCarTicketRef.current = hasCableCarTicket;
-  const [cableCarRidePhase, setCableCarRidePhase] = useState<'idle' | 'ascending' | 'descending'>('idle');
+  const [cableCarRidePhase, setCableCarRidePhase] = useState<'idle' | 'ascending' | 'descending' | 'paragliding'>('idle');
   const [cableCarElevationMeters, setCableCarElevationMeters] = useState<number>(120);
   const [isAtMountainSummit, setIsAtMountainSummit] = useState<boolean>(false);
   const [nearSummitTelescope, setNearSummitTelescope] = useState<boolean>(false);
   const [activeTelescopeView, setActiveTelescopeView] = useState<'city' | 'campus' | 'beach' | 'waterfall' | null>(null);
-  const [nearSummitBench, setNearSummitBench] = useState<{ seatX: number; seatZ: number; rotY: number } | null>(null);
+  const [nearSummitBench, setNearSummitBench] = useState<{ seatX: number; seatZ: number; rotY: number; label?: string } | null>(null);
   const [nearSummitCafe, setNearSummitCafe] = useState<boolean>(false);
+  const [nearParagliderPad, setNearParagliderPad] = useState<boolean>(false);
+  const [showSkyCafeModal, setShowSkyCafeModal] = useState<boolean>(false);
+  const [skyCafeDrinkId, setSkyCafeDrinkId] = useState<string>('latte');
+  const [skyCafeGreetingIdx, setSkyCafeGreetingIdx] = useState<number>(0);
+  const [skyCafeDetailIdx, setSkyCafeDetailIdx] = useState<number>(0);
+  const [skyCafeOrderReceipt, setSkyCafeOrderReceipt] = useState<{
+    drinkName: string;
+    emoji: string;
+    studentLine: string;
+    baristaReply: string;
+  } | null>(null);
 
-  const isSuperAdminTeacherJan = Boolean(
+  const [caughtFishBasket, setCaughtFishBasket] = useState<FishSpeciesSpec[]>(() => {
+    try {
+      const raw = localStorage.getItem('eraverse_fish_basket_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_e) {}
+    return [];
+  });
+
+  const INFINITE_ADMIN_BALANCE = 999999999;
+
+  const isInitialAdminTeacherJan = Boolean(
+    isAdmin ||
     user?.email?.toLowerCase().trim() === 'janrelbugtay03@gmail.com' ||
     user?.email?.toLowerCase().trim() === 'khaisangschool.edu.vn@gmail.com' ||
     user?.uid === 'bDxlNzABwrPrse6l2LmS1CcLxcJ2' ||
-    (isAdmin && (
-      (user?.displayName && user.displayName.toLowerCase().includes('teacher jan')) ||
-      (user?.displayName && user.displayName.toLowerCase().includes('teacher')) ||
-      (user?.email && user.email.toLowerCase().includes('janrel'))
-    ))
+    (user?.displayName && user.displayName.toLowerCase().includes('teacher jan')) ||
+    (user?.email && user.email.toLowerCase().includes('janrel'))
   );
 
   const [eraGems, setEraGems] = useState<number>(() => {
+    if (isInitialAdminTeacherJan) return INFINITE_ADMIN_BALANCE;
     try {
       const saved = localStorage.getItem('eraverse_gems_v2');
-      if (saved !== null) return Math.max(0, parseInt(saved, 10) || 0);
-      return isSuperAdminTeacherJan ? 1000 : 0;
+      if (saved !== null) {
+        const parsed = Math.max(0, parseInt(saved, 10) || 0);
+        return parsed >= 90000000 ? 0 : parsed;
+      }
+      return 0;
     } catch (_e) {
-      return isSuperAdminTeacherJan ? 1000 : 0;
+      return 0;
     }
   });
   const [eraDollars, setEraDollars] = useState<number>(() => {
+    if (isInitialAdminTeacherJan) return INFINITE_ADMIN_BALANCE;
     try {
       const saved = localStorage.getItem('eraverse_dollars_v2');
-      if (saved !== null) return Math.max(0, parseInt(saved, 10) || 0);
-      return isSuperAdminTeacherJan ? 1000 : 25;
+      if (saved !== null) {
+        const parsed = Math.max(0, parseInt(saved, 10) || 0);
+        return parsed >= 90000000 ? 25 : parsed;
+      }
+      return 25;
     } catch (_e) {
-      return isSuperAdminTeacherJan ? 1000 : 25;
+      return 25;
     }
   });
+  const eraGemsRef = useRef<number>(eraGems);
+  eraGemsRef.current = eraGems;
   const eraDollarsRef = useRef<number>(eraDollars);
   eraDollarsRef.current = eraDollars;
+  const lastLocalWalletMutationRef = useRef<number>(0);
   const [ownedShopItems, setOwnedShopItems] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('eraverse_owned_shop_items');
@@ -1576,16 +1610,46 @@ export function EraVerse() {
 
   const allPracticeTests = useMemo(() => getIeltsPracticeTests(), []);
 
+  const isSuperAdminTeacherJan = Boolean(
+    isInitialAdminTeacherJan ||
+    playerProfile.id === 'teacher-jan' ||
+    playerProfile.cohort === 'TEACHER (SUPER ADMIN)' ||
+    playerProfile.name?.toLowerCase().trim() === 'teacher jan'
+  );
+  const isSuperAdminTeacherJanRef = useRef<boolean>(isSuperAdminTeacherJan);
+  isSuperAdminTeacherJanRef.current = isSuperAdminTeacherJan;
+
+  // Ensure Admin Teacher Jan always has infinite Era Gems & Era Dollars
+  useEffect(() => {
+    if (isSuperAdminTeacherJan) {
+      if (eraGems < INFINITE_ADMIN_BALANCE) {
+        eraGemsRef.current = INFINITE_ADMIN_BALANCE;
+        setEraGems(INFINITE_ADMIN_BALANCE);
+      }
+      if (eraDollars < INFINITE_ADMIN_BALANCE) {
+        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
+        setEraDollars(INFINITE_ADMIN_BALANCE);
+      }
+    }
+  }, [isSuperAdminTeacherJan, eraGems, eraDollars]);
+
   // Helper to persist EraVerse character customizations + Era Gems + Era Dollars + owned items to both Firestore (`users/{uid}`) and localStorage
   const persistAvatarCustomization = (
     profileToSave: typeof playerProfile,
-    nextGems = eraGems,
+    nextGems = eraGemsRef.current,
     nextOwned = ownedShopItems,
-    nextDollars = eraDollars
+    nextDollars = eraDollarsRef.current
   ) => {
     const targetUid = profileToSave.realUserId || user?.uid || localStorage.getItem('studentUid') || '';
-    const effectiveGems = Math.max(0, Number(nextGems) || 0);
-    const effectiveDollars = Math.max(0, Number(nextDollars) || 0);
+    const isJanProfile =
+      isSuperAdminTeacherJanRef.current ||
+      profileToSave.id === 'teacher-jan' ||
+      profileToSave.cohort === 'TEACHER (SUPER ADMIN)' ||
+      profileToSave.name?.toLowerCase().trim() === 'teacher jan';
+    const effectiveGems = isJanProfile ? INFINITE_ADMIN_BALANCE : Math.max(0, Number(nextGems) || 0);
+    const effectiveDollars = isJanProfile ? INFINITE_ADMIN_BALANCE : Math.max(0, Number(nextDollars) || 0);
+    lastLocalWalletMutationRef.current = Date.now();
+
     const avatarPayload = {
       ...profileToSave,
       name: profileToSave.name,
@@ -1635,11 +1699,110 @@ export function EraVerse() {
           eraGems: effectiveGems,
           eraDollars: effectiveDollars,
           gems: effectiveGems,
-          dollars: effectiveDollars
+          dollars: effectiveDollars,
+          updatedAt: Date.now()
         },
         { merge: true }
       ).catch(() => {});
     }
+  };
+
+  // Unified currency updater for selling fish, answering questions, collecting campus coins/gems, and buying items
+  const awardPlayerCurrency = (dollarsDelta: number, gemsDelta = 0, xpDelta = 0) => {
+    const isJan = isSuperAdminTeacherJanRef.current;
+    const nextDollars = isJan
+      ? INFINITE_ADMIN_BALANCE
+      : Math.max(0, eraDollarsRef.current + dollarsDelta);
+    const nextGems = isJan
+      ? INFINITE_ADMIN_BALANCE
+      : Math.max(0, eraGemsRef.current + gemsDelta);
+
+    eraDollarsRef.current = nextDollars;
+    eraGemsRef.current = nextGems;
+    lastLocalWalletMutationRef.current = Date.now();
+    setEraDollars(nextDollars);
+    setEraGems(nextGems);
+    if (xpDelta !== 0) {
+      setXp((prev) => Math.max(0, prev + xpDelta));
+    }
+    persistAvatarCustomization(playerProfile, nextGems, ownedShopItems, nextDollars);
+    return { nextDollars, nextGems };
+  };
+  const awardPlayerCurrencyRef = useRef(awardPlayerCurrency);
+  awardPlayerCurrencyRef.current = awardPlayerCurrency;
+
+  const updateFishBasketStorage = (nextBasket: FishSpeciesSpec[]) => {
+    setCaughtFishBasket(nextBasket);
+    try {
+      localStorage.setItem('eraverse_fish_basket_v1', JSON.stringify(nextBasket));
+    } catch (_e) {}
+  };
+  const caughtFishBasketRef = useRef<FishSpeciesSpec[]>(caughtFishBasket);
+  caughtFishBasketRef.current = caughtFishBasket;
+  const updateFishBasketStorageRef = useRef(updateFishBasketStorage);
+  updateFishBasketStorageRef.current = updateFishBasketStorage;
+
+  const sellSingleFishFromBasket = (index: number) => {
+    const item = caughtFishBasket[index];
+    if (!item) return;
+    const nextBasket = caughtFishBasket.filter((_, idx) => idx !== index);
+    updateFishBasketStorage(nextBasket);
+    if (activeCatchCard && activeCatchCard.id === item.id) {
+      setActiveCatchCard(null);
+    }
+    if (item.isTrash || item.price <= 0) {
+      soundEngine.playUiClick();
+      showToast(
+        `Discarded ${item.emoji} ${item.name} ($0)`,
+        'Removed $0 ocean trash from your fish basket!',
+        '#64748B'
+      );
+      return;
+    }
+    soundEngine.playGoalCheer();
+    awardPlayerCurrency(item.price, 0, item.xpReward || 10);
+    gameActionsRef.current?.showSpeechBubbleOnActor(
+      '__player__',
+      playerProfile.name,
+      `Sold ${item.emoji} ${item.name} for +$${item.price} 💵!`
+    );
+    showToast(
+      `Sold ${item.emoji} ${item.name} (+$${item.price} 💵)!`,
+      `Added +$${item.price} Era Dollars to your wallet!`,
+      '#10B981'
+    );
+  };
+
+  const sellAllFishFromBasket = () => {
+    if (caughtFishBasket.length === 0) return;
+    const totalDollars = caughtFishBasket.reduce(
+      (sum, f) => sum + (f.isTrash ? 0 : Math.max(0, f.price)),
+      0
+    );
+    const totalXp = caughtFishBasket.reduce(
+      (sum, f) => sum + (f.isTrash ? 0 : Math.max(0, f.xpReward || 10)),
+      0
+    );
+    const fishCount = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0).length;
+    updateFishBasketStorage([]);
+    setActiveCatchCard(null);
+    if (totalDollars <= 0) {
+      soundEngine.playUiClick();
+      showToast('Cleared Trash Basket ($0)', 'Cast your fishing pole to catch $1–$10 fish!', '#64748B');
+      return;
+    }
+    soundEngine.playGoalCheer();
+    awardPlayerCurrency(totalDollars, 0, totalXp);
+    gameActionsRef.current?.showSpeechBubbleOnActor(
+      '__player__',
+      playerProfile.name,
+      `Sold ${fishCount} fish at Era Fish Market for +$${totalDollars} 💵!`
+    );
+    showToast(
+      `Sold ${fishCount} Fish for +$${totalDollars} 💵 Era Dollars!`,
+      `Added +$${totalDollars} Era Dollars & +${totalXp} XP to your wallet!`,
+      '#10B981'
+    );
   };
 
   const toggleAppFullscreen = () => {
@@ -1736,9 +1899,18 @@ export function EraVerse() {
   useEffect(() => {
     const handleWalletSync = (ev: Event) => {
       const detail = (ev as CustomEvent).detail;
+      if (isSuperAdminTeacherJanRef.current) {
+        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
+        eraGemsRef.current = INFINITE_ADMIN_BALANCE;
+        setEraDollars(INFINITE_ADMIN_BALANCE);
+        setEraGems(INFINITE_ADMIN_BALANCE);
+        return;
+      }
       if (detail && typeof detail.dollars === 'number') {
+        eraDollarsRef.current = detail.dollars;
         setEraDollars(detail.dollars);
         if (typeof detail.gems === 'number') {
+          eraGemsRef.current = detail.gems;
           setEraGems(detail.gems);
         }
       }
@@ -1782,34 +1954,62 @@ export function EraVerse() {
       setOwnedShopItems(customLook.ownedShopItems);
     }
 
-    const resolvedGems =
-      typeof fsUserDoc?.eraGems === 'number'
-        ? fsUserDoc.eraGems
-        : typeof fsUserDoc?.gems === 'number'
-        ? fsUserDoc.gems
-        : typeof customLook?.eraGems === 'number'
-        ? customLook.eraGems
-        : null;
-    const resolvedDollars =
-      typeof fsUserDoc?.dollars === 'number'
-        ? fsUserDoc.dollars
-        : typeof fsUserDoc?.eraDollars === 'number'
-        ? fsUserDoc.eraDollars
-        : typeof customLook?.eraDollars === 'number'
-        ? customLook.eraDollars
-        : null;
+    const isMatchedTeacherJan =
+      isSuperAdminTeacherJanRef.current ||
+      matched.id === 'teacher-jan' ||
+      matched.cohort === 'TEACHER (SUPER ADMIN)' ||
+      matched.name?.toLowerCase().trim() === 'teacher jan';
 
-    if (resolvedGems !== null) {
-      setEraGems(resolvedGems);
-      try {
-        localStorage.setItem('eraverse_gems_v2', String(resolvedGems));
-      } catch (_e) {}
-    }
-    if (resolvedDollars !== null) {
-      setEraDollars(resolvedDollars);
-      try {
-        localStorage.setItem('eraverse_dollars_v2', String(resolvedDollars));
-      } catch (_e) {}
+    if (isMatchedTeacherJan) {
+      eraGemsRef.current = INFINITE_ADMIN_BALANCE;
+      eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
+      setEraGems(INFINITE_ADMIN_BALANCE);
+      setEraDollars(INFINITE_ADMIN_BALANCE);
+    } else if (Date.now() - lastLocalWalletMutationRef.current > 4000) {
+      const fsGems =
+        typeof fsUserDoc?.eraGems === 'number'
+          ? fsUserDoc.eraGems
+          : typeof fsUserDoc?.gems === 'number'
+          ? fsUserDoc.gems
+          : null;
+      const localGems =
+        typeof customLook?.eraGems === 'number'
+          ? customLook.eraGems
+          : parseInt(localStorage.getItem('eraverse_gems_v2') || '-1', 10);
+      const resolvedGems =
+        fsGems !== null || localGems >= 0
+          ? Math.max(fsGems ?? 0, localGems >= 0 && localGems < 90000000 ? localGems : 0)
+          : null;
+
+      const fsDollars =
+        typeof fsUserDoc?.dollars === 'number'
+          ? fsUserDoc.dollars
+          : typeof fsUserDoc?.eraDollars === 'number'
+          ? fsUserDoc.eraDollars
+          : null;
+      const localDollars =
+        typeof customLook?.eraDollars === 'number'
+          ? customLook.eraDollars
+          : parseInt(localStorage.getItem('eraverse_dollars_v2') || '-1', 10);
+      const resolvedDollars =
+        fsDollars !== null || localDollars >= 0
+          ? Math.max(fsDollars ?? 0, localDollars >= 0 && localDollars < 90000000 ? localDollars : 0)
+          : null;
+
+      if (resolvedGems !== null) {
+        eraGemsRef.current = resolvedGems;
+        setEraGems(resolvedGems);
+        try {
+          localStorage.setItem('eraverse_gems_v2', String(resolvedGems));
+        } catch (_e) {}
+      }
+      if (resolvedDollars !== null) {
+        eraDollarsRef.current = resolvedDollars;
+        setEraDollars(resolvedDollars);
+        try {
+          localStorage.setItem('eraverse_dollars_v2', String(resolvedDollars));
+        } catch (_e) {}
+      }
     }
 
     const femaleNames = [
@@ -3933,18 +4133,56 @@ export function EraVerse() {
       phaseOffset: number;
     }> = [];
     const cableCarSim = {
-      phase: 'idle' as 'idle' | 'ascending' | 'descending',
+      phase: 'idle' as 'idle' | 'ascending' | 'descending' | 'paragliding' | 'paraglider_landing',
       progress: 0,
+      paragliderSteer: 0,
+      landingTimer: 0,
+      landingX: -106.0,
+      landingZ: 14.0,
+      landingHeading: Math.PI / 2,
       isAtSummit: false,
       activeTelescope: null as 'city' | 'campus' | 'beach' | 'waterfall' | null,
       playerGondola: null as THREE.Group | null,
+      playerParaglider: null as THREE.Group | null,
+      landingEffectGroup: null as THREE.Group | null,
+      landingRingMesh: null as THREE.Mesh | null,
+      landingDustPuffs: [] as THREE.Mesh[],
       turnstileArm: null as THREE.Mesh | null,
       summitTurnstileArm: null as THREE.Mesh | null,
       attendantRoot: null as THREE.Group | null,
+      attendantRig: null as ReturnType<typeof buildCharacterAvatar> | null,
+      baristaRig: null as ReturnType<typeof buildCharacterAvatar> | null,
+      guideRig: null as ReturnType<typeof buildCharacterAvatar> | null,
+      windSockMesh: null as THREE.Group | null,
+      clerkSpeechTimer: 1.5,
+      clerkLineIdx: 0,
+      baristaSpeechTimer: 2.0,
+      baristaLineIdx: 0,
       startPos: new THREE.Vector3(-152, 6.4, 44),
       endPos: new THREE.Vector3(-196, 78.4, -18)
     };
     const swayingPalmCrowns: Array<{ group: THREE.Group; phase: number }> = [];
+
+    const SUMMIT_SEATS: Array<{ seatX: number; seatZ: number; rotY: number; label: string }> = [
+      // 2 Panoramic Glass Skywalk Viewing Benches
+      { seatX: -181.5, seatZ: -24.4, rotY: Math.PI, label: 'Skywalk City Bench' },
+      { seatX: -173.2, seatZ: -21.5, rotY: Math.PI / 2, label: 'Skywalk East Bench' },
+      // Table 1 (-196.0, -10.8) — 4 Summit Sky Cafe Chairs
+      { seatX: -196.0, seatZ: -9.35, rotY: Math.PI, label: 'Sky Cafe Chair #1' },
+      { seatX: -196.0, seatZ: -12.25, rotY: 0, label: 'Sky Cafe Chair #2' },
+      { seatX: -197.45, seatZ: -10.8, rotY: Math.PI / 2, label: 'Sky Cafe Chair #3' },
+      { seatX: -194.55, seatZ: -10.8, rotY: -Math.PI / 2, label: 'Sky Cafe Chair #4' },
+      // Table 2 (-196.0, -15.6) — 4 Summit Sky Cafe Chairs
+      { seatX: -196.0, seatZ: -14.15, rotY: Math.PI, label: 'Sky Cafe Chair #5' },
+      { seatX: -196.0, seatZ: -17.05, rotY: 0, label: 'Sky Cafe Chair #6' },
+      { seatX: -197.45, seatZ: -15.6, rotY: Math.PI / 2, label: 'Sky Cafe Chair #7' },
+      { seatX: -194.55, seatZ: -15.6, rotY: -Math.PI / 2, label: 'Sky Cafe Chair #8' },
+      // Table 3 (-191.8, -13.2) — 4 Summit Sky Cafe Chairs
+      { seatX: -191.8, seatZ: -11.75, rotY: Math.PI, label: 'Sky Cafe Chair #9' },
+      { seatX: -191.8, seatZ: -14.65, rotY: 0, label: 'Sky Cafe Chair #10' },
+      { seatX: -193.25, seatZ: -13.2, rotY: Math.PI / 2, label: 'Sky Cafe Chair #11' },
+      { seatX: -190.35, seatZ: -13.2, rotY: -Math.PI / 2, label: 'Sky Cafe Chair #12' }
+    ];
 
     const createStylizedTree = (tx: number, tz: number, scale = 1, addCollider = true) => {
       const tree = new THREE.Group();
@@ -4175,16 +4413,17 @@ export function EraVerse() {
     };
     buildNorthCitySkyline();
 
-    // B. WEST HORIZON (-X): Layered Snow-Capped Alpine Mountain Range, Pine Forests, Waterfall & Cable Car Observatory
+    // B. WEST HORIZON (-X): Layered Snow-Capped Alpine Mountain Range, Natural Gorge Waterfall, Cable Car, Summit Sky Cafe & Paraglider
     const buildWestMountainRange = () => {
       const mtnGroup = new THREE.Group();
       const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, flatShading: true });
       const rockMidMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.84, flatShading: true });
+      const rockWetMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.15, flatShading: true });
       const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.05, flatShading: true });
       const meadowFoothillMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85, flatShading: true });
 
       // Helper to build a faceted low-poly alpine peak with a crisp snow cap
-      const createAlpinePeak = (px: number, pz: number, radius: number, height: number, segments = 7, isMidTone = false) => {
+      const createAlpinePeak = (px: number, pz: number, radius: number, height: number, segments = 8, isMidTone = false) => {
         const peak = new THREE.Group();
         peak.position.set(px, 0, pz);
 
@@ -4209,22 +4448,21 @@ export function EraVerse() {
         mtnGroup.add(peak);
       };
 
-      // Front Foothill Ridge & Alpine Peaks (Kept West of the Cable Car corridor so peaks never clip or overhang the gondola)
+      // Background & Flanking Alpine Peaks (Positioned so no cone tip pokes through the walkable Y=72m Summit Deck!)
       const peakSpecs: Array<[number, number, number, number, number, boolean]> = [
         [-192, -98, 28, 56, 7, false],
         [-222, -74, 38, 84, 8, true],
         [-198, -52, 24, 52, 7, true],
-        [-212, -24, 22, 71.4, 8, false], // Main Summit Peak tucked cleanly beneath West side of Y=72m Summit Plaza
-        [-208, 0, 21, 52, 7, false],     // Waterfall Cliff Peak shifted West so Cable Car corridor has 25m+ open sky clearance
-        [-230, 14, 38, 94, 8, true],     // Grand Matterhorn Crown Peak
-        [-206, 38, 21, 54, 7, true],     // Shifted West of Base Station & Cable Line
+        [-228, -26, 30, 88, 8, false], // High Western Crown behind the Summit Observatory
+        [-230, 14, 38, 94, 8, true],   // Grand Matterhorn Crown Peak
+        [-206, 38, 21, 54, 7, true],   // Shifted West of Base Station & Cable Line
         [-215, 64, 34, 76, 7, false],
         [-192, 84, 24, 48, 6, true]
       ];
       peakSpecs.forEach(([px, pz, r, h, seg, mid]) => createAlpinePeak(px, pz, r, h, seg, mid));
 
       // Green Foothill Knolls along X = -178 (Kept clear of the Base Station & Cable Car Line)
-      [-82, -48, 20, 62, 82].forEach((fz, idx) => {
+      [-82, -48, 22, 62, 82].forEach((fz, idx) => {
         const knoll = new THREE.Mesh(
           new THREE.ConeGeometry(13 + (idx % 2) * 3, 15 + (idx % 3) * 3, 7),
           meadowFoothillMat
@@ -4233,71 +4471,170 @@ export function EraVerse() {
         mtnGroup.add(knoll);
       });
 
-      // Spruce & Pine Forest Belt at the base of the West Mountains (Optimized spacing & kept clear of Cable Car Station at Z = 36..54)
+      // Spruce & Pine Forest Belt at the base of the West Mountains
       for (let pz = -96; pz <= 84; pz += 11.5) {
-        if (Math.abs(pz) < 12 || (pz > 33 && pz < 55)) continue;
+        if (Math.abs(pz) < 14 || (pz > 33 && pz < 55)) continue;
         const px1 = -165 - ((Math.abs(Math.round(pz)) % 3) * 2.5);
         const sc1 = 1.25 + (Math.abs(Math.round(pz)) % 4) * 0.22;
         createStylizedTree(px1, pz, sc1, false);
         createStylizedTree(px1 - 6.5, pz + 3.2, sc1 * 1.15, false);
       }
 
-      // CASCADING MOUNTAIN WATERFALL & EMERALD ALPINE PLUNGE POOL AT (X = -175, Z = 0)
-      const cliffWall = new THREE.Mesh(
-        new THREE.BoxGeometry(8, 34, 14),
+      // ============================================================================
+      // NATURAL SCULPTED MULTI-TIERED ALPINE WATERFALL GORGE & PLUNGE POOL (X = -176, Z = 0)
+      // (Replaces the old flat rectangular cut-out box with a continuous mountain gorge)
+      // ============================================================================
+      const waterfallGorgeGroup = new THREE.Group();
+
+      // Main Tapered Mountain Cliff Massif rising from ground (Y=0) to Y=50m, crowned by a snow peak
+      const gorgeCoreMassif = new THREE.Mesh(
+        new THREE.CylinderGeometry(11.5, 22.0, 50, 9),
         rockDarkMat
       );
-      cliffWall.position.set(-182, 17, 0);
-      mtnGroup.add(cliffWall);
+      gorgeCoreMassif.position.set(-187.5, 24.5, 0);
+      gorgeCoreMassif.rotation.y = 0.22;
+      waterfallGorgeGroup.add(gorgeCoreMassif);
 
-      // Emerald Alpine Plunge Pool Basin at the end of the West Academic Promenade (X = -169, Z = 0)
+      const gorgeSnowCrown = new THREE.Mesh(
+        new THREE.ConeGeometry(11.6, 16, 9),
+        snowMat
+      );
+      gorgeSnowCrown.position.set(-187.5, 57.2, 0);
+      gorgeSnowCrown.rotation.y = 0.22;
+      waterfallGorgeGroup.add(gorgeSnowCrown);
+
+      // Flanking Craggy Canyon Buttresses framing the North (Z = -8.5) and South (Z = +8.5) sides of the Waterfall
+      [
+        { x: -180.5, z: -8.2, rTop: 4.2, rBot: 11.5, h: 42, mat: rockMidMat },
+        { x: -176.2, z: -6.4, rTop: 2.6, rBot: 7.4, h: 26, mat: rockDarkMat },
+        { x: -180.5, z: 8.2, rTop: 4.5, rBot: 11.8, h: 40, mat: rockMidMat },
+        { x: -176.2, z: 6.4, rTop: 2.8, rBot: 7.6, h: 24, mat: rockDarkMat }
+      ].forEach((b, bIdx) => {
+        const buttress = new THREE.Mesh(
+          new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, 7),
+          b.mat
+        );
+        buttress.position.set(b.x, b.h / 2 - 0.4, b.z);
+        buttress.rotation.y = bIdx * 0.6;
+        waterfallGorgeGroup.add(buttress);
+
+        const cap = new THREE.Mesh(
+          new THREE.ConeGeometry(b.rTop * 1.02, b.h * 0.22, 7),
+          b.h > 30 ? snowMat : b.mat
+        );
+        cap.position.set(b.x, b.h + (b.h * 0.11) - 0.5, b.z);
+        cap.rotation.y = bIdx * 0.6;
+        waterfallGorgeGroup.add(cap);
+      });
+
+      // Dark Wet-Rock Recessed Waterfall Channel & Stepped Cascade Ledges (Y = 30m & Y = 16m)
+      const wetGorgeBack = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.8, 5.2, 39, 8),
+        rockWetMat
+      );
+      wetGorgeBack.position.set(-177.2, 19.2, 0);
+      wetGorgeBack.scale.set(0.55, 1, 1.35);
+      waterfallGorgeGroup.add(wetGorgeBack);
+
+      [
+        { x: -175.6, y: 29.5, r: 4.2 },
+        { x: -174.4, y: 15.5, r: 4.8 }
+      ].forEach((ledge) => {
+        const rockStep = new THREE.Mesh(
+          new THREE.CylinderGeometry(ledge.r * 0.85, ledge.r * 1.15, 2.6, 8),
+          rockWetMat
+        );
+        rockStep.position.set(ledge.x - 1.2, ledge.y - 1.1, 0);
+        waterfallGorgeGroup.add(rockStep);
+
+        const foamCrest = new THREE.Mesh(
+          new THREE.CylinderGeometry(ledge.r * 0.72, ledge.r * 0.78, 0.45, 14),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 })
+        );
+        foamCrest.position.set(ledge.x, ledge.y + 0.1, 0);
+        waterfallGorgeGroup.add(foamCrest);
+      });
+
+      // Emerald Alpine Plunge Pool Basin & Natural Boulders at the Base (X = -169, Z = 0)
       const poolRim = new THREE.Mesh(
-        new THREE.CylinderGeometry(10.8, 11.6, 0.9, 28),
+        new THREE.CylinderGeometry(11.2, 12.4, 0.95, 24),
         rockMidMat
       );
       poolRim.position.set(-169, 0.45, 0);
-      mtnGroup.add(poolRim);
+      waterfallGorgeGroup.add(poolRim);
+
+      // Decorative natural boulders around the plunge pool rim
+      [
+        [-174.5, -6.5, 2.2],
+        [-173.8, 6.8, 2.4],
+        [-162.5, -8.8, 1.6],
+        [-161.8, 8.6, 1.7],
+        [-166.5, -10.2, 1.9],
+        [-166.0, 10.4, 1.8]
+      ].forEach(([bx, bz, br], idx) => {
+        const boulder = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(br, 0),
+          idx % 2 === 0 ? rockMidMat : rockDarkMat
+        );
+        boulder.position.set(bx, br * 0.45, bz);
+        boulder.scale.set(1.2, 0.75, 1.1);
+        boulder.rotation.y = idx * 1.1;
+        waterfallGorgeGroup.add(boulder);
+      });
 
       const poolWater = new THREE.Mesh(
-        new THREE.CylinderGeometry(9.8, 9.8, 0.96, 28),
+        new THREE.CylinderGeometry(10.1, 10.1, 1.0, 24),
         new THREE.MeshStandardMaterial({
           color: 0x06b6d4,
           emissive: 0x0284c7,
-          emissiveIntensity: 0.28,
-          roughness: 0.15,
+          emissiveIntensity: 0.3,
+          roughness: 0.14,
           metalness: 0.35
         })
       );
       poolWater.position.set(-169, 0.52, 0);
-      mtnGroup.add(poolWater);
+      waterfallGorgeGroup.add(poolWater);
 
-      // Animated Vertical Waterfall Ribbons cascading down the East face of the cliff
-      const waterRibbonMat = new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
-        transparent: true,
-        opacity: 0.86
-      });
+      // Tapered Cylindrical Waterfall Core Stream + Rounded Cascading Foam Plumes
       const cyanStreamMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.72
+        opacity: 0.78
+      });
+      const waterRibbonMat = new THREE.MeshBasicMaterial({
+        color: 0xf0f9ff,
+        transparent: true,
+        opacity: 0.88
       });
 
-      const mainFallBacking = new THREE.Mesh(new THREE.BoxGeometry(0.6, 31.5, 6.2), cyanStreamMat);
-      mainFallBacking.position.set(-175.6, 16.2, 0);
-      mtnGroup.add(mainFallBacking);
+      // Upper & Lower sloped water curtains following the mountain slope
+      const upperStream = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.1, 22.5, 14), cyanStreamMat);
+      upperStream.position.set(-175.4, 27.0, 0);
+      upperStream.rotation.z = -0.08;
+      upperStream.scale.set(0.32, 1, 1.35);
+      waterfallGorgeGroup.add(upperStream);
 
-      for (let wIdx = 0; wIdx < 8; wIdx++) {
-        const zOff = -2.4 + (wIdx % 4) * 1.6;
-        const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 7.5, 1.15), waterRibbonMat);
-        const startY = 4 + (wIdx * 3.8) % 28;
-        ribbon.position.set(-175.2, startY, zOff);
-        mtnGroup.add(ribbon);
+      const lowerStream = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.8, 16.5, 14), cyanStreamMat);
+      lowerStream.position.set(-173.8, 8.5, 0);
+      lowerStream.rotation.z = -0.11;
+      lowerStream.scale.set(0.35, 1, 1.42);
+      waterfallGorgeGroup.add(lowerStream);
+
+      for (let wIdx = 0; wIdx < 10; wIdx++) {
+        const zOff = -2.7 + (wIdx % 5) * 1.35;
+        const ribbon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.54, 6.2, 8),
+          waterRibbonMat
+        );
+        const startY = 4 + (wIdx * 3.3) % 31;
+        ribbon.position.set(-173.9 - (startY / 35) * 1.6, startY, zOff);
+        ribbon.scale.set(0.55, 1, 1.25);
+        waterfallGorgeGroup.add(ribbon);
         waterfallRibbons.push({
           mesh: ribbon,
           baseY: startY,
-          speed: 11.5 + (wIdx % 3) * 2.5,
-          phase: wIdx * 0.9
+          speed: 12.0 + (wIdx % 3) * 2.4,
+          phase: wIdx * 0.85
         });
       }
 
@@ -4309,19 +4646,22 @@ export function EraVerse() {
         side: THREE.DoubleSide
       });
       [0, 1, 2].forEach((mIdx) => {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(1.4 + mIdx * 1.3, 2.2 + mIdx * 1.4, 24), mistMat);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.6 + mIdx * 1.35, 2.5 + mIdx * 1.45, 24), mistMat);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(-173.2, 1.05 + mIdx * 0.03, 0);
-        mtnGroup.add(ring);
+        ring.position.set(-172.5, 1.06 + mIdx * 0.03, 0);
+        waterfallGorgeGroup.add(ring);
         waterfallMistRings.push({ mesh: ring, phase: mIdx * 2.1 });
       });
 
+      mtnGroup.add(waterfallGorgeGroup);
+
       // ============================================================================
-      // ACCESSIBLE MOUNTAIN CABLE CAR SYSTEM, $5 TICKET BOOTH & SUMMIT SKYWALK (Y=72m)
+      // ACCESSIBLE MOUNTAIN CABLE CAR SYSTEM, $5 TICKET BOOTH, ERA SUMMIT,
+      // SUMMIT SKY CAFE (WITH BARISTA ELENA & 12 CHAIRS) & 3D PARAGLIDER (Y=72m)
       // ============================================================================
       const SUMMIT_Y = 72.0;
 
-      // Helper to build crisp 3D signage textures for the Ticket Booth, Base Terminal & Summit Skywalk
+      // Helper to build crisp, never-clipped 3D signage textures (supports single-line headline or 3-line sign)
       const makeSignMesh = (
         w: number,
         h: number,
@@ -4332,34 +4672,43 @@ export function EraVerse() {
         subline: string
       ) => {
         const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 192;
+        c.width = 768;
+        c.height = 240;
         const ctx = c.getContext('2d')!;
         ctx.fillStyle = bgHex;
         ctx.beginPath();
-        ctx.roundRect(8, 8, 496, 176, 24);
+        ctx.roundRect(10, 10, 748, 220, 28);
         ctx.fill();
-        ctx.lineWidth = 8;
+        ctx.lineWidth = 10;
         ctx.strokeStyle = borderHex;
         ctx.stroke();
 
-        ctx.fillStyle = borderHex;
-        ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(kicker, 256, 46);
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 40px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(headline, 256, 102);
-
-        ctx.fillStyle = '#FEF08A';
-        ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(subline, 256, 150);
+        const singleHeadlineOnly = !kicker.trim() && !subline.trim();
+        if (singleHeadlineOnly) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 58px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(headline, 384, 140, 700);
+        } else {
+          if (kicker.trim()) {
+            ctx.fillStyle = borderHex;
+            ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(kicker, 384, 58, 700);
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 46px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(headline, 384, subline.trim() ? 124 : 144, 700);
+          if (subline.trim()) {
+            ctx.fillStyle = '#FEF08A';
+            ctx.font = '800 26px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(subline, 384, 184, 700);
+          }
+        }
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
         return new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, 0.16),
+          new THREE.BoxGeometry(w, h, 0.18),
           new THREE.MeshBasicMaterial({ map: tex })
         );
       };
@@ -4386,7 +4735,6 @@ export function EraVerse() {
       });
 
       // 1. LOWER FOOTHILL BASE STATION & $5 TICKET BOOTH PLAZA AT (X = -151, Z = 44)
-      // Approach stone walkway connecting West Campus Lawn to the Cable Car Terminal
       const approachPath = new THREE.Mesh(new THREE.BoxGeometry(24, 0.12, 6.4), stoneDeckMat);
       approachPath.position.set(-138, 0.06, 44);
       mtnGroup.add(approachPath);
@@ -4403,7 +4751,6 @@ export function EraVerse() {
       basePlatform.position.set(-152, 0.25, 44);
       mtnGroup.add(basePlatform);
 
-      // 4 Tall Timber Corner Pillars supporting the Base Station Canopy Roof (High clearance so cabin & student head never hit roof)
       [
         [-155.8, 39.2],
         [-148.2, 39.2],
@@ -4429,15 +4776,15 @@ export function EraVerse() {
         2.1,
         '#0F172A',
         '#F59E0B',
-        'WEST MOUNTAIN AERIAL TRANSIT',
+        'ERA SUMMIT AERIAL TRANSIT',
         '🚡 SUMMIT CABLE CAR',
-        '🎟️ TICKETS: $5 ERA DOLLARS PER RIDE'
+        '🎟️ RIDE UP: $5 • RIDE DOWN: FREE'
       );
       baseMainSign.rotation.y = Math.PI / 2;
       baseMainSign.position.set(-146.2, 7.9, 44);
       mtnGroup.add(baseMainSign);
 
-      // 2. 3D TICKET BOOTH KIOSK ($5 PER RIDE) AT (X = -146.5, Z = 48.6)
+      // 2. 3D TICKET BOOTH KIOSK ($5 PER RIDE UP) AT (X = -146.5, Z = 48.6)
       const ticketBoothGroup = new THREE.Group();
       ticketBoothGroup.position.set(-146.5, 0.5, 48.6);
 
@@ -4478,7 +4825,7 @@ export function EraVerse() {
         '$5 ERA DOLLARS / RIDE'
       );
       boothSign.rotation.y = Math.PI / 2;
-      boothSign.position.set(1.68, 2.85, 0);
+      boothSign.position.set(1.68, 3.25, 0);
       ticketBoothGroup.add(boothSign);
 
       // Ticket Turnstile Gate beside the Ticket Booth
@@ -4491,7 +4838,7 @@ export function EraVerse() {
       ticketBoothGroup.add(turnstileBar);
       cableCarSim.turnstileArm = turnstileBar;
 
-      // Ticket Attendant Character standing beside the Ticket Booth welcoming students
+      // Animated Ticket Clerk Maya standing beside the Ticket Booth & Turnstile welcoming students and talking about ride cost
       const ticketAttendantRig = buildCharacterAvatar({
         shirtColor: '#dc2626',
         hairColor: '#1e293b',
@@ -4505,27 +4852,64 @@ export function EraVerse() {
         clothingType: 'blazer',
         pantsColor: '#0f172a'
       });
-      ticketAttendantRig.root.position.set(2.1, 0, -0.4);
+      ticketAttendantRig.root.position.set(2.15, 0, -1.55);
       ticketAttendantRig.root.rotation.y = Math.PI / 2;
       ticketBoothGroup.add(ticketAttendantRig.root);
       cableCarSim.attendantRoot = ticketAttendantRig.root;
+      cableCarSim.attendantRig = ticketAttendantRig;
 
       mtnGroup.add(ticketBoothGroup);
 
-      // 3. UPPER MOUNTAIN SUMMIT SKYWALK, CITY OVERLOOK & OBSERVATORY PLAZA AT Y = 72m
+      // ============================================================================
+      // 3. CONTINUOUS GROUND-TO-SUMMIT MOUNTAIN MASSIF & ERA SUMMIT PLAZA AT Y = 72m
+      // (Replaces the floating cut-out bucket with a continuous multi-tiered mountain peak from Y=0 to Y=71.7m)
+      // ============================================================================
       const summitGroup = new THREE.Group();
 
-      // Inward-Tapered Rock Cliff Spire tucked strictly under the West side of the Summit Plaza (Never overhangs the Cable Car line!)
-      const summitRockPedestal = new THREE.Mesh(
-        new THREE.CylinderGeometry(10.5, 5.6, 18, 12),
+      // Continuous 3-Tiered Ground-to-Summit Alpine Mountain Massif directly beneath the Summit Plaza (-196, 0..71.7, -18)
+      const summitBaseMassif = new THREE.Mesh(
+        new THREE.CylinderGeometry(23.5, 36.0, 32.0, 10),
+        rockDarkMat
+      );
+      summitBaseMassif.position.set(-197.0, 15.8, -18.0);
+      summitBaseMassif.rotation.y = 0.15;
+      summitGroup.add(summitBaseMassif);
+
+      const summitMidMassif = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.5, 24.0, 26.0, 10),
         rockMidMat
       );
-      summitRockPedestal.position.set(-199.5, SUMMIT_Y - 9.3, -19.5);
-      summitGroup.add(summitRockPedestal);
+      summitMidMassif.position.set(-196.5, 43.5, -18.0);
+      summitMidMassif.rotation.y = 0.35;
+      summitGroup.add(summitMidMassif);
+
+      const summitUpperSnowCrown = new THREE.Mesh(
+        new THREE.CylinderGeometry(15.2, 18.8, 16.5, 10),
+        snowMat
+      );
+      summitUpperSnowCrown.position.set(-196.0, 63.45, -18.0);
+      summitUpperSnowCrown.rotation.y = 0.15;
+      summitGroup.add(summitUpperSnowCrown);
+
+      // Sloped Eastern Cliff Buttress supporting the Skywalk edge down into the main mountain massif (kept clear of Cable Car line!)
+      const skywalkCliffButtress = new THREE.Mesh(
+        new THREE.CylinderGeometry(9.0, 17.5, 52.0, 9),
+        rockDarkMat
+      );
+      skywalkCliffButtress.position.set(-186.5, 45.5, -18.5);
+      skywalkCliffButtress.rotation.y = 0.4;
+      summitGroup.add(skywalkCliffButtress);
+
+      const skywalkLowerSlope = new THREE.Mesh(
+        new THREE.CylinderGeometry(16.5, 25.0, 24.0, 9),
+        rockMidMat
+      );
+      skywalkLowerSlope.position.set(-188.0, 11.5, -18.5);
+      summitGroup.add(skywalkLowerSlope);
 
       // Main Walkable Stone Summit Plaza Deck (X: -208..-184, Z: -30..-6, Y = 72.0)
-      const summitPlazaSlab = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.6, 24.0), stoneDeckMat);
-      summitPlazaSlab.position.set(-196, SUMMIT_Y - 0.3, -18);
+      const summitPlazaSlab = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.65, 24.0), stoneDeckMat);
+      summitPlazaSlab.position.set(-196, SUMMIT_Y - 0.32, -18);
       summitGroup.add(summitPlazaSlab);
 
       // Cantilevered Transparent Glass Skywalk Deck jutting East toward the City & Campus (X: -184..-171, Z: -26..-10)
@@ -4533,7 +4917,7 @@ export function EraVerse() {
       glassSkywalkFloor.position.set(-177.25, SUMMIT_Y - 0.18, -18);
       summitGroup.add(glassSkywalkFloor);
 
-      // Steel Support Trusses & Glowing Cyan Frame around the Glass Skywalk
+      // Steel Support Trusses & Glowing Gold Frame around the Glass Skywalk
       const skywalkFrameEast = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 16.4), goldTrimMat);
       skywalkFrameEast.position.set(-170.5, SUMMIT_Y - 0.15, -18);
       summitGroup.add(skywalkFrameEast);
@@ -4543,15 +4927,13 @@ export function EraVerse() {
         sideBeam.position.set(-177.25, SUMMIT_Y - 0.15, sz);
         summitGroup.add(sideBeam);
 
-        // Diagonal support strut anchored into the mountain cliff
         const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 15.5, 8), darkSteelMat);
         strut.position.set(-177.5, SUMMIT_Y - 5.2, sz);
         strut.rotation.z = -0.82;
         summitGroup.add(strut);
       });
 
-      // Perimeter Safety Glass Walls & Gold Handrails around the Summit & Skywalk
-      // North Railing (Z = -30 for Plaza, Z = -26 for Skywalk)
+      // Perimeter Safety Glass Walls around the Summit & Skywalk
       const northRailPlaza = new THREE.Mesh(new THREE.BoxGeometry(24.0, 1.3, 0.2), glassRailingMat);
       northRailPlaza.position.set(-196, SUMMIT_Y + 0.65, -30);
       summitGroup.add(northRailPlaza);
@@ -4576,16 +4958,16 @@ export function EraVerse() {
       westRailPlaza.position.set(-208, SUMMIT_Y + 0.65, -18);
       summitGroup.add(westRailPlaza);
 
-      // Summit Observatory Dome & Alpine Sky Cafe at the West/North side of the Summit Deck (-203, 72, -23)
+      // Summit Observatory Dome at the North-West corner of the Summit Deck (-202.5, 72, -24.0)
       const obsBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.4, 5.0, 4.8, 16),
+        new THREE.CylinderGeometry(4.2, 4.8, 4.8, 16),
         new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.2 })
       );
-      obsBase.position.set(-202.5, SUMMIT_Y + 2.4, -23.5);
+      obsBase.position.set(-202.5, SUMMIT_Y + 2.4, -24.0);
       summitGroup.add(obsBase);
 
       const obsDome = new THREE.Mesh(
-        new THREE.SphereGeometry(4.3, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.SphereGeometry(4.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
         new THREE.MeshStandardMaterial({
           color: 0xf59e0b,
           emissive: 0xd97706,
@@ -4594,45 +4976,164 @@ export function EraVerse() {
           metalness: 0.65
         })
       );
-      obsDome.position.set(-202.5, SUMMIT_Y + 4.7, -23.5);
+      obsDome.position.set(-202.5, SUMMIT_Y + 4.7, -24.0);
       summitGroup.add(obsDome);
 
       const obsSpire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.28, 5.5, 8),
+        new THREE.CylinderGeometry(0.14, 0.28, 5.2, 8),
         new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.2 })
       );
-      obsSpire.position.set(-202.5, SUMMIT_Y + 9.8, -23.5);
+      obsSpire.position.set(-202.5, SUMMIT_Y + 9.6, -24.0);
       summitGroup.add(obsSpire);
 
-      // Alpine Sky Cafe Kiosk & Barista Counter on the Summit Terrace (-201.5, 72, -12.5)
-      const cafeCounter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 2.2), timberMat);
-      cafeCounter.position.set(-201.5, SUMMIT_Y + 0.6, -12.5);
+      // ============================================================================
+      // SUMMIT SKY CAFE: CLEAN "☕ SUMMIT SKY CAFE" SIGN, ESPRESSO COUNTER,
+      // ACTUAL SELLER (BARISTA ELENA) & 3 BISTRO TABLES WITH 12 SITTABLE CAFE CHAIRS
+      // ============================================================================
+      const cafeCounter = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.18, 5.4), timberMat);
+      cafeCounter.position.set(-201.5, SUMMIT_Y + 0.59, -13.2);
       summitGroup.add(cafeCounter);
 
-      const cafeCanopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 2.8), crimsonMat);
-      cafeCanopy.position.set(-201.5, SUMMIT_Y + 3.0, -12.5);
+      const cafeMarbleTop = new THREE.Mesh(
+        new THREE.BoxGeometry(2.25, 0.12, 5.65),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.1 })
+      );
+      cafeMarbleTop.position.set(-201.5, SUMMIT_Y + 1.22, -13.2);
+      summitGroup.add(cafeMarbleTop);
+
+      // 3D Chrome Espresso Machine & Pastry Display Case on the Sky Cafe Counter
+      const espressoBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.62, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.22, metalness: 0.65 })
+      );
+      espressoBody.position.set(-201.3, SUMMIT_Y + 1.58, -11.6);
+      summitGroup.add(espressoBody);
+
+      const pastryCase = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 0.55, 1.4),
+        glassRailingMat
+      );
+      pastryCase.position.set(-201.2, SUMMIT_Y + 1.55, -14.4);
+      summitGroup.add(pastryCase);
+
+      const cafeCanopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.32, 6.2), crimsonMat);
+      cafeCanopy.position.set(-201.5, SUMMIT_Y + 3.25, -13.2);
       summitGroup.add(cafeCanopy);
 
-      [-203.5, -199.5].forEach((px) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.0, 8), goldTrimMat);
-        post.position.set(px, SUMMIT_Y + 1.5, -12.5);
+      [-15.9, -10.5].forEach((pz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), goldTrimMat);
+        post.position.set(-200.2, SUMMIT_Y + 1.6, pz);
         summitGroup.add(post);
       });
 
+      // Clean single-line sign: JUST "☕ SUMMIT SKY CAFE" without extra cluttered text
       const cafeSign = makeSignMesh(
-        4.4,
-        1.05,
+        4.8,
+        1.15,
         '#1E293B',
         '#F59E0B',
-        '2,400M ELEVATION',
+        '',
         '☕ SUMMIT SKY CAFE',
-        'HOT COCOA & PANORAMIC CITY VIEWS'
+        ''
       );
       cafeSign.rotation.y = Math.PI / 2;
-      cafeSign.position.set(-199.1, SUMMIT_Y + 3.65, -12.5);
+      cafeSign.position.set(-199.7, SUMMIT_Y + 3.95, -13.2);
       summitGroup.add(cafeSign);
 
-      // Summit Boarding Canopy & Return Ticket Gate at the South-East edge of the Summit Plaza (-189, 72, -9.0)
+      // Actual Seller / Barista Character: Barista Elena standing at Summit Sky Cafe welcoming students in English
+      const baristaElenaRig = buildCharacterAvatar({
+        shirtColor: '#059669',
+        hairColor: '#451a03',
+        skinColor: '#fde68a',
+        hatType: 'cap',
+        accessoryType: 'none',
+        name: 'Barista Elena',
+        cohort: 'SUMMIT SKY CAFE',
+        gender: 'girl',
+        hairStyle: 'bun',
+        clothingType: 'varsity',
+        pantsColor: '#1e293b'
+      });
+      baristaElenaRig.root.position.set(-200.05, SUMMIT_Y, -13.2);
+      baristaElenaRig.root.rotation.y = Math.PI / 2;
+      summitGroup.add(baristaElenaRig.root);
+      cableCarSim.baristaRig = baristaElenaRig;
+
+      // 3 Bistro Cafe Tables + 12 Sculpted Cafe Chairs on the Summit Sky Cafe Patio
+      const cafeSeatCushionMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+      const cafeTableTopMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.3, metalness: 0.1 });
+      [
+        { tx: -196.0, tz: -10.8, umbrellaColor: 0xdc2626 },
+        { tx: -196.0, tz: -15.6, umbrellaColor: 0x0284c7 },
+        { tx: -191.8, tz: -13.2, umbrellaColor: 0x059669 }
+      ].forEach((tbl) => {
+        const tGroup = new THREE.Group();
+        tGroup.position.set(tbl.tx, SUMMIT_Y, tbl.tz);
+
+        // Bistro table base, pedestal, round tabletop & cafe umbrella
+        const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.08, 14), darkSteelMat);
+        tBase.position.y = 0.04;
+        tGroup.add(tBase);
+
+        const tPed = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.86, 12), darkSteelMat);
+        tPed.position.y = 0.45;
+        tGroup.add(tPed);
+
+        const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.92, 0.09, 20), cafeTableTopMat);
+        tTop.position.y = 0.9;
+        tGroup.add(tTop);
+
+        // Two decorative coffee cups on each table
+        [-0.35, 0.35].forEach((cx) => {
+          const cup = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.08, 0.06, 0.14, 10),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
+          );
+          cup.position.set(cx, 1.01, 0);
+          tGroup.add(cup);
+        });
+
+        // 4 Sittable Cafe Chairs around each bistro table (12 chairs total!)
+        [
+          { dx: 0, dz: 1.45, rotY: Math.PI },
+          { dx: 0, dz: -1.45, rotY: 0 },
+          { dx: -1.45, dz: 0, rotY: Math.PI / 2 },
+          { dx: 1.45, dz: 0, rotY: -Math.PI / 2 }
+        ].forEach((ch) => {
+          const chair = new THREE.Group();
+          chair.position.set(ch.dx, 0, ch.dz);
+          chair.rotation.y = ch.rotY;
+
+          const seatFrame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), timberMat);
+          seatFrame.position.y = 0.48;
+          chair.add(seatFrame);
+
+          const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.56), cafeSeatCushionMat);
+          cushion.position.y = 0.54;
+          chair.add(cushion);
+
+          const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.09), timberMat);
+          backrest.position.set(0, 0.78, -0.27);
+          chair.add(backrest);
+
+          [
+            [-0.25, -0.25],
+            [0.25, -0.25],
+            [-0.25, 0.25],
+            [0.25, 0.25]
+          ].forEach(([lx, lz]) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.48, 8), darkSteelMat);
+            leg.position.set(lx, 0.24, lz);
+            chair.add(leg);
+          });
+
+          tGroup.add(chair);
+        });
+
+        summitGroup.add(tGroup);
+      });
+
+      // Summit Boarding Canopy & FREE Return Gate at the South-East edge of the Summit Plaza (-189, 72, -9.0)
       const summitCanopy = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.45, 7.8), timberMat);
       summitCanopy.position.set(-189, SUMMIT_Y + 6.55, -9.0);
       summitGroup.add(summitCanopy);
@@ -4652,15 +5153,15 @@ export function EraVerse() {
         1.5,
         '#0F172A',
         '#38BDF8',
-        'UPPER SUMMIT TERMINAL • 2,400M',
+        'UPPER SUMMIT TERMINAL',
         '🚡 RIDE DOWN TO CAMPUS',
-        '🎟️ RETURN TICKET: $5 ERA DOLLARS'
+        'FREE RETURN RIDE ($0)'
       );
       summitStationSign.rotation.y = Math.PI / 2;
       summitStationSign.position.set(-185.1, SUMMIT_Y + 7.45, -9.0);
       summitGroup.add(summitStationSign);
 
-      // Glowing "ERA SUMMIT • CITY OVERLOOK" Photo Arch at the Skywalk Entrance (-184, 72, -18)
+      // Clean "🏔️ ERA SUMMIT" Archway at the Skywalk Entrance (-184, 72, -18) — Removed unnecessary words so nothing clips!
       [-21.8, -14.2].forEach((az) => {
         const archPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 4.6, 12), goldTrimMat);
         archPillar.position.set(-184.2, SUMMIT_Y + 2.3, az);
@@ -4671,19 +5172,389 @@ export function EraVerse() {
         1.45,
         '#1E1B4B',
         '#FACC15',
-        'PANORAMIC GLASS SKYWALK • 2,400M',
-        '🏔️ ERA SUMMIT CITY OVERLOOK',
-        'LOOK NORTH FOR CITY SKYLINE & EAST FOR CAMPUS'
+        '',
+        '🏔️ ERA SUMMIT',
+        ''
       );
       photoArchSign.rotation.y = -Math.PI / 2;
       photoArchSign.position.set(-184.2, SUMMIT_Y + 5.1, -18);
       summitGroup.add(photoArchSign);
 
+      // ============================================================================
+      // 3B. SUMMIT PARAGLIDER LAUNCH PAD, UPGRADED 11-CELL AERODYNAMIC PARAGLIDER & CAMPUS LANDING ZONE
+      // ============================================================================
+      const buildParagliderWingGroup = () => {
+        const wingRoot = new THREE.Group();
+        wingRoot.rotation.order = 'YXZ';
+
+        // 11-Cell Curved Elliptical Parafoil Canopy with Ram-Air Intake Scoops, Internal Ribs, Winglets & Streamers
+        const canopyArc = new THREE.Group();
+        canopyArc.rotation.order = 'YXZ';
+        canopyArc.position.set(0, 3.65, 0);
+
+        const cellPalette = [
+          0xf97316, // Wingtip Orange
+          0xfacc15, // Golden Yellow
+          0x38bdf8, // Sky Cyan
+          0xffffff, // Crisp White Racing Stripe
+          0xec4899, // Vibrant Magenta
+          0xfacc15, // Center Gold Crown
+          0xec4899, // Vibrant Magenta
+          0xffffff, // Crisp White Racing Stripe
+          0x38bdf8, // Sky Cyan
+          0xfacc15, // Golden Yellow
+          0xf97316  // Wingtip Orange
+        ];
+        const intakeDarkMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.85,
+          metalness: 0.1
+        });
+        const ribWallMat = new THREE.MeshStandardMaterial({
+          color: 0xf8fafc,
+          roughness: 0.5,
+          metalness: 0.05
+        });
+
+        for (let i = -5; i <= 5; i++) {
+          const norm = i / 5; // -1 at Left tip .. +1 at Right tip
+          const arcAngle = norm * 0.68; // Smooth anhedral parafoil arc
+          const spanRadius = 3.25;
+          const cx = Math.sin(arcAngle) * spanRadius;
+          const cy = Math.cos(arcAngle) * 1.15 - 1.05;
+          // Elliptical planform taper: deeper chord at center (1.95m), sleeker at wingtips (1.05m)
+          const chord = 1.95 * (1 - norm * norm * 0.44);
+          const cellW = 0.64 * (1 - Math.abs(norm) * 0.12);
+          const cellThick = 0.26 * (1 - norm * norm * 0.35);
+          const sweepZ = -norm * norm * 0.42;
+
+          const cellGroup = new THREE.Group();
+          cellGroup.position.set(cx, cy, sweepZ);
+          cellGroup.rotation.z = -arcAngle * 0.88;
+          cellGroup.rotation.y = -norm * 0.08;
+
+          const cellMat = new THREE.MeshStandardMaterial({
+            color: cellPalette[i + 5],
+            roughness: 0.28,
+            metalness: 0.08
+          });
+
+          // Upper Cambered Airfoil Top Skin
+          const topSkin = new THREE.Mesh(
+            new THREE.BoxGeometry(cellW * 1.03, cellThick * 0.65, chord),
+            cellMat
+          );
+          topSkin.position.y = cellThick * 0.22;
+          topSkin.castShadow = true;
+          cellGroup.add(topSkin);
+
+          // Rounded Leading-Edge Airfoil Nose (+Z is forward flight direction)
+          const noseCylinder = new THREE.Mesh(
+            new THREE.CylinderGeometry(cellThick * 0.46, cellThick * 0.46, cellW * 1.02, 10),
+            cellMat
+          );
+          noseCylinder.rotation.z = Math.PI / 2;
+          noseCylinder.position.set(0, 0.02, chord * 0.46);
+          cellGroup.add(noseCylinder);
+
+          // Dark Ram-Air Leading-Edge Intake Vent Scoop under the nose
+          const intakeScoop = new THREE.Mesh(
+            new THREE.BoxGeometry(cellW * 0.84, cellThick * 0.42, 0.12),
+            intakeDarkMat
+          );
+          intakeScoop.position.set(0, -cellThick * 0.08, chord * 0.48);
+          intakeScoop.rotation.x = 0.25;
+          cellGroup.add(intakeScoop);
+
+          // Tapered Trailing-Edge Wedge (-Z)
+          const tailWedge = new THREE.Mesh(
+            new THREE.BoxGeometry(cellW * 1.02, cellThick * 0.32, chord * 0.38),
+            cellMat
+          );
+          tailWedge.position.set(0, -0.02, -chord * 0.36);
+          tailWedge.rotation.x = -0.14;
+          cellGroup.add(tailWedge);
+
+          // Internal Aerodynamic Rib Partition Wall
+          const ribFin = new THREE.Mesh(
+            new THREE.BoxGeometry(0.03, cellThick * 0.92, chord * 0.94),
+            ribWallMat
+          );
+          ribFin.position.set(cellW * 0.49, 0, 0);
+          cellGroup.add(ribFin);
+
+          canopyArc.add(cellGroup);
+        }
+
+        // Canted Aerodynamic Wingtip Stabilizer Ears & Fluttering Wind Streamers
+        const streamerMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.25,
+          roughness: 0.35,
+          side: THREE.DoubleSide
+        });
+        const leftStreamer = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.35, 1, 4), streamerMat);
+        const rightStreamer = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.35, 1, 4), streamerMat);
+
+        [-1, 1].forEach((side, sIdx) => {
+          const earMat = new THREE.MeshStandardMaterial({
+            color: 0xf97316,
+            roughness: 0.3,
+            metalness: 0.1
+          });
+          const earFin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.96), earMat);
+          earFin.position.set(side * 2.22, -0.36, -0.42);
+          earFin.rotation.z = side * 0.42;
+          canopyArc.add(earFin);
+
+          const streamer = sIdx === 0 ? leftStreamer : rightStreamer;
+          streamer.rotation.x = Math.PI / 2;
+          streamer.position.set(side * 2.28, -0.52, -1.15);
+          canopyArc.add(streamer);
+        });
+
+        wingRoot.add(canopyArc);
+
+        // Pilot Flight Harness Pod, Reserve Parachute Pack & Steel Carabiners on Player's Back
+        const harnessGroup = new THREE.Group();
+        const harnessPackMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.48,
+          metalness: 0.2
+        });
+        const harnessAccentMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          roughness: 0.35,
+          metalness: 0.15
+        });
+
+        const backPack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.26), harnessPackMat);
+        backPack.position.set(0, 1.05, -0.22);
+        harnessGroup.add(backPack);
+
+        const reservePocket = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.12), harnessAccentMat);
+        reservePocket.position.set(0, 0.96, -0.34);
+        harnessGroup.add(reservePocket);
+
+        // Left & Right Shoulder Straps + Steel Carabiners at Shoulder Height (x = ±0.32, y = 1.38, z = 0.05)
+        [-0.32, 0.32].forEach((sx) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.28), harnessPackMat);
+          strap.position.set(sx * 0.72, 1.18, -0.06);
+          harnessGroup.add(strap);
+
+          const carabiner = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 12), goldTrimMat);
+          carabiner.position.set(sx, 1.38, 0.04);
+          harnessGroup.add(carabiner);
+        });
+        wingRoot.add(harnessGroup);
+
+        // 4-Tier Branched A/B/C & Brake Suspension Line Cascades from Carabiners to Canopy Ribs
+        const lineGroup = new THREE.Group();
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+        const brakeLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+        const addLineSegment = (
+          p1: THREE.Vector3,
+          p2: THREE.Vector3,
+          radius = 0.011,
+          mat: THREE.Material = lineMat
+        ) => {
+          const diff = new THREE.Vector3().subVectors(p2, p1);
+          const len = diff.length();
+          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 6), mat);
+          mesh.position.copy(p1).addScaledVector(diff, 0.5);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.normalize());
+          lineGroup.add(mesh);
+          return mesh;
+        };
+
+        [-1, 1].forEach((side) => {
+          const carabinerPos = new THREE.Vector3(side * 0.32, 1.38, 0.04);
+          // Inner, Mid, and Outer rib stations across each half-wing
+          [0.65, 1.35, 2.02].forEach((spanX, rIdx) => {
+            const ribY = 3.55 - rIdx * 0.14;
+            // Front A-Line (to leading edge +Z)
+            addLineSegment(
+              carabinerPos,
+              new THREE.Vector3(side * spanX, ribY, 0.48 - rIdx * 0.12),
+              0.011,
+              lineMat
+            );
+            // Rear C-Line (to trailing edge -Z)
+            addLineSegment(
+              carabinerPos,
+              new THREE.Vector3(side * spanX, ribY - 0.04, -0.45 - rIdx * 0.12),
+              0.011,
+              lineMat
+            );
+          });
+        });
+
+        // Yellow Brake Toggles in Pilot's Hands & Trailing-Edge Brake Lines
+        const leftTogglePos = new THREE.Vector3(-0.44, 1.48, 0.14);
+        const rightTogglePos = new THREE.Vector3(0.44, 1.48, 0.14);
+
+        const leftToggle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 14), goldTrimMat);
+        leftToggle.position.copy(leftTogglePos);
+        lineGroup.add(leftToggle);
+
+        const rightToggle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 14), goldTrimMat);
+        rightToggle.position.copy(rightTogglePos);
+        lineGroup.add(rightToggle);
+
+        addLineSegment(leftTogglePos, new THREE.Vector3(-1.55, 3.38, -0.72), 0.014, brakeLineMat);
+        addLineSegment(rightTogglePos, new THREE.Vector3(1.55, 3.38, -0.72), 0.014, brakeLineMat);
+
+        wingRoot.add(lineGroup);
+
+        wingRoot.userData = {
+          canopyArc,
+          lineGroup,
+          harnessGroup,
+          leftStreamer,
+          rightStreamer,
+          leftToggle,
+          rightToggle
+        };
+
+        return wingRoot;
+      };
+
+      // Paraglider Launch Pad Deck at the South-East Summit Corner (-176.5, 72.0, -7.8)
+      const launchPadDeck = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.8, 0.16, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.2 })
+      );
+      launchPadDeck.position.set(-176.5, SUMMIT_Y + 0.08, -7.8);
+      summitGroup.add(launchPadDeck);
+
+      const launchPadRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.1, 2.45, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+      );
+      launchPadRing.rotation.x = -Math.PI / 2;
+      launchPadRing.position.set(-176.5, SUMMIT_Y + 0.18, -7.8);
+      summitGroup.add(launchPadRing);
+
+      // Display Paraglider Wing poised on the Launch Pad + Fluttering Alpine Wind Sock
+      const displayParaglider = buildParagliderWingGroup();
+      displayParaglider.position.set(-176.5, SUMMIT_Y - 0.35, -7.8);
+      displayParaglider.rotation.y = Math.PI / 3;
+      displayParaglider.scale.setScalar(0.76);
+      summitGroup.add(displayParaglider);
+
+      const windPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 8), darkSteelMat);
+      windPole.position.set(-174.2, SUMMIT_Y + 1.7, -6.4);
+      summitGroup.add(windPole);
+
+      const windSockGroup = new THREE.Group();
+      windSockGroup.position.set(-174.2, SUMMIT_Y + 3.25, -6.4);
+      const sockCone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 1.25, 10, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, side: THREE.DoubleSide, roughness: 0.4 })
+      );
+      sockCone.rotation.z = -Math.PI / 2 + 0.18;
+      sockCone.position.x = 0.62;
+      windSockGroup.add(sockCone);
+      summitGroup.add(windSockGroup);
+      cableCarSim.windSockMesh = windSockGroup;
+
+      const paragliderSign = makeSignMesh(
+        3.8,
+        0.95,
+        '#0F172A',
+        '#38BDF8',
+        '',
+        '🪂 PARAGLIDER LAUNCH',
+        ''
+      );
+      paragliderSign.rotation.y = Math.PI;
+      paragliderSign.position.set(-176.5, SUMMIT_Y + 2.35, -5.8);
+      summitGroup.add(paragliderSign);
+
+      // Active Rideable Player Paraglider Wing (Visible during Paragliding Flight & Touchdown Flare!)
+      const activePlayerParaglider = buildParagliderWingGroup();
+      activePlayerParaglider.visible = false;
+      mtnGroup.add(activePlayerParaglider);
+      cableCarSim.playerParaglider = activePlayerParaglider;
+
+      // West Campus Lawn Bullseye Paraglider Landing Target Pad (-106, 0, 14) & Touchdown Ring/Dust Puffs
+      const landingTargetPad = new THREE.Group();
+      landingTargetPad.position.set(-106.0, 0.03, 14.0);
+
+      const outerTargetDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.4, 4.5, 0.05, 28),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 })
+      );
+      landingTargetPad.add(outerTargetDisc);
+
+      const midTargetDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.85, 2.9, 0.06, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+      );
+      midTargetDisc.position.y = 0.015;
+      landingTargetPad.add(midTargetDisc);
+
+      const innerBullseyeDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.35, 1.4, 0.07, 20),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.38 })
+      );
+      innerBullseyeDisc.position.y = 0.03;
+      landingTargetPad.add(innerBullseyeDisc);
+
+      const landingSign = makeSignMesh(
+        3.4,
+        0.85,
+        '#0F172A',
+        '#10B981',
+        '',
+        '🪂 LANDING ZONE',
+        ''
+      );
+      landingSign.rotation.y = -Math.PI / 2;
+      landingSign.position.set(4.8, 1.35, 0);
+      landingTargetPad.add(landingSign);
+      mtnGroup.add(landingTargetPad);
+
+      // Touchdown Air-Cushion Ring & 6 Swirling Grass/Dust Puffs triggered when the Paraglider hits down!
+      const landingEffectGroup = new THREE.Group();
+      landingEffectGroup.visible = false;
+      const landingRingMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.8, 1.35, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide
+        })
+      );
+      landingRingMesh.rotation.x = -Math.PI / 2;
+      landingRingMesh.position.y = 0.12;
+      landingEffectGroup.add(landingRingMesh);
+
+      const puffMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        transparent: true,
+        opacity: 0.78,
+        roughness: 0.6
+      });
+      const landingDustPuffs: THREE.Mesh[] = [];
+      for (let p = 0; p < 6; p++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), puffMat);
+        landingEffectGroup.add(puff);
+        landingDustPuffs.push(puff);
+      }
+      mtnGroup.add(landingEffectGroup);
+      cableCarSim.landingEffectGroup = landingEffectGroup;
+      cableCarSim.landingRingMesh = landingRingMesh;
+      cableCarSim.landingDustPuffs = landingDustPuffs;
+
       // 3 Mounted Panoramic City & Campus Telescopes / Binoculars along the Skywalk Railing
       const telescopePositions: Array<[number, number, number]> = [
-        [-175.5, -25.1, Math.PI], // North railing aiming directly at the North City Skyline!
-        [-171.3, -18.0, Math.PI / 2], // East glass skywalk edge aiming at Central Campus & Beach!
-        [-175.5, -10.9, 0] // South railing aiming at Waterfall, Campus & South Ocean!
+        [-175.5, -25.1, Math.PI],
+        [-171.3, -18.0, Math.PI / 2],
+        [-175.5, -10.9, 0]
       ];
       telescopePositions.forEach(([tx, tz, rotY]) => {
         const teleGroup = new THREE.Group();
@@ -4710,10 +5581,10 @@ export function EraVerse() {
         summitGroup.add(teleGroup);
       });
 
-      // 2 Wooden Summit Viewing Benches where students can sit & overlook the City Skyline
+      // 2 Wooden Summit Viewing Benches on the Glass Skywalk
       [
-        { x: -181.5, z: -24.4, rotY: Math.PI }, // Facing North City Skyline
-        { x: -173.2, z: -21.5, rotY: Math.PI / 2 } // Facing East Campus & Harbor
+        { x: -181.5, z: -24.4, rotY: Math.PI },
+        { x: -173.2, z: -21.5, rotY: Math.PI / 2 }
       ].forEach((b) => {
         const bench = new THREE.Group();
         bench.position.set(b.x, SUMMIT_Y, b.z);
@@ -4732,7 +5603,7 @@ export function EraVerse() {
         summitGroup.add(bench);
       });
 
-      // Friendly Summit Guide NPC on the Skywalk welcoming students to the City Overlook
+      // Friendly Summit Guide NPC on the Skywalk welcoming students to Era Summit
       const summitGuideRig = buildCharacterAvatar({
         shirtColor: '#0284c7',
         hairColor: '#78350f',
@@ -4740,7 +5611,7 @@ export function EraVerse() {
         hatType: 'crown',
         accessoryType: 'none',
         name: 'Summit Guide Leo',
-        cohort: 'CITY SKYLINE OVERLOOK',
+        cohort: 'ERA SUMMIT',
         gender: 'boy',
         hairStyle: 'short',
         clothingType: 'hoodie',
@@ -4749,6 +5620,7 @@ export function EraVerse() {
       summitGuideRig.root.position.set(-180.5, SUMMIT_Y, -16.2);
       summitGuideRig.root.rotation.y = Math.PI / 2;
       summitGroup.add(summitGuideRig.root);
+      cableCarSim.guideRig = summitGuideRig;
 
       mtnGroup.add(summitGroup);
 
@@ -4781,24 +5653,20 @@ export function EraVerse() {
       });
       const gondolaGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.6 });
 
-      // Construct a tall, spacious panoramic 3D Cable Car Cabin (4.55m interior clearance so the player's head, crown & nameplate never hit the roof!)
       const createDetailedGondolaCabin = (isPlayerCabin: boolean) => {
         const gGroup = new THREE.Group();
         const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8), darkSteelMat);
         hanger.position.y = -0.7;
         gGroup.add(hanger);
 
-        // Cabin Roof at y = -1.4
         const roof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, 3.8), gondolaGoldMat);
         roof.position.y = -1.4;
         gGroup.add(roof);
 
-        // Cabin Floor at y = -5.95 (4.55m interior height from floor to roof!)
         const floor = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.25, 3.7), darkSteelMat);
         floor.position.y = -5.95;
         gGroup.add(floor);
 
-        // Lower Crimson Body Skirt Panels
         [
           [0, -5.22, 1.78, 3.3, 1.25, 0.14],
           [0, -5.22, -1.78, 3.3, 1.25, 0.14],
@@ -4809,7 +5677,6 @@ export function EraVerse() {
           gGroup.add(panel);
         });
 
-        // 4 Tall Corner Frame Pillars (4.4m tall)
         [
           [-1.55, 1.75],
           [1.55, 1.75],
@@ -4821,7 +5688,6 @@ export function EraVerse() {
           gGroup.add(post);
         });
 
-        // Tall Transparent Panoramic Windows
         const winFront = new THREE.Mesh(new THREE.BoxGeometry(2.95, 2.85, 0.08), gondolaGlassMat);
         winFront.position.set(0, -3.05, 1.78);
         gGroup.add(winFront);
@@ -4835,7 +5701,6 @@ export function EraVerse() {
           gGroup.add(winSide);
         }
 
-        // Interior Wooden Passenger Bench
         const insideBench = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.35, 3.0), timberMat);
         insideBench.position.set(-1.05, -5.65, 0);
         gGroup.add(insideBench);
@@ -4843,13 +5708,11 @@ export function EraVerse() {
         return gGroup;
       };
 
-      // Primary Rideable Player Gondola on the East Cable (+1.45 offset, docked at Base Station initially)
       const playerGondola = createDetailedGondolaCabin(true);
       playerGondola.position.set(cableStart.x + 1.45, cableStart.y, cableStart.z);
       mtnGroup.add(playerGondola);
       cableCarSim.playerGondola = playerGondola;
 
-      // Secondary Scenic Counter-Gondola gliding along the West Cable (-1.45 offset)
       const scenicGondola = createDetailedGondolaCabin(false);
       mtnGroup.add(scenicGondola);
       cableCarGondolas.push({
@@ -4859,7 +5722,6 @@ export function EraVerse() {
         phaseOffset: Math.PI * 0.5
       });
 
-      // Block player from walking past the West mountain cliff line at ground level (X < -160)
       colliders.push({
         minX: -250,
         maxX: -158.5,
@@ -11732,16 +12594,9 @@ export function EraVerse() {
           return;
         }
 
-        // Deduct $5 Era Dollars at the Ticket Booth
+        // Deduct $5 Era Dollars at the Ticket Booth (Free/Unlimited for Admin Teacher Jan)
         soundEngine.playCrystalCollect();
-        setEraDollars((prev) => {
-          const next = Math.max(0, prev - 5);
-          eraDollarsRef.current = next;
-          try {
-            localStorage.setItem('eraverse_dollars_v2', String(next));
-          } catch {}
-          return next;
-        });
+        awardPlayerCurrencyRef.current(-5, 0, 0);
         hasCableCarTicketRef.current = true;
         setHasCableCarTicket(true);
 
@@ -11762,7 +12617,7 @@ export function EraVerse() {
           '#10B981'
         );
       },
-      boardCableCar: (freeReturnFallback = false) => {
+      boardCableCar: () => {
         if (activeInteriorBuilding) {
           exitBuildingInterior();
         }
@@ -11775,43 +12630,36 @@ export function EraVerse() {
 
         const ridingDown = cableCarSim.isAtSummit || playerState.y > 35;
 
-        // Validate or purchase $5 ticket per ride (unless using free return trail fallback from summit with $0)
-        if (!freeReturnFallback) {
+        // Riding UP from Base Station requires a $5 ticket; riding DOWN from Era Summit is ALWAYS FREE!
+        if (!ridingDown) {
           if (hasCableCarTicketRef.current) {
             hasCableCarTicketRef.current = false;
             setHasCableCarTicket(false);
           } else {
-            if (eraDollarsRef.current < 5) {
+            if (!isSuperAdminTeacherJanRef.current && eraDollarsRef.current < 5) {
               soundEngine.playBallKick();
-              if (cableCarSim.attendantRoot && !ridingDown) {
+              if (cableCarSim.attendantRoot) {
                 attachSpeechBubble(
                   cableCarSim.attendantRoot,
                   'Ticket Clerk Maya',
-                  'Each Cable Car ride costs $5 Era Dollars at the Ticket Booth!',
+                  'Welcome to Summit Cable Car! A ride ticket up costs $5 Era Dollars — riding down is FREE!',
                   true
                 );
               }
               showToast(
                 'Cable Car Ticket Required ($5 💵) 🎟️',
-                `Each ride costs $5 Era Dollars (You have $${eraDollarsRef.current}). Go fishing or play EraGames to earn $5!`,
+                `Riding up to Era Summit costs $5 Era Dollars (You have $${eraDollarsRef.current}). Go fishing or play EraGames to earn $5!`,
                 '#F43F5E'
               );
               return;
             }
-            // Auto-deduct $5 Era Dollars at the Ticket Booth Turnstile
-            setEraDollars((prev) => {
-              const next = Math.max(0, prev - 5);
-              eraDollarsRef.current = next;
-              try {
-                localStorage.setItem('eraverse_dollars_v2', String(next));
-              } catch {}
-              return next;
-            });
+            // Auto-deduct $5 Era Dollars at the Ticket Booth Turnstile for the ride UP
+            awardPlayerCurrencyRef.current(-5, 0, 0);
           }
         }
 
         soundEngine.playGoalCheer();
-        if (cableCarSim.turnstileArm) {
+        if (cableCarSim.turnstileArm && !ridingDown) {
           cableCarSim.turnstileArm.rotation.x += Math.PI / 2;
         }
 
@@ -11823,13 +12671,13 @@ export function EraVerse() {
             attachSpeechBubble(
               cableCarSim.attendantRoot,
               'Ticket Clerk Maya',
-              'Ticket validated (-$5 💵)! Ascending to Summit City Overlook (2,400m)!',
+              'Ticket validated (-$5 💵)! Enjoy your ride up to Era Summit & Summit Sky Cafe!',
               false
             );
           }
           showToast(
             'Boarding Summit Cable Car (-$5 💵) 🚡',
-            'Gliding up to the Mountain Summit Glass Skywalk & City Overlook!',
+            'Ascending to Era Summit & Summit Sky Cafe (2,400m)!',
             '#F59E0B'
           );
         } else {
@@ -11837,17 +12685,62 @@ export function EraVerse() {
           cableCarSim.progress = 1;
           setCableCarRidePhase('descending');
           showToast(
-            freeReturnFallback ? 'Returning to Campus Base Station 🚡' : 'Boarding Return Cable Car (-$5 💵) 🚡',
-            'Descending from the Mountain Summit back to the West Campus Base Station!',
+            'Boarding Free Return Cable Car ($0) 🚡',
+            'Descending from Era Summit back to the West Campus Base Station for free!',
             '#38BDF8'
           );
         }
       },
+      launchParaglider: () => {
+        if (activeInteriorBuilding) {
+          exitBuildingInterior();
+        }
+        if (cableCarSim.phase !== 'idle') return;
+        if (playerState.isSitting) {
+          standUpFromDesk();
+        }
+        cableCarSim.activeTelescope = null;
+        setActiveTelescopeView(null);
+        setShowSkyCafeModal(false);
+
+        soundEngine.playGoalCheer();
+        cableCarSim.phase = 'paragliding';
+        cableCarSim.progress = 1;
+        cableCarSim.paragliderSteer = 0;
+        cableCarSim.landingTimer = 0;
+        if (cableCarSim.playerParaglider) {
+          cableCarSim.playerParaglider.visible = true;
+          cableCarSim.playerParaglider.scale.setScalar(1);
+          const ud = cableCarSim.playerParaglider.userData;
+          if (ud?.canopyArc) {
+            ud.canopyArc.position.set(0, 3.65, 0);
+            ud.canopyArc.rotation.set(0, 0, 0);
+            ud.canopyArc.scale.setScalar(1);
+          }
+          if (ud?.lineGroup) {
+            ud.lineGroup.scale.setScalar(1);
+          }
+        }
+        setCableCarRidePhase('paragliding');
+        attachSpeechBubble(
+          playerRig.root,
+          playerProfile.name,
+          'Paragliding down from Era Summit toward the West Campus Landing Zone! 🪂🏔️',
+          false
+        );
+        showToast(
+          'Paragliding Down from Era Summit! 🪂',
+          'Steer Left/Right with A/D or Thumbstick to aim for the Bullseye Landing Zone!',
+          '#38BDF8'
+        );
+      },
       skipCableCarRide: () => {
         if (cableCarSim.phase === 'ascending') {
           cableCarSim.progress = 1;
-        } else if (cableCarSim.phase === 'descending') {
+        } else if (cableCarSim.phase === 'descending' || cableCarSim.phase === 'paragliding') {
           cableCarSim.progress = 0;
+        } else if (cableCarSim.phase === 'paraglider_landing') {
+          cableCarSim.landingTimer = 0;
         }
       },
       teleportToCableCarStation: () => {
@@ -11862,18 +12755,16 @@ export function EraVerse() {
         soundEngine.playUiClick();
 
         if (cableCarSim.isAtSummit) {
-          // Move right to the Summit Boarding Gate
           playerState.x = -189.0;
           playerState.y = 72.0;
           playerState.z = -10.5;
           playerState.rotY = -Math.PI / 2;
           showToast(
-            'Upper Summit Cable Car Terminal (2,400m) 🏔️',
-            'Walk out onto the Glass Skywalk to view the City from above, or pay $5 to ride down!',
+            'Era Summit Terminal (2,400m) 🏔️',
+            'Visit Summit Sky Cafe, Paraglide down for free, or ride the Cable Car down for free!',
             '#38BDF8'
           );
         } else {
-          // Teleport right in front of the $5 Ticket Booth & Base Station at West Mountain Foothills
           playerState.x = -142.8;
           playerState.y = 0;
           playerState.z = 45.2;
@@ -11885,13 +12776,13 @@ export function EraVerse() {
             attachSpeechBubble(
               cableCarSim.attendantRoot,
               'Ticket Clerk Maya',
-              'Welcome to West Mountain Cable Car! Tickets are $5 Era Dollars per ride!',
+              'Welcome to the Summit Cable Car! A ride up costs $5 Era Dollars — riding down or paragliding is FREE!',
               false
             );
           }
           showToast(
-            'West Mountain Cable Car & $5 Ticket Booth 🎟️',
-            'Pay $5 Era Dollars at the Ticket Booth to ride the Cable Car up to the Summit City Overlook!',
+            'Summit Cable Car & $5 Ticket Booth 🎟️',
+            'Ticket Clerk Maya: Pay $5 to ride up to Era Summit & Summit Sky Cafe (Return ride & Paraglider are FREE!)',
             '#F59E0B'
           );
         }
@@ -11940,8 +12831,8 @@ export function EraVerse() {
         playerState.vy = 0;
         playerState.rotY = bench.rotY;
         showToast(
-          'Seated at Summit City Overlook Bench 🏔️',
-          'Enjoying the high-altitude view of the North City Skyline! Press Space or E to stand up.',
+          `Seated at ${bench.label || 'Era Summit Chair'} ☕🏔️`,
+          'Relaxing at 2,400m! Press Space or E to stand up.',
           '#38BDF8'
         );
       }
@@ -12065,36 +12956,35 @@ export function EraVerse() {
                 return;
               }
             }
-            // Check Summit Viewing Benches
-            const summitBenches = [
-              { seatX: -181.5, seatZ: -24.4, rotY: Math.PI },
-              { seatX: -173.2, seatZ: -21.5, rotY: Math.PI / 2 }
-            ];
-            for (const sb of summitBenches) {
-              if (Math.hypot(playerState.x - sb.seatX, playerState.z - sb.seatZ) < 2.6) {
-                gameActionsRef.current?.sitAtSummitBench(sb);
-                return;
-              }
-            }
-            // Check Summit Sky Cafe Kiosk (-201.5, -12.5)
-            if (Math.hypot(playerState.x - -201.5, playerState.z - -12.5) < 4.2) {
-              soundEngine.playCrystalCollect();
-              attachSpeechBubble(
-                playerRig.root,
-                playerProfile.name,
-                'Sipping hot cocoa at 2,400m overlooking the North City Skyline! ☕🏔️',
-                false
-              );
-              showToast(
-                'Summit Sky Cafe Hot Cocoa! ☕',
-                'Warm alpine cocoa served at 2,400m overlooking the city and ocean!',
-                '#F59E0B'
-              );
+            // Check Paraglider Launch Pad (-176.5, -7.8)
+            if (Math.hypot(playerState.x - -176.5, playerState.z - -7.8) < 3.8) {
+              gameActionsRef.current?.launchParaglider();
               return;
             }
-            // Check Upper Summit Cable Car Boarding Platform (-189, -9.0)
+            // Check Summit Sky Cafe Counter & Barista Elena (-200.5, -13.2)
+            if (Math.hypot(playerState.x - -200.5, playerState.z - -13.2) < 3.8) {
+              soundEngine.playUiClick();
+              setSkyCafeOrderReceipt(null);
+              setShowSkyCafeModal(true);
+              return;
+            }
+            // Check all 14 Summit Seats (12 Summit Sky Cafe Chairs + 2 Skywalk Viewing Benches)
+            let closestSeat: { seatX: number; seatZ: number; rotY: number; label: string } | null = null;
+            let minSeatDist = 2.0;
+            for (const sb of SUMMIT_SEATS) {
+              const d = Math.hypot(playerState.x - sb.seatX, playerState.z - sb.seatZ);
+              if (d < minSeatDist) {
+                minSeatDist = d;
+                closestSeat = sb;
+              }
+            }
+            if (closestSeat) {
+              gameActionsRef.current?.sitAtSummitBench(closestSeat);
+              return;
+            }
+            // Check Upper Summit Cable Car Boarding Platform (-189, -9.0) — Free Return Ride!
             if (Math.hypot(playerState.x - -189.0, playerState.z - -9.0) < 8.5) {
-              gameActionsRef.current?.boardCableCar(eraDollarsRef.current < 5);
+              gameActionsRef.current?.boardCableCar(true);
               return;
             }
           }
@@ -12641,15 +13531,13 @@ export function EraVerse() {
           playerState.vz = 0;
         } else if (cableCarSim.isAtSummit || playerState.y > 40) {
           // Player is walking on the Upper Mountain Summit Plaza & Cantilevered Glass Skywalk (Y = 72m)!
-          // Summit Main Plaza: X in [-207.2, -184.0], Z in [-29.2, -6.8]
-          // Cantilevered Glass Skywalk: X in [-184.0, -171.2], Z in [-25.2, -10.8]
-          // Avoid walking through Observatory Dome cylinder at (-202.5, -23.5, radius 5.3)
-          const obsDist = Math.hypot(nextX - -202.5, nextZ - -23.5);
-          if (obsDist > 5.35) {
+          // Avoid walking through Observatory Dome cylinder at (-202.5, -24.0, radius 5.1)
+          const obsDist = Math.hypot(nextX - -202.5, nextZ - -24.0);
+          if (obsDist > 5.15) {
             const clampedX = Math.max(-207.2, Math.min(-171.2, nextX));
-            const inSkywalkZone = clampedX > -184.2;
+            const inSkywalkZone = clampedX > -183.5;
             const minAllowedZ = inSkywalkZone ? -25.2 : -29.2;
-            const maxAllowedZ = inSkywalkZone ? -10.8 : -6.8;
+            const maxAllowedZ = inSkywalkZone ? -6.8 : -6.8;
             playerState.x = clampedX;
             playerState.z = Math.max(minAllowedZ, Math.min(maxAllowedZ, nextZ));
           }
@@ -13015,25 +13903,20 @@ export function EraVerse() {
                 '#F43F5E'
               );
             } else {
-              // Award the fish's Dollar Price ($1 to $10 Era Dollars) and XP!
+              // Add the fish to the player's Caught Fish Basket so they can sell it (and also support instant 1-click selling on the Catch Card, Beach Bar & Fish Market)!
               soundEngine.playGoalCheer();
-              setEraDollars((prev) => {
-                const next = prev + caught.price;
-                try {
-                  localStorage.setItem('eraverse_dollars_v2', String(next));
-                } catch {}
-                return next;
-              });
+              const nextBasket = [caught, ...caughtFishBasketRef.current].slice(0, 24);
+              updateFishBasketStorageRef.current(nextBasket);
               setXp((prev) => prev + caught.xpReward);
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `Caught ${caught.emoji} ${caught.name} (+$${caught.price})!`,
+                `Caught ${caught.emoji} ${caught.name} (Worth $${caught.price})! Click Sell Fish to collect +$${caught.price}!`,
                 false
               );
               showToast(
-                `Caught ${caught.emoji} ${caught.name} (+$${caught.price} 💵)!`,
-                `Added +$${caught.price} Era Dollars & +${caught.xpReward} XP to your wallet!`,
+                `Caught ${caught.emoji} ${caught.name} ($${caught.price} Value)!`,
+                `Click "💰 Sell Fish (+$${caught.price} 💵)" on the card or in the Fish Market to collect your dollars!`,
                 '#10B981'
               );
             }
@@ -13075,9 +13958,344 @@ export function EraVerse() {
       }
 
       // ============================================================================
-      // 3D MOUNTAIN CABLE CAR RIDE ANIMATION & MULTI-ELEVATION GROUND PHYSICS (Y=0 vs Y=72)
+      // 3D TICKET CLERK MAYA, BARISTA ELENA & SUMMIT GUIDE LEO ANIMATIONS & SPEECH
       // ============================================================================
-      if (cableCarSim.phase !== 'idle' && cableCarSim.playerGondola) {
+      if (!activeInteriorBuilding) {
+        if (cableCarSim.windSockMesh) {
+          cableCarSim.windSockMesh.rotation.y = Math.sin(elapsed * 2.4) * 0.28;
+        }
+
+        // 1. Animate Ticket Clerk Maya at the Base Ticket Booth (-144.35, 0.5, 47.05)
+        if (cableCarSim.attendantRig && cableCarSim.attendantRoot) {
+          const mayaWorldX = -144.35;
+          const mayaWorldZ = 47.05;
+          const distToMaya = playerState.y < 15 ? Math.hypot(playerState.x - mayaWorldX, playerState.z - mayaWorldZ) : 999;
+
+          // Gentle idle breathing & turning toward approaching student
+          cableCarSim.attendantRig.hipsGroup.position.y =
+            cableCarSim.attendantRig.defaultHipsY + Math.sin(elapsed * 3.2) * 0.03;
+
+          if (distToMaya < 18.0) {
+            const targetAngle = Math.atan2(playerState.x - mayaWorldX, playerState.z - mayaWorldZ);
+            cableCarSim.attendantRoot.rotation.y = THREE.MathUtils.damp(
+              cableCarSim.attendantRoot.rotation.y,
+              targetAngle,
+              6,
+              dt
+            );
+            // Friendly welcoming wave with right arm & gesture to booth with left arm
+            cableCarSim.attendantRig.rightArm.rotation.x = -2.35 + Math.sin(elapsed * 8.5) * 0.22;
+            cableCarSim.attendantRig.rightArm.rotation.z = -0.35 + Math.sin(elapsed * 11.0) * 0.28;
+            cableCarSim.attendantRig.leftArm.rotation.x = -0.55 + Math.cos(elapsed * 4.0) * 0.15;
+
+            cableCarSim.clerkSpeechTimer -= dt;
+            if (cableCarSim.clerkSpeechTimer <= 0 && cableCarSim.phase === 'idle') {
+              const mayaLines = [
+                'Welcome to Era Summit Cable Car! A ride ticket up costs $5 Era Dollars!',
+                'Hello! Ride up to the 2,400m Summit for just $5 — riding down or paragliding is FREE!',
+                'Welcome! Buy your $5 ticket at the booth to visit Summit Sky Cafe & see the city from above!'
+              ];
+              attachSpeechBubble(
+                cableCarSim.attendantRoot,
+                'Ticket Clerk Maya',
+                mayaLines[cableCarSim.clerkLineIdx % mayaLines.length],
+                false
+              );
+              cableCarSim.clerkLineIdx++;
+              cableCarSim.clerkSpeechTimer = 8.5;
+            }
+          } else {
+            cableCarSim.attendantRoot.rotation.y = THREE.MathUtils.damp(
+              cableCarSim.attendantRoot.rotation.y,
+              Math.PI / 2,
+              4,
+              dt
+            );
+            cableCarSim.attendantRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              cableCarSim.attendantRig.rightArm.rotation.x,
+              Math.sin(elapsed * 2.2) * 0.12,
+              6,
+              dt
+            );
+            cableCarSim.attendantRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              cableCarSim.attendantRig.rightArm.rotation.z,
+              0,
+              6,
+              dt
+            );
+            cableCarSim.clerkSpeechTimer = Math.min(cableCarSim.clerkSpeechTimer, 1.2);
+          }
+        }
+
+        // 2. Animate Barista Elena at Summit Sky Cafe (-200.05, 72, -13.2) & Summit Guide Leo
+        if (cableCarSim.baristaRig && playerState.y > 40) {
+          const elenaX = -200.05;
+          const elenaZ = -13.2;
+          const distToElena = Math.hypot(playerState.x - elenaX, playerState.z - elenaZ);
+          cableCarSim.baristaRig.hipsGroup.position.y =
+            cableCarSim.baristaRig.defaultHipsY + Math.sin(elapsed * 3.5 + 1.1) * 0.03;
+
+          if (distToElena < 11.0) {
+            const ang = Math.atan2(playerState.x - elenaX, playerState.z - elenaZ);
+            cableCarSim.baristaRig.root.rotation.y = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.root.rotation.y,
+              ang,
+              6,
+              dt
+            );
+            cableCarSim.baristaRig.rightArm.rotation.x = -2.2 + Math.sin(elapsed * 9.0) * 0.2;
+            cableCarSim.baristaRig.rightArm.rotation.z = -0.3 + Math.sin(elapsed * 10.5) * 0.24;
+
+            cableCarSim.baristaSpeechTimer -= dt;
+            if (cableCarSim.baristaSpeechTimer <= 0) {
+              const baristaLines = [
+                'Welcome to Summit Sky Cafe! Would you like to order hot coffee or cocoa in English?',
+                'Hello! Press E at the counter to order Espresso, Latte, or Matcha and sit at our cafe chairs!',
+                'Good day! Practice ordering your favorite drink in English for +25 XP!'
+              ];
+              attachSpeechBubble(
+                cableCarSim.baristaRig.root,
+                'Barista Elena',
+                baristaLines[cableCarSim.baristaLineIdx % baristaLines.length],
+                false
+              );
+              cableCarSim.baristaLineIdx++;
+              cableCarSim.baristaSpeechTimer = 9.0;
+            }
+          } else {
+            cableCarSim.baristaRig.root.rotation.y = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.root.rotation.y,
+              Math.PI / 2,
+              4,
+              dt
+            );
+            cableCarSim.baristaRig.rightArm.rotation.x = -0.5 + Math.sin(elapsed * 3.0) * 0.15;
+            cableCarSim.baristaRig.rightArm.rotation.z = 0;
+            cableCarSim.baristaSpeechTimer = Math.min(cableCarSim.baristaSpeechTimer, 1.2);
+          }
+        }
+      }
+
+      // ============================================================================
+      // 3D MOUNTAIN CABLE CAR RIDE, 3D PARAGLIDER FLIGHT, TOUCHDOWN FLARE & GROUND PHYSICS
+      // ============================================================================
+      if (cableCarSim.phase === 'paragliding' && cableCarSim.playerParaglider) {
+        const glideDurationSec = 11.5;
+        cableCarSim.progress = Math.max(0, cableCarSim.progress - dt / glideDurationSec);
+        const t = 1 - cableCarSim.progress; // 0 at Summit Launch -> 1 at Campus Touchdown
+        const smoothT = t * t * (3 - 2 * t);
+
+        // Allow live Left/Right steering during Paraglider flight via A/D, Arrow keys or Touch Thumbstick
+        let steerInput = 0;
+        if (keys['KeyD'] || keys['ArrowRight']) steerInput += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) steerInput -= 1;
+        if (touchJoystickRef.current.active) steerInput += touchJoystickRef.current.dx;
+        cableCarSim.paragliderSteer = THREE.MathUtils.damp(
+          cableCarSim.paragliderSteer,
+          THREE.MathUtils.clamp(cableCarSim.paragliderSteer + steerInput * dt * 14, -18, 18),
+          5,
+          dt
+        );
+
+        // Scenic sweeping S-curve glide from Summit Launch (-174, 72.5, -7.8) over Waterfall & Forest to West Campus Lawn (-106, 0, 14)
+        const computeGlidePos = (tau: number) => {
+          const sTau = tau * tau * (3 - 2 * tau);
+          const env = Math.sin(tau * Math.PI);
+          const px = THREE.MathUtils.lerp(-174.0, -108.5, sTau);
+          const py = THREE.MathUtils.lerp(72.5, 0.35, Math.pow(tau, 0.88)) + env * 4.5;
+          const pz =
+            THREE.MathUtils.lerp(-7.8, 14.0, sTau) +
+            Math.sin(tau * Math.PI * 1.35) * 12.0 +
+            cableCarSim.paragliderSteer * env;
+          return { px, py, pz };
+        };
+
+        const curPos = computeGlidePos(t);
+        const aheadPos = computeGlidePos(Math.min(1, t + 0.02));
+        const velX = aheadPos.px - curPos.px;
+        const velZ = aheadPos.pz - curPos.pz;
+        const flightHeading =
+          Math.hypot(velX, velZ) > 0.001 ? Math.atan2(velX, velZ) : Math.PI / 2;
+
+        // Final Approach Landing Flare (t = 0.80 -> 1.0): pilot pulls brake toggles down & canopy pitches back!
+        const flareT = THREE.MathUtils.clamp((t - 0.80) / 0.20, 0, 1);
+        const smoothFlare = flareT * flareT * (3 - 2 * flareT);
+
+        playerState.x = curPos.px;
+        playerState.y = curPos.py;
+        playerState.z = curPos.pz;
+        playerState.vy = 0;
+        playerState.isGrounded = false;
+
+        const bankRoll = THREE.MathUtils.clamp(
+          (-steerInput * 0.34 + Math.cos(t * Math.PI * 1.35) * 0.14) * (1 - smoothFlare * 0.7),
+          -0.44,
+          0.44
+        );
+        playerState.rotY = flightHeading - steerInput * 0.22;
+        playerRig.vehicleGroup.visible = false;
+
+        // Pose player holding paraglider brake toggles overhead -> pulling down into landing flare near ground!
+        const armFlarePitch = THREE.MathUtils.lerp(-2.45, -0.78, smoothFlare);
+        playerRig.leftArm.rotation.x = armFlarePitch + (steerInput < 0 ? 0.35 : 0);
+        playerRig.rightArm.rotation.x = armFlarePitch + (steerInput > 0 ? 0.35 : 0);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.lerp(0.24, 0.36, smoothFlare);
+        playerRig.rightArm.rotation.z = THREE.MathUtils.lerp(-0.24, -0.36, smoothFlare);
+
+        // Legs prepare for running touchdown during flare
+        playerRig.leftLeg.rotation.x =
+          THREE.MathUtils.lerp(-0.26, -0.52, smoothFlare) + Math.sin(elapsed * (5 + smoothFlare * 8)) * 0.14;
+        playerRig.rightLeg.rotation.x =
+          THREE.MathUtils.lerp(-0.16, 0.28, smoothFlare) + Math.cos(elapsed * (5 + smoothFlare * 8)) * 0.14;
+
+        cableCarSim.playerParaglider.visible = true;
+        cableCarSim.playerParaglider.position.set(curPos.px, curPos.py, curPos.pz);
+        const glidePitch = THREE.MathUtils.lerp(0.10, -0.28, smoothFlare);
+        cableCarSim.playerParaglider.rotation.set(glidePitch, playerState.rotY, bankRoll);
+
+        const ud = cableCarSim.playerParaglider.userData;
+        if (ud?.canopyArc) {
+          // Canopy billows and pitches back during the final landing flare
+          ud.canopyArc.rotation.x = -smoothFlare * 0.42;
+          ud.canopyArc.position.y = 3.65 - smoothFlare * 0.28;
+          ud.canopyArc.position.z = -smoothFlare * 0.45;
+        }
+        if (ud?.leftStreamer && ud?.rightStreamer) {
+          ud.leftStreamer.rotation.z = Math.sin(elapsed * 14) * 0.32;
+          ud.rightStreamer.rotation.z = Math.cos(elapsed * 14) * 0.32;
+        }
+
+        const elevMeters = Math.round(120 + (1 - smoothT) * 2280);
+        if (Math.abs(elevMeters - hudSyncCache.lastElevMeters) >= 35) {
+          hudSyncCache.lastElevMeters = elevMeters;
+          setCableCarElevationMeters(elevMeters);
+        }
+
+        if (cableCarSim.progress <= 0) {
+          // Transition into the 1.65s Touchdown Run-Out & Canopy Collapse animation ("when it hits down"!)
+          cableCarSim.phase = 'paraglider_landing';
+          cableCarSim.landingTimer = 1.65;
+          cableCarSim.landingX = curPos.px;
+          cableCarSim.landingZ = curPos.pz;
+          cableCarSim.landingHeading = playerState.rotY;
+          cableCarSim.isAtSummit = false;
+          hudSyncCache.lastElevMeters = 120;
+          setIsAtMountainSummit(false);
+          setCableCarElevationMeters(120);
+
+          if (cableCarSim.landingEffectGroup) {
+            cableCarSim.landingEffectGroup.visible = true;
+            cableCarSim.landingEffectGroup.position.set(curPos.px, 0.04, curPos.pz);
+          }
+
+          soundEngine.playJump();
+          soundEngine.playGoalCheer();
+          setXp((prev) => prev + 30);
+
+          const distFromBullseye = Math.hypot(curPos.px - -106.0, curPos.pz - 14.0);
+          const isBullseye = distFromBullseye < 5.5;
+          attachSpeechBubble(
+            playerRig.root,
+            playerProfile.name,
+            isBullseye
+              ? '🎯 Bullseye Touchdown on the West Campus Landing Zone! (+30 XP) 🪂✨'
+              : 'Touchdown on the West Campus Lawn! (+30 XP) 🪂✨',
+            false
+          );
+          showToast(
+            isBullseye
+              ? '🎯 Bullseye Paraglider Touchdown! (+30 XP) 🪂'
+              : 'Paraglider Touchdown on West Campus Lawn! (+30 XP) 🪂',
+            'Smooth flare landing & canopy collapse from Era Summit!',
+            '#10B981'
+          );
+        }
+      } else if (cableCarSim.phase === 'paraglider_landing' && cableCarSim.playerParaglider) {
+        // 1.65-Second Touchdown Run-Out, Air-Cushion Ring, Dust Puffs & Soft Canopy Collapse behind the player!
+        cableCarSim.landingTimer = Math.max(0, cableCarSim.landingTimer - dt);
+        const landP = 1 - cableCarSim.landingTimer / 1.65; // 0 at impact -> 1 when canopy is stowed
+        const easeOut = 1 - Math.pow(1 - landP, 2.4);
+
+        // Decelerating 3-step forward run-out on the grass (3.2m run-out along landingHeading)
+        const runDist = easeOut * 3.2;
+        playerState.x = cableCarSim.landingX + Math.sin(cableCarSim.landingHeading) * runDist;
+        playerState.z = cableCarSim.landingZ + Math.cos(cableCarSim.landingHeading) * runDist;
+        playerState.y = Math.abs(Math.sin(landP * Math.PI * 3)) * 0.16 * (1 - landP);
+        playerState.vy = 0;
+        playerState.isGrounded = true;
+        playerState.rotY = cableCarSim.landingHeading;
+
+        // Running legs decelerating to a stand & arms pulling brake toggles all the way down
+        const legStride = Math.sin(landP * Math.PI * 6) * 0.65 * (1 - landP);
+        playerRig.leftLeg.rotation.x = legStride;
+        playerRig.rightLeg.rotation.x = -legStride;
+        playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(-0.65, 0, easeOut);
+        playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(-0.65, 0, easeOut);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.lerp(0.32, 0, easeOut);
+        playerRig.rightArm.rotation.z = THREE.MathUtils.lerp(-0.32, 0, easeOut);
+
+        // Animate Paraglider Canopy billowing backward & collapsing softly onto the grass behind the player
+        cableCarSim.playerParaglider.visible = true;
+        cableCarSim.playerParaglider.position.set(playerState.x, 0, playerState.z);
+        cableCarSim.playerParaglider.rotation.set(0, playerState.rotY, 0);
+
+        const ud = cableCarSim.playerParaglider.userData;
+        if (ud?.canopyArc) {
+          ud.canopyArc.position.y = THREE.MathUtils.lerp(3.35, 0.55, easeOut);
+          ud.canopyArc.position.z = THREE.MathUtils.lerp(-0.45, -2.55, easeOut);
+          ud.canopyArc.rotation.x = THREE.MathUtils.lerp(-0.42, -1.18, easeOut);
+          const collapseScale = THREE.MathUtils.lerp(1.0, 0.25, landP * landP);
+          ud.canopyArc.scale.set(collapseScale, THREE.MathUtils.lerp(1.0, 0.18, easeOut), collapseScale);
+        }
+        if (ud?.lineGroup) {
+          ud.lineGroup.scale.y = Math.max(0.05, 1 - easeOut * 0.92);
+        }
+
+        // Animate Touchdown Air-Cushion Ring & 6 Swirling Dust Puffs expanding outward on the grass
+        if (cableCarSim.landingEffectGroup && cableCarSim.landingRingMesh) {
+          cableCarSim.landingRingMesh.scale.setScalar(1 + easeOut * 3.4);
+          (cableCarSim.landingRingMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(
+            0,
+            0.85 * (1 - landP)
+          );
+          cableCarSim.landingDustPuffs.forEach((puff, idx) => {
+            const ang = (idx / 6) * Math.PI * 2 + landP * 0.8;
+            const rad = 0.85 + easeOut * 2.95;
+            puff.position.set(
+              Math.cos(ang) * rad,
+              0.25 + Math.sin(landP * Math.PI) * 0.55,
+              Math.sin(ang) * rad
+            );
+            puff.scale.setScalar(Math.max(0.05, (1 - landP) * 1.15));
+          });
+        }
+
+        if (cableCarSim.landingTimer <= 0) {
+          cableCarSim.phase = 'idle';
+          cableCarSim.playerParaglider.visible = false;
+          if (cableCarSim.landingEffectGroup) {
+            cableCarSim.landingEffectGroup.visible = false;
+          }
+          if (ud?.canopyArc) {
+            ud.canopyArc.position.set(0, 3.65, 0);
+            ud.canopyArc.rotation.set(0, 0, 0);
+            ud.canopyArc.scale.setScalar(1);
+          }
+          if (ud?.lineGroup) {
+            ud.lineGroup.scale.setScalar(1);
+          }
+          setCableCarRidePhase('idle');
+          playerState.y = 0;
+          playerState.isGrounded = true;
+          playerRig.leftArm.rotation.set(0, 0, 0);
+          playerRig.rightArm.rotation.set(0, 0, 0);
+          playerRig.leftLeg.rotation.set(0, 0, 0);
+          playerRig.rightLeg.rotation.set(0, 0, 0);
+        }
+      } else if (cableCarSim.phase !== 'idle' && cableCarSim.playerGondola) {
+        if (cableCarSim.playerParaglider) {
+          cableCarSim.playerParaglider.visible = false;
+        }
         const rideDurationSec = 9.0;
         if (cableCarSim.phase === 'ascending') {
           cableCarSim.progress = Math.min(1, cableCarSim.progress + dt / rideDurationSec);
@@ -13101,7 +14319,7 @@ export function EraVerse() {
         playerState.z = gz;
         playerState.vy = 0;
         playerState.isGrounded = true;
-        playerState.rotY = Math.PI / 2; // Face East/North toward the City & Campus view
+        playerState.rotY = Math.PI / 2;
         playerRig.vehicleGroup.visible = false;
 
         const elevMeters = Math.round(120 + smoothP * 2280);
@@ -13111,7 +14329,7 @@ export function EraVerse() {
         }
 
         if (cableCarSim.phase === 'ascending' && cableCarSim.progress >= 1) {
-          // Arrived at Upper Mountain Summit Skywalk (Y = 72m)!
+          // Arrived at Era Summit (Y = 72m)!
           cableCarSim.phase = 'idle';
           cableCarSim.isAtSummit = true;
           hudSyncCache.lastElevMeters = 2400;
@@ -13121,18 +14339,18 @@ export function EraVerse() {
           playerState.x = -187.5;
           playerState.y = 72.0;
           playerState.z = -14.0;
-          playerState.rotY = Math.PI / 2; // Facing out toward the Glass Skywalk & City Skyline
+          playerState.rotY = Math.PI / 2;
           camState.yaw = -Math.PI / 2;
           soundEngine.playGoalCheer();
           attachSpeechBubble(
             playerRig.root,
             playerProfile.name,
-            'Arrived at the Mountain Summit Skywalk (2,400m)! Look at the City Skyline from above! 🏔️🏙️',
+            'Arrived at Era Summit (2,400m)! Let’s visit Summit Sky Cafe or Paraglide down! 🏔️🪂',
             false
           );
           showToast(
-            'Welcome to Mountain Summit Skywalk (2,400m)! 🏔️🏙️',
-            'Walk out onto the Glass Skywalk or use the Telescopes (E) to see the City from above!',
+            'Welcome to Era Summit (2,400m)! 🏔️',
+            'Visit Barista Elena at Summit Sky Cafe, view the City through Telescopes, or Paraglide down!',
             '#10B981'
           );
         } else if (cableCarSim.phase === 'descending' && cableCarSim.progress <= 0) {
@@ -13150,11 +14368,14 @@ export function EraVerse() {
           soundEngine.playGoalCheer();
           showToast(
             'Arrived at West Campus Base Station 🚡',
-            'Visit the $5 Ticket Booth anytime to ride back up to the Summit City Overlook!',
+            'Visit Ticket Clerk Maya anytime to ride back up to Era Summit!',
             '#38BDF8'
           );
         }
       } else {
+        if (cableCarSim.playerParaglider) {
+          cableCarSim.playerParaglider.visible = false;
+        }
         // Keep docked player gondola waiting at whichever terminal the player is currently near
         if (cableCarSim.playerGondola) {
           const targetP = cableCarSim.isAtSummit ? 1 : 0;
@@ -13296,29 +14517,10 @@ export function EraVerse() {
             keeperGoalCooldown = 1.8;
             soundEngine.playGoalCheer();
             setFootballGoals((g) => g + 1);
-            setXp((x) => x + 100);
             if (footballGoalNets[0]) {
               footballGoalNets[0].userData.rippleIntensity = 1.0;
             }
-            if (isSuperAdminTeacherJan) {
-              setEraGems((gm) => {
-                const next = gm + 25;
-                try {
-                  localStorage.setItem('eraverse_gems_v2', String(next));
-                } catch (_e) {}
-                return next;
-              });
-              setEraDollars((dl) => {
-                const next = dl + 40;
-                try {
-                  localStorage.setItem('eraverse_dollars_v2', String(next));
-                } catch (_e) {}
-                return next;
-              });
-            } else {
-              setEraGems(0);
-              setEraDollars(0);
-            }
+            awardPlayerCurrencyRef.current(40, 25, 100);
             showToast('GOOOOAL! ⚽ +25 💎 Gems & +$40 💵!', 'You beat Keeper Max in Era Football Club!', '#16A34A');
             soccerBallState.x = PITCH_CENTER.x;
             soccerBallState.y = 2.0;
@@ -13335,26 +14537,7 @@ export function EraVerse() {
             }
             if (playerState.z > PITCH_CENTER.z) {
               setFootballGoals((g) => g + 1);
-              setXp((x) => x + 100);
-              if (isSuperAdminTeacherJan) {
-                setEraGems((gm) => {
-                  const next = gm + 25;
-                  try {
-                    localStorage.setItem('eraverse_gems_v2', String(next));
-                  } catch (_e) {}
-                  return next;
-                });
-                setEraDollars((dl) => {
-                  const next = dl + 40;
-                  try {
-                    localStorage.setItem('eraverse_dollars_v2', String(next));
-                  } catch (_e) {}
-                  return next;
-                });
-              } else {
-                setEraGems(0);
-                setEraDollars(0);
-              }
+              awardPlayerCurrencyRef.current(40, 25, 100);
               showToast('GOOOOAL! ⚽ +25 💎 Gems & +$40 💵!', 'Awesome shot into the South Goal!', '#16A34A');
             } else {
               setAiFootballGoals((g) => g + 1);
@@ -13531,33 +14714,12 @@ export function EraVerse() {
             co.respawnTimer = 6.5 + Math.random() * 5.5;
             soundEngine.playCrystalCollect();
             setCrystalsCollected((c) => c + 1);
-            setXp((x) => x + 30);
 
             if (co.kind === 'gem') {
-              if (isSuperAdminTeacherJan) {
-                setEraGems((gm) => {
-                  const next = gm + co.amount;
-                  try {
-                    localStorage.setItem('eraverse_gems_v2', String(next));
-                  } catch (_e) {}
-                  return next;
-                });
-              } else {
-                setEraGems(0);
-              }
+              awardPlayerCurrencyRef.current(0, co.amount, 30);
               showToast(`💎 +${co.amount} Era Gems Collected!`, 'Walk around campus to collect more popping Era Gems!', '#EC4899');
             } else {
-              if (isSuperAdminTeacherJan) {
-                setEraDollars((dl) => {
-                  const next = dl + co.amount;
-                  try {
-                    localStorage.setItem('eraverse_dollars_v2', String(next));
-                  } catch (_e) {}
-                  return next;
-                });
-              } else {
-                setEraDollars(0);
-              }
+              awardPlayerCurrencyRef.current(co.amount, 0, 30);
               showToast(`💵 +$${co.amount} Era Dollars Collected!`, 'Spend your Era Dollars & Era Gems in EraSHOP!', '#10B981');
             }
           }
@@ -14360,15 +15522,14 @@ export function EraVerse() {
               setNearSummitTelescope(nextTele);
             }
 
-            const summitBenches = [
-              { seatX: -181.5, seatZ: -24.4, rotY: Math.PI },
-              { seatX: -173.2, seatZ: -21.5, rotY: Math.PI / 2 }
-            ];
-            let foundBench: { seatX: number; seatZ: number; rotY: number } | null = null;
-            for (const sb of summitBenches) {
-              if (Math.hypot(playerState.x - sb.seatX, playerState.z - sb.seatZ) < 2.6) {
+            // Check proximity to any of the 14 Summit Seats (12 Summit Sky Cafe Chairs + 2 Skywalk Viewing Benches)
+            let foundBench: { seatX: number; seatZ: number; rotY: number; label: string } | null = null;
+            let bestSeatDist = 2.0;
+            for (const sb of SUMMIT_SEATS) {
+              const d = Math.hypot(playerState.x - sb.seatX, playerState.z - sb.seatZ);
+              if (d < bestSeatDist) {
+                bestSeatDist = d;
                 foundBench = sb;
-                break;
               }
             }
             const nextBenchKey = foundBench ? `${foundBench.seatX}:${foundBench.seatZ}` : '';
@@ -14377,11 +15538,14 @@ export function EraVerse() {
               setNearSummitBench(foundBench);
             }
 
-            const nextCafe = Math.hypot(playerState.x - -201.5, playerState.z - -12.5) < 4.2;
+            const nextCafe = Math.hypot(playerState.x - -199.5, playerState.z - -13.2) < 5.2;
             if (nextCafe !== hudSyncCache.nearCafe) {
               hudSyncCache.nearCafe = nextCafe;
               setNearSummitCafe(nextCafe);
             }
+
+            const nextPara = Math.hypot(playerState.x - -176.5, playerState.z - -7.8) < 4.0;
+            setNearParagliderPad((prev) => (prev !== nextPara ? nextPara : prev));
           } else {
             if (hudSyncCache.nearTelescope) {
               hudSyncCache.nearTelescope = false;
@@ -14689,7 +15853,7 @@ export function EraVerse() {
       <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         {/* Left Scrollable Action & Wallet Strip */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-[calc(100vw-6.5rem)] sm:max-w-none pointer-events-auto">
-          {/* Compact Wallet: Era Gems & Era Dollar */}
+          {/* Compact Wallet: Era Gems & Era Dollar (Shows ∞ for Admin Teacher Jan) */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 bg-slate-950/95 border border-white/15 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-xl shrink-0">
             <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-xl bg-pink-500/15 border border-pink-400/35">
               <span className="text-sm sm:text-base leading-none">💎</span>
@@ -14698,7 +15862,7 @@ export function EraVerse() {
                   Era Gems
                 </span>
                 <span className="text-xs sm:text-sm font-black text-white leading-tight tabular-nums whitespace-nowrap">
-                  {eraGems.toLocaleString()}
+                  {isSuperAdminTeacherJan || eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()}
                 </span>
               </div>
             </div>
@@ -14710,7 +15874,7 @@ export function EraVerse() {
                   Era Dollar
                 </span>
                 <span className="text-xs sm:text-sm font-black text-white leading-tight tabular-nums whitespace-nowrap">
-                  ${eraDollars.toLocaleString()}
+                  {isSuperAdminTeacherJan || eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
                 </span>
               </div>
             </div>
@@ -15298,24 +16462,28 @@ export function EraVerse() {
               </div>
             )}
 
-            {/* Live 3D Cable Car Aerial Ride Progress Bar */}
+            {/* Live 3D Cable Car OR 3D Paraglider Aerial Flight Progress Bar */}
             {cableCarRidePhase !== 'idle' && (
               <div className="bg-slate-950/95 border-2 border-amber-400/80 rounded-2xl px-5 py-3.5 text-white shadow-2xl flex flex-wrap items-center gap-4 pointer-events-auto">
                 <div className="flex items-center gap-3">
-                  <span className="text-3xl">🚡</span>
+                  <span className="text-3xl">{cableCarRidePhase === 'paragliding' ? '🪂' : '🚡'}</span>
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
                         {cableCarRidePhase === 'ascending'
-                          ? 'ASCENDING TO SUMMIT CITY OVERLOOK'
+                          ? 'ASCENDING TO ERA SUMMIT'
+                          : cableCarRidePhase === 'paragliding'
+                          ? 'PARAGLIDING DOWN FROM ERA SUMMIT'
                           : 'DESCENDING TO WEST CAMPUS BASE'}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-black tabular-nums">
-                        🎟️ $5 TICKET PAID
+                        {cableCarRidePhase === 'ascending' ? '🎟️ $5 TICKET PAID' : '🆓 FREE RETURN'}
                       </span>
                     </div>
-                    <div className="text-base font-black text-white tabular-nums">
-                      Altitude: {cableCarElevationMeters.toLocaleString()}m / 2,400m • Drag Mouse to Look Around the City!
+                    <div className="text-sm sm:text-base font-black text-white tabular-nums">
+                      {cableCarRidePhase === 'paragliding'
+                        ? `Altitude: ${cableCarElevationMeters.toLocaleString()}m • Steer Left/Right with A / D or Thumbstick!`
+                        : `Altitude: ${cableCarElevationMeters.toLocaleString()}m / 2,400m • Drag to Look Around the City!`}
                     </div>
                   </div>
                 </div>
@@ -15325,37 +16493,41 @@ export function EraVerse() {
                   onClick={() => gameActionsRef.current?.skipCableCarRide()}
                   className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md cursor-pointer"
                 >
-                  ⏩ Skip to Station
+                  {cableCarRidePhase === 'paragliding' ? '⏩ Land on Campus' : '⏩ Skip to Station'}
                 </button>
               </div>
             )}
 
-            {/* Base Station $5 Ticket Booth OR Upper Summit Skywalk Controls */}
+            {/* Base Station $5 Ticket Booth OR Era Summit Controls (Free Cable Car Down, Paraglider & Summit Sky Cafe) */}
             {cableCarRidePhase === 'idle' && activeTelescopeView === null && (
-              <div className="bg-slate-950/95 border-2 border-amber-400/60 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-wrap items-center gap-3 pointer-events-auto">
+              <div className="bg-slate-950/95 border-2 border-amber-400/60 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-wrap items-center gap-2.5 sm:gap-3 pointer-events-auto">
                 <div className="flex items-center gap-2.5 pr-1">
                   <span className="text-2xl">{isAtMountainSummit ? '🏔️' : '🎟️'}</span>
                   <div>
                     <div className="text-xs font-black text-white flex items-center gap-2">
                       <span>
-                        {isAtMountainSummit
-                          ? 'Mountain Summit Skywalk & City Overlook (2,400m)'
-                          : 'Mountain Cable Car & Ticket Booth'}
+                        {isAtMountainSummit ? 'Era Summit & Summit Sky Cafe' : 'Summit Cable Car & Ticket Booth'}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-lg text-[11px] font-black border ${
-                          hasCableCarTicket
+                          isAtMountainSummit || hasCableCarTicket
                             ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                             : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
                         }`}
                       >
-                        {hasCableCarTicket ? '🎟️ Ticket Ready' : '🎟️ $5 / Ride'}
+                        {isAtMountainSummit
+                          ? '🆓 Free Return & Paraglider'
+                          : hasCableCarTicket
+                          ? '🎟️ Ticket Ready'
+                          : '🎟️ $5 / Ride Up'}
                       </span>
                     </div>
                     <div className="text-[11px] font-semibold text-slate-300">
                       {isAtMountainSummit
-                        ? 'Walk onto the Glass Skywalk, use Telescopes to view the North City Skyline, or ride down!'
-                        : `Ticket Clerk Maya: Pay $5 Era Dollars per ride (Your Wallet: $${eraDollars})`}
+                        ? 'Order coffee in English from Barista Elena, sit at 12 cafe chairs, or Paraglide / Ride down for free!'
+                        : `Ticket Clerk Maya: Welcome! Pay $5 to ride up to Era Summit (Your Wallet: ${
+                            isSuperAdminTeacherJan || eraDollars >= 90000000 ? '$∞' : `$${eraDollars}`
+                          })`}
                     </div>
                   </div>
                 </div>
@@ -15387,10 +16559,22 @@ export function EraVerse() {
                   <>
                     <button
                       type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setSkyCafeOrderReceipt(null);
+                        setShowSkyCafeModal(true);
+                      }}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>☕ Summit Sky Cafe {nearSummitCafe ? '(E)' : ''}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => gameActionsRef.current?.setTelescopePreset('city')}
                       className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
                     >
-                      <span>🔭 View City from Above {nearSummitTelescope ? '(E)' : ''}</span>
+                      <span>🔭 View City {nearSummitTelescope ? '(E)' : ''}</span>
                     </button>
 
                     {nearSummitBench && !isSittingAtDesk && (
@@ -15399,7 +16583,7 @@ export function EraVerse() {
                         onClick={() => gameActionsRef.current?.sitAtSummitBench(nearSummitBench)}
                         className="bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-md cursor-pointer"
                       >
-                        <span>🪑 Sit on Overlook Bench (E)</span>
+                        <span>🪑 Sit at {nearSummitBench.label || 'Cafe Chair'} (E)</span>
                       </button>
                     )}
 
@@ -15413,35 +16597,20 @@ export function EraVerse() {
                       </button>
                     )}
 
-                    {nearSummitCafe && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playCrystalCollect();
-                          showToast(
-                            'Summit Sky Cafe Hot Cocoa! ☕',
-                            'Enjoying warm alpine hot cocoa at 2,400m overlooking the city!',
-                            '#F59E0B'
-                          );
-                        }}
-                        className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-md cursor-pointer"
-                      >
-                        <span>☕ Get Sky Cafe Cocoa (E)</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => gameActionsRef.current?.launchParaglider()}
+                      className="bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>🪂 Paraglide Down (Free) {nearParagliderPad ? '(E)' : ''}</span>
+                    </button>
 
                     <button
                       type="button"
-                      onClick={() => gameActionsRef.current?.boardCableCar(eraDollars < 5)}
-                      className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => gameActionsRef.current?.boardCableCar(true)}
+                      className="bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
                     >
-                      <span>
-                        {hasCableCarTicket
-                          ? '🚡 Ride Cable Car Down (Ticket Ready)'
-                          : eraDollars >= 5
-                          ? '🚡 Pay $5 & Ride Down to Campus'
-                          : '🚡 Ride Down to Campus (Free Return)'}
-                      </span>
+                      <span>🚡 Ride Cable Car Down (Free)</span>
                     </button>
                   </>
                 )}
@@ -15450,181 +16619,440 @@ export function EraVerse() {
           </div>
         )}
 
-      {(nearFishingZone || fishingPhase !== 'idle' || activeCatchCard) && !nearBuildingPrompt && !insideBuilding && (
-        <div className="absolute bottom-32 sm:bottom-6 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4">
-          {/* Catch Result Showcase Card: Shows exact Fish Caught (+$1 to +$10) OR Trash Caught ($0 Value) */}
-          {activeCatchCard && (
-            <div
-              className={`pointer-events-auto rounded-2xl px-4 py-3 shadow-2xl border-2 flex items-center gap-3.5 transition-all max-w-md w-full ${
-                activeCatchCard.isTrash || activeCatchCard.price <= 0
-                  ? 'bg-slate-950/95 border-rose-500/80 text-white'
-                  : 'bg-slate-950/95 border-emerald-400/80 text-white'
-              }`}
-            >
-              <div
-                className={`w-13 h-13 rounded-2xl flex items-center justify-center text-3xl shrink-0 border ${
-                  activeCatchCard.isTrash || activeCatchCard.price <= 0
-                    ? 'bg-rose-950/80 border-rose-500/50'
-                    : 'bg-emerald-950/80 border-emerald-400/50'
-                }`}
-              >
-                {activeCatchCard.emoji}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
-                      activeCatchCard.isTrash || activeCatchCard.price <= 0
-                        ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
-                        : 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
-                    }`}
-                  >
-                    {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? '🗑️ TRASH CAUGHT'
-                      : `🐟 ${activeCatchCard.rarity.toUpperCase()} FISH CAUGHT`}
-                  </span>
-                  {activeCatchCard.xpReward > 0 && (
-                    <span className="text-[10px] font-extrabold text-amber-300">
-                      +{activeCatchCard.xpReward} XP
-                    </span>
-                  )}
+      {/* 6C. SUMMIT SKY CAFE — ENGLISH CONVERSATION COFFEE & DRINK ORDERING MODAL WITH BARISTA ELENA */}
+      {showSkyCafeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4 pointer-events-auto">
+          <div className="bg-slate-900 border-2 border-amber-400/70 rounded-3xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-5 sm:p-6 text-white shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-2xl">
+                  ☕
                 </div>
-
-                <div className="text-base font-black text-white truncate mt-0.5">
-                  {activeCatchCard.name}
-                </div>
-                <div className="text-[11px] font-semibold text-slate-300">
-                  {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                    ? 'No dollar value — keep fishing for $1 to $10 fish!'
-                    : `Added +$${activeCatchCard.price} Era Dollars directly to your wallet!`}
-                </div>
-              </div>
-
-              <div className="flex flex-col items-end gap-1 shrink-0">
-                <div
-                  className={`px-3 py-1.5 rounded-xl font-black text-sm border shadow-md ${
-                    activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? 'bg-rose-600 text-white border-rose-300'
-                      : 'bg-emerald-500 text-slate-950 border-emerald-200'
-                  }`}
-                >
-                  {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                    ? '$0 VALUE'
-                    : `+$${activeCatchCard.price} 💵`}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveCatchCard(null)}
-                  className="text-[10px] font-bold text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Dismiss ✕
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Main Beach Fishing Control Bar */}
-          <div className="bg-slate-950/95 border-2 border-cyan-400/50 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-col gap-2 pointer-events-auto">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2.5 pr-1">
-                <span className="text-2xl">🎣</span>
                 <div>
-                  <div className="text-xs font-black text-white flex items-center gap-2">
-                    <span>Beach Fishing</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px]">
-                      🪱 {fishingBaitCount} Bait
-                    </span>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                    ERA SUMMIT • ENGLISH CONVERSATION PRACTICE
                   </div>
-                  {lastCaughtFish ? (
-                    <div
-                      className={`text-[11px] font-extrabold ${
-                        lastCaughtFish.isTrash || lastCaughtFish.price <= 0
-                          ? 'text-rose-400'
-                          : 'text-emerald-400'
-                      }`}
-                    >
-                      Last catch: {lastCaughtFish.emoji} {lastCaughtFish.name} (
-                      {lastCaughtFish.isTrash || lastCaughtFish.price <= 0
-                        ? '$0 Trash'
-                        : `+$${lastCaughtFish.price}`}
-                      )
-                    </div>
-                  ) : (
-                    <div className="text-[11px] font-semibold text-slate-400">
-                      Fish worth $1–$10 • Watch out for $0 ocean trash!
-                    </div>
-                  )}
+                  <h3 className="text-xl font-black text-white">Summit Sky Cafe — Barista Elena</h3>
                 </div>
               </div>
-
-              {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
+              <div className="flex items-center gap-2.5">
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black tabular-nums">
+                  💵 {isSuperAdminTeacherJan || eraDollars >= 90000000 ? '$∞' : `$${eraDollars}`}
+                </span>
                 <button
                   type="button"
-                  onClick={() => gameActionsRef.current?.reelInFish()}
-                  className="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer animate-bounce"
+                  onClick={() => setShowSkyCafeModal(false)}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 cursor-pointer"
                 >
-                  <span>🐟 Pull / Reel In! (E)</span>
+                  <X className="w-5 h-5" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={fishingPhase !== 'idle'}
-                  onClick={() => gameActionsRef.current?.castFishingPole()}
-                  className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:opacity-50 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>
-                    {fishingBaitCount > 0 ? '🎣 Cast Fishing Pole (1 🪱)' : '🪱 Get Bait to Fish'}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setShowFishingModal(true);
-                }}
-                className="bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>➕ Get Bait (Quiz)</span>
-              </button>
+              </div>
             </div>
 
-            {/* Recent Catches Pill Strip (Fish $1-$10 & Trash $0) */}
-            {catchHistory.length > 0 && (
-              <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto max-w-xl">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0">
-                  Catches:
-                </span>
-                {catchHistory.map((item, idx) => {
-                  const isTrash = item.isTrash || item.price <= 0;
-                  return (
-                    <span
-                      key={`${item.id}-${idx}`}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shrink-0 border ${
-                        isTrash
-                          ? 'bg-rose-950/70 border-rose-500/40 text-rose-300'
-                          : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
-                      }`}
-                    >
-                      <span>{item.emoji}</span>
-                      <span>{item.name}</span>
-                      <span
-                        className={`px-1 rounded font-black ${
-                          isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500/30 text-emerald-200'
-                        }`}
+            {(() => {
+              const cafeMenu = [
+                { id: 'latte', name: 'Caramel Cloud Latte', emoji: '🥛', price: 3, desc: 'Steamed alpine milk & espresso with golden caramel' },
+                { id: 'espresso', name: 'Summit Espresso', emoji: '☕', price: 2, desc: 'Rich double-shot roasted Arabica espresso' },
+                { id: 'cocoa', name: 'Alpine Hot Cocoa', emoji: '🍫', price: 2, desc: 'Belgian hot chocolate topped with whipped cream' },
+                { id: 'matcha', name: 'Iced Matcha Latte', emoji: '🍵', price: 3, desc: 'Organic green tea whisked with fresh cold milk' },
+                { id: 'smoothie', name: 'Mountain Berry Smoothie', emoji: '🍓', price: 2, desc: 'Wild strawberries, blueberries & honey blend' },
+                { id: 'croissant', name: 'Earl Grey Tea & Croissant', emoji: '🥐', price: 3, desc: 'Fragrant English tea with a warm butter croissant' }
+              ];
+              const activeDrink = cafeMenu.find((d) => d.id === skyCafeDrinkId) || cafeMenu[0];
+              const greetings = [
+                `Hello Elena! May I please order a ${activeDrink.name}?`,
+                `Good afternoon! Could I have the ${activeDrink.name}, please?`,
+                `Hi Elena! I would like to buy a ${activeDrink.name} today, please.`
+              ];
+              const details = [
+                'A large cup, please! I will sit at the Sky Cafe chairs to enjoy the city view.',
+                'Regular size, please, with a little extra sweetness. Thank you so much!',
+                'For here on the Summit Terrace, please! The view from Era Summit is amazing.'
+              ];
+
+              return (
+                <div className="mt-4 space-y-4">
+                  {/* Barista Elena Dialogue Bubble */}
+                  <div className="bg-slate-800/90 border border-emerald-400/40 rounded-2xl p-4 flex items-start gap-3.5">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center shrink-0 text-sm border-2 border-white">
+                      BE
+                    </div>
+                    <div>
+                      <div className="text-xs font-extrabold text-emerald-300">
+                        Barista Elena · Summit Sky Cafe Seller
+                      </div>
+                      <p className="text-sm text-slate-100 mt-1 leading-relaxed">
+                        {skyCafeOrderReceipt
+                          ? `“${skyCafeOrderReceipt.baristaReply}”`
+                          : '“Welcome to Summit Sky Cafe! Choose your favorite coffee or drink below and practice ordering in polite English!”'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Step 1: Select Coffee or Drink */}
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                      1. Choose Your Coffee or Drink
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {cafeMenu.map((item) => {
+                        const selected = item.id === activeDrink.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              setSkyCafeDrinkId(item.id);
+                              setSkyCafeOrderReceipt(null);
+                            }}
+                            className={`p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-amber-500/20 border-amber-400 text-white shadow-md'
+                                : 'bg-slate-800/70 border-white/10 text-slate-200 hover:bg-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-2xl">{item.emoji}</span>
+                              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black">
+                                ${item.price}
+                              </span>
+                            </div>
+                            <div className="font-extrabold text-xs mt-1.5 text-white">{item.name}</div>
+                            <div className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">{item.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Step 2: Select Polite English Ordering Phrase */}
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                      2. Say Your Order in English
+                    </div>
+                    <div className="space-y-2">
+                      {greetings.map((line, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setSkyCafeGreetingIdx(idx);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                            skyCafeGreetingIdx === idx
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-100'
+                              : 'bg-slate-800/60 border-white/10 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          🗣️ “{line}”
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Step 3: Answer Barista Elena's Follow-up Question in English */}
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                      3. Reply to Elena: “What size would you like, and for here or to go?”
+                    </div>
+                    <div className="space-y-2">
+                      {details.map((line, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setSkyCafeDetailIdx(idx);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                            skyCafeDetailIdx === idx
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+                              : 'bg-slate-800/60 border-white/10 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          💬 “{line}”
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Receipt / Conversation Confirmation */}
+                  {skyCafeOrderReceipt && (
+                    <div className="bg-emerald-950/80 border border-emerald-400/60 rounded-2xl p-3.5 text-xs space-y-1">
+                      <div className="font-black text-emerald-300">
+                        ✅ Served: {skyCafeOrderReceipt.emoji} {skyCafeOrderReceipt.drinkName} (+25 English Speaking XP!)
+                      </div>
+                      <div className="text-slate-200">
+                        <span className="font-bold text-sky-300">You said:</span> “{skyCafeOrderReceipt.studentLine}”
+                      </div>
+                      <div className="text-slate-200">
+                        <span className="font-bold text-emerald-300">Barista Elena:</span> “{skyCafeOrderReceipt.baristaReply}”
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                    <div className="text-xs text-slate-300">
+                      {eraDollars >= activeDrink.price
+                        ? `Cost: $${activeDrink.price} Era Dollars • Reward: +25 English XP`
+                        : 'Complimentary Student Practice Cup ($0) • Reward: +25 English XP'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const canPay = eraDollars >= activeDrink.price;
+                          if (canPay) {
+                            awardPlayerCurrency(-activeDrink.price, 0, 25);
+                          } else {
+                            setXp((prev) => prev + 25);
+                          }
+                          soundEngine.playGoalCheer();
+                          const studentFullLine = `${greetings[skyCafeGreetingIdx]} ${details[skyCafeDetailIdx]}`;
+                          const baristaReply = `Wonderful English, ${playerProfile.name}! Here is your fresh ${activeDrink.emoji} ${activeDrink.name}. Have a seat at any of our 12 Sky Cafe chairs and enjoy the view!`;
+                          setSkyCafeOrderReceipt({
+                            drinkName: activeDrink.name,
+                            emoji: activeDrink.emoji,
+                            studentLine: studentFullLine,
+                            baristaReply
+                          });
+                          gameActionsRef.current?.showSpeechBubbleOnActor(
+                            '__player__',
+                            playerProfile.name,
+                            `${greetings[skyCafeGreetingIdx]} (${activeDrink.emoji} ${activeDrink.name})`
+                          );
+                          showToast(
+                            `Ordered ${activeDrink.emoji} ${activeDrink.name} in English! (+25 XP)`,
+                            `Barista Elena: "Great English conversation! Sit at any Sky Cafe chair to enjoy your drink!"`,
+                            '#10B981'
+                          );
+                        }}
+                        className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs px-5 py-3 rounded-xl shadow-lg cursor-pointer"
                       >
-                        {isTrash ? '$0' : `+$${item.price}`}
-                      </span>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
+                        🗣️ Speak Order & Buy {activeDrink.emoji} {activeDrink.name} (
+                        {eraDollars >= activeDrink.price ? `$${activeDrink.price}` : 'Free Practice'})
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
+
+      {(nearFishingZone || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
+        !nearBuildingPrompt &&
+        !insideBuilding && (
+          <div className="absolute bottom-32 sm:bottom-6 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4">
+            {/* Catch Result Showcase Card: Shows exact Fish Caught (+$1 to +$10) with 1-Click Sell Button OR Trash Caught ($0 Value) */}
+            {activeCatchCard && (
+              <div
+                className={`pointer-events-auto rounded-2xl px-4 py-3 shadow-2xl border-2 flex items-center gap-3.5 transition-all max-w-md w-full ${
+                  activeCatchCard.isTrash || activeCatchCard.price <= 0
+                    ? 'bg-slate-950/95 border-rose-500/80 text-white'
+                    : 'bg-slate-950/95 border-emerald-400/80 text-white'
+                }`}
+              >
+                <div
+                  className={`w-13 h-13 rounded-2xl flex items-center justify-center text-3xl shrink-0 border ${
+                    activeCatchCard.isTrash || activeCatchCard.price <= 0
+                      ? 'bg-rose-950/80 border-rose-500/50'
+                      : 'bg-emerald-950/80 border-emerald-400/50'
+                  }`}
+                >
+                  {activeCatchCard.emoji}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                        activeCatchCard.isTrash || activeCatchCard.price <= 0
+                          ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
+                          : 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+                      }`}
+                    >
+                      {activeCatchCard.isTrash || activeCatchCard.price <= 0
+                        ? '🗑️ TRASH CAUGHT'
+                        : `🐟 ${activeCatchCard.rarity.toUpperCase()} FISH CAUGHT`}
+                    </span>
+                    {activeCatchCard.xpReward > 0 && (
+                      <span className="text-[10px] font-extrabold text-amber-300">
+                        +{activeCatchCard.xpReward} XP
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-base font-black text-white truncate mt-0.5">
+                    {activeCatchCard.name}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-300">
+                    {activeCatchCard.isTrash || activeCatchCard.price <= 0
+                      ? 'No dollar value — keep fishing for $1 to $10 fish!'
+                      : `Market Value: $${activeCatchCard.price} Era Dollars — click Sell Fish to collect!`}
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  {activeCatchCard.isTrash || activeCatchCard.price <= 0 ? (
+                    <div className="px-3 py-1.5 rounded-xl font-black text-sm border shadow-md bg-rose-600 text-white border-rose-300">
+                      $0 VALUE
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = caughtFishBasket.findIndex((f) => f.id === activeCatchCard.id);
+                        if (idx >= 0) {
+                          sellSingleFishFromBasket(idx);
+                        } else {
+                          soundEngine.playGoalCheer();
+                          awardPlayerCurrency(activeCatchCard.price, 0, activeCatchCard.xpReward || 10);
+                          showToast(
+                            `Sold ${activeCatchCard.emoji} ${activeCatchCard.name} (+$${activeCatchCard.price} 💵)!`,
+                            `Added +$${activeCatchCard.price} Era Dollars to your wallet!`,
+                            '#10B981'
+                          );
+                          setActiveCatchCard(null);
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-xl font-black text-xs border shadow-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 cursor-pointer"
+                    >
+                      💰 Sell Fish (+${activeCatchCard.price} 💵)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveCatchCard(null)}
+                    className="text-[10px] font-bold text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {activeCatchCard.isTrash || activeCatchCard.price <= 0 ? 'Dismiss ✕' : 'Keep in Basket ✕'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Main Beach Fishing Control Bar */}
+            {(nearFishingZone || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (
+              <div className="bg-slate-950/95 border-2 border-cyan-400/50 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-col gap-2 pointer-events-auto">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 pr-1">
+                    <span className="text-2xl">🎣</span>
+                    <div>
+                      <div className="text-xs font-black text-white flex items-center gap-2">
+                        <span>Beach Fishing</span>
+                        <span className="px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px]">
+                          🪱 {fishingBaitCount} Bait
+                        </span>
+                      </div>
+                      {lastCaughtFish ? (
+                        <div
+                          className={`text-[11px] font-extrabold ${
+                            lastCaughtFish.isTrash || lastCaughtFish.price <= 0
+                              ? 'text-rose-400'
+                              : 'text-emerald-400'
+                          }`}
+                        >
+                          Last catch: {lastCaughtFish.emoji} {lastCaughtFish.name} (
+                          {lastCaughtFish.isTrash || lastCaughtFish.price <= 0
+                            ? '$0 Trash'
+                            : `$${lastCaughtFish.price}`}
+                          )
+                        </div>
+                      ) : (
+                        <div className="text-[11px] font-semibold text-slate-400">
+                          Catch $1–$10 fish & sell them for Era Dollars!
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
+                    <button
+                      type="button"
+                      onClick={() => gameActionsRef.current?.reelInFish()}
+                      className="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer animate-bounce"
+                    >
+                      <span>🐟 Pull / Reel In! (E)</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={fishingPhase !== 'idle'}
+                      onClick={() => gameActionsRef.current?.castFishingPole()}
+                      className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:opacity-50 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>
+                        {fishingBaitCount > 0 ? '🎣 Cast Fishing Pole (1 🪱)' : '🪱 Get Bait to Fish'}
+                      </span>
+                    </button>
+                  )}
+
+                  {caughtFishBasket.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={sellAllFishFromBasket}
+                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>
+                        💰 Sell Fish ({caughtFishBasket.length} 🐟 = +$
+                        {caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0)} 💵)
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setShowFishingModal(true);
+                    }}
+                    className="bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>➕ Bait Quiz (+$2) & Market</span>
+                  </button>
+                </div>
+
+                {/* Unsold Fish Basket Pill Strip (Click any fish to sell for $1-$10) */}
+                {caughtFishBasket.length > 0 && (
+                  <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto max-w-xl">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 shrink-0">
+                      Fish Basket (Tap to Sell):
+                    </span>
+                    {caughtFishBasket.map((item, idx) => {
+                      const isTrash = item.isTrash || item.price <= 0;
+                      return (
+                        <button
+                          key={`${item.id}-${idx}`}
+                          type="button"
+                          onClick={() => sellSingleFishFromBasket(idx)}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
+                            isTrash
+                              ? 'bg-rose-950/70 hover:bg-rose-900 border-rose-500/40 text-rose-300'
+                              : 'bg-emerald-950/70 hover:bg-emerald-800 border-emerald-500/40 text-emerald-300'
+                          }`}
+                        >
+                          <span>{item.emoji}</span>
+                          <span>{item.name}</span>
+                          <span
+                            className={`px-1 rounded font-black ${
+                              isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500 text-slate-950'
+                            }`}
+                          >
+                            {isTrash ? '$0' : `Sell +$${item.price}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
       {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && (
         <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
@@ -16114,31 +17542,42 @@ export function EraVerse() {
             persistAvatarCustomization(nextProfile, eraGems, ownedShopItems, eraDollars);
           }}
           onBuyItem={(item: EraShopItem, currency: 'gems' | 'dollars' = 'gems') => {
-            let nextGems = eraGems;
-            let nextDollars = eraDollars;
-            if (currency === 'dollars') {
-              if (eraDollars < item.price) {
-                showToast(
-                  'Not Enough Era Dollars! 💵',
-                  `You need $${item.price - eraDollars} more 💵 Era Dollars! Collect popping dollars on campus or play EraGames!`,
-                  '#10B981'
-                );
-                return;
+            if (!isSuperAdminTeacherJan) {
+              if (currency === 'dollars') {
+                if (eraDollarsRef.current < item.price) {
+                  showToast(
+                    'Not Enough Era Dollars! 💵',
+                    `You need $${item.price - eraDollarsRef.current} more 💵 Era Dollars! Sell fish or answer quiz questions to earn more!`,
+                    '#10B981'
+                  );
+                  return;
+                }
+              } else {
+                if (eraGemsRef.current < item.price) {
+                  showToast(
+                    'Not Enough Era Gems! 💎',
+                    `You need ${item.price - eraGemsRef.current} more 💎 Era Gems! Collect popping Era Gems on campus or play EraGames!`,
+                    '#EC4899'
+                  );
+                  return;
+                }
               }
-              nextDollars = eraDollars - item.price;
-              setEraDollars(nextDollars);
-            } else {
-              if (eraGems < item.price) {
-                showToast(
-                  'Not Enough Era Gems! 💎',
-                  `You need ${item.price - eraGems} more 💎 Era Gems! Collect popping Era Gems on campus or play EraGames!`,
-                  '#EC4899'
-                );
-                return;
-              }
-              nextGems = eraGems - item.price;
-              setEraGems(nextGems);
             }
+            const nextGems = isSuperAdminTeacherJan
+              ? INFINITE_ADMIN_BALANCE
+              : currency === 'gems'
+              ? Math.max(0, eraGemsRef.current - item.price)
+              : eraGemsRef.current;
+            const nextDollars = isSuperAdminTeacherJan
+              ? INFINITE_ADMIN_BALANCE
+              : currency === 'dollars'
+              ? Math.max(0, eraDollarsRef.current - item.price)
+              : eraDollarsRef.current;
+            eraGemsRef.current = nextGems;
+            eraDollarsRef.current = nextDollars;
+            setEraGems(nextGems);
+            setEraDollars(nextDollars);
+
             const nextOwned = ownedShopItems.includes(item.id) ? ownedShopItems : [...ownedShopItems, item.id];
             setOwnedShopItems(nextOwned);
             soundEngine.playCrystalCollect();
@@ -16173,7 +17612,7 @@ export function EraVerse() {
               ...(!isCurrentlyEquipped && item.pantsColorOverride ? { pantsColor: item.pantsColorOverride } : {})
             };
             setPlayerProfile(nextProfile);
-            persistAvatarCustomization(nextProfile, eraGems, ownedShopItems, eraDollars);
+            persistAvatarCustomization(nextProfile, eraGemsRef.current, ownedShopItems, eraDollarsRef.current);
             showToast(
               isCurrentlyEquipped ? `Unequipped ${item.name}` : `Equipped ${item.name}!`,
               `Candy: "Updated your 3D character in EraVerse & your Student Dashboard!"`,
@@ -16182,11 +17621,7 @@ export function EraVerse() {
           }}
           onRewardGems={(gemsWon, dollarsWon, reason) => {
             soundEngine.playGoalCheer();
-            const nextGems = isSuperAdminTeacherJan ? eraGems + gemsWon : 0;
-            const nextDollars = isSuperAdminTeacherJan ? eraDollars + dollarsWon : 0;
-            setEraGems(nextGems);
-            setEraDollars(nextDollars);
-            persistAvatarCustomization(playerProfile, nextGems, ownedShopItems, nextDollars);
+            awardPlayerCurrency(dollarsWon, gemsWon, 25);
             showToast(
               `+${gemsWon} 💎 Era Gems & +$${dollarsWon} 💵!`,
               reason,
@@ -16195,7 +17630,7 @@ export function EraVerse() {
           }}
           onSaveAndSync={() => {
             soundEngine.playUiClick();
-            persistAvatarCustomization(playerProfile, eraGems, ownedShopItems, eraDollars);
+            persistAvatarCustomization(playerProfile, eraGemsRef.current, ownedShopItems, eraDollarsRef.current);
             setShowCustomizerModal(false);
             if (activeBuildingModal === 'reading') setActiveBuildingModal(null);
             showToast(
@@ -16245,12 +17680,7 @@ export function EraVerse() {
           }}
           onRewardGems={(gemsWon, xpWon, dollarsWon, gameTitle) => {
             soundEngine.playGoalCheer();
-            const nextGems = eraGems + gemsWon;
-            const nextDollars = eraDollars + dollarsWon;
-            setEraGems(nextGems);
-            setEraDollars(nextDollars);
-            setXp((x) => x + xpWon);
-            persistAvatarCustomization(playerProfile, nextGems, ownedShopItems, nextDollars);
+            awardPlayerCurrency(dollarsWon, gemsWon, xpWon);
             showToast(
               `+${gemsWon} 💎 Era Gems & +$${dollarsWon} 💵!`,
               `${gameTitle} — Spend your rewards in EraSHOP with Candy!`,
@@ -16379,11 +17809,7 @@ export function EraVerse() {
         eraDollars={eraDollars}
         onRewardCurrency={(gemsDelta, dollarsDelta, reason) => {
           soundEngine.playGoalCheer();
-          const nextGems = Math.max(0, eraGems + gemsDelta);
-          const nextDollars = Math.max(0, eraDollars + dollarsDelta);
-          setEraGems(nextGems);
-          setEraDollars(nextDollars);
-          persistAvatarCustomization(playerProfile, nextGems, ownedShopItems, nextDollars);
+          awardPlayerCurrency(dollarsDelta, gemsDelta, 0);
           showToast(
             `${gemsDelta >= 0 ? `+${gemsDelta}` : gemsDelta} 💎 Gems • ${dollarsDelta >= 0 ? `+$${dollarsDelta}` : `-$${Math.abs(dollarsDelta)}`} 💵`,
             reason,
@@ -16409,6 +17835,9 @@ export function EraVerse() {
         isAdmin={isAdmin}
         eraDollars={eraDollars}
         eraGems={eraGems}
+        caughtFishBasket={caughtFishBasket}
+        onSellFish={sellSingleFishFromBasket}
+        onSellAllFish={sellAllFishFromBasket}
         onOpenEraShop={() => {
           soundEngine.playUiClick();
           setShowFishingModal(false);
@@ -16421,10 +17850,7 @@ export function EraVerse() {
         }}
         onEarnDollars={(dollarsWon, xpWon, reason) => {
           soundEngine.playGoalCheer();
-          const nextDollars = eraDollars + dollarsWon;
-          setEraDollars(nextDollars);
-          setXp((prev) => prev + xpWon);
-          persistAvatarCustomization(playerProfile, eraGems, ownedShopItems, nextDollars);
+          awardPlayerCurrency(dollarsWon, 0, xpWon);
           showToast(
             `+$${dollarsWon} 💵 Era Dollars & +${xpWon} XP!`,
             reason,

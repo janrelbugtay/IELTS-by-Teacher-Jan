@@ -1026,7 +1026,9 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                 <div className="text-[9px] font-extrabold uppercase tracking-wider text-pink-300 leading-none">
                   Era Gems
                 </div>
-                <div className="text-sm font-black text-white">{eraGems.toLocaleString()}</div>
+                <div className="text-sm font-black text-white tabular-nums">
+                  {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()}
+                </div>
               </div>
             </div>
 
@@ -1037,7 +1039,9 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                 <div className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-300 leading-none">
                   Era Dollar
                 </div>
-                <div className="text-sm font-black text-white">${eraDollars.toLocaleString()}</div>
+                <div className="text-sm font-black text-white tabular-nums">
+                  {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
+                </div>
               </div>
             </div>
 
@@ -2659,7 +2663,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-300 space-y-4">
             <div className="flex items-center justify-between">
               <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black text-xs">
-                ⚡ IELTS BOOSTER QUIZ • +80 💎 ERA GEMS
+                ⚡ IELTS BOOSTER QUIZ • +80 💎 GEMS & +$5 💵 DOLLARS
               </span>
               <button
                 type="button"
@@ -2701,7 +2705,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                   >
                     <span>{opt}</span>
                     {quizSelected !== null && isCorrect && (
-                      <span className="text-emerald-700 font-black">+80 💎</span>
+                      <span className="text-emerald-700 font-black">+80 💎 & +$5 💵</span>
                     )}
                   </button>
                 );
@@ -2991,10 +2995,12 @@ export const EraGamesModal: React.FC<EraGamesModalProps> = ({
 
           <div className="flex items-center gap-2.5 flex-wrap">
             <div className="flex items-center gap-2 bg-slate-950/85 border-2 border-pink-400/80 rounded-2xl px-3.5 py-2">
-              <span className="text-lg animate-pulse">💎</span>
+              <span className="text-lg">💎</span>
               <div>
                 <div className="text-[9px] font-bold uppercase text-pink-300">Era Gems</div>
-                <div className="text-base font-black text-white">{eraGems.toLocaleString()} 💎</div>
+                <div className="text-base font-black text-white tabular-nums">
+                  {eraGems >= 90000000 ? '∞ 💎' : `${eraGems.toLocaleString()} 💎`}
+                </div>
               </div>
             </div>
 
@@ -3002,7 +3008,9 @@ export const EraGamesModal: React.FC<EraGamesModalProps> = ({
               <span className="text-lg">💵</span>
               <div>
                 <div className="text-[9px] font-bold uppercase text-emerald-300">Era Dollar</div>
-                <div className="text-base font-black text-white">${eraDollars.toLocaleString()}</div>
+                <div className="text-base font-black text-white tabular-nums">
+                  {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
+                </div>
               </div>
             </div>
 

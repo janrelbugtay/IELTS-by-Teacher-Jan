@@ -33,7 +33,7 @@ export function Login() {
 
   if (user) {
     if (!isAdmin) {
-      return <Navigate to="/eraverse" replace />;
+      return <Navigate to="/" replace />;
     }
     if (userCourse?.toLowerCase() === 'pet') {
       return <Navigate to="/pet/dashboard" replace />;
@@ -208,10 +208,10 @@ export function Login() {
         </div>
         
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 text-center">
-          EraVerse Login
+          Welcome Back
         </h1>
         <p className="text-slate-600 mb-6 text-center text-sm">
-          Sign in with your Student ID or Username to enter EraVerse
+          Sign in with your Student ID or Username to continue
         </p>
 
         <div className="w-full space-y-5">
@@ -274,11 +274,11 @@ export function Login() {
 
           <div className="pt-2 text-center">
             <Link
-              to="/eraverse"
+              to="/"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-[#1E4DB7] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Return to EraVerse World</span>
+              <span>Return to Home</span>
             </Link>
           </div>
         </div>

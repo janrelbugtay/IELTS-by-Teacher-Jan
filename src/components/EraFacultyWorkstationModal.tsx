@@ -1005,9 +1005,13 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
           {/* Unified Era Gems & Era Dollars + Close */}
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-3 text-xs font-bold bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl tabular-nums">
-              <span className="text-pink-400">💎 {eraGems} Gems</span>
+              <span className="text-pink-400">
+                💎 {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()} Gems
+              </span>
               <span className="text-slate-600">·</span>
-              <span className="text-emerald-400">💵 ${eraDollars} Dollars</span>
+              <span className="text-emerald-400">
+                💵 {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`} Dollars
+              </span>
             </div>
             <button
               onClick={onClose}
@@ -1778,8 +1782,9 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
                     </div>
                     <div className="bg-white p-4 rounded-xl border border-slate-200">
                       <div className="text-xs text-slate-500">School Treasury</div>
-                      <div className="text-2xl font-black text-emerald-700 mt-1">
-                        💎 {eraGems} · 💵 ${eraDollars}
+                      <div className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
+                        💎 {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()} · 💵{' '}
+                        {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
                       </div>
                       <div className="text-xs text-slate-500 mt-1">
                         Unified Era Gems & Era Dollars

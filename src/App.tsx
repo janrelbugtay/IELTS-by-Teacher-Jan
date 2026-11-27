@@ -5,26 +5,40 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
+import { AdminDashboard } from './pages/AdminDashboard';
+import { EraVerse } from './pages/EraVerse';
 
-// Code-split routes to reduce initial bundle size and speed up page load
-const CourseDetails = lazy(() => import('./pages/CourseDetails').then(m => ({ default: m.CourseDetails })));
-const PracticeTests = lazy(() => import('./pages/PracticeTests').then(m => ({ default: m.PracticeTests })));
-const Dashboard = lazy(() => import('./pages/ielts/Dashboard').then(m => ({ default: m.Dashboard })));
-const PetDashboard = lazy(() => import('./pages/pet/Dashboard').then(m => ({ default: m.Dashboard })));
-const KetDashboard = lazy(() => import('./pages/ket/Dashboard').then(m => ({ default: m.Dashboard })));
-const CreateAssignment = lazy(() => import('./pages/CreateAssignment').then(m => ({ default: m.CreateAssignment })));
-const ViewAssignment = lazy(() => import('./pages/ViewAssignment').then(m => ({ default: m.ViewAssignment })));
-const AdminDashboard = lazy(() => import('./pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const TestResult = lazy(() => import('./pages/TestResult').then(m => ({ default: m.TestResult })));
-const ParentTestResult = lazy(() => import('./pages/ParentTestResult').then(m => ({ default: m.ParentTestResult })));
-const EraAIIeltsApp = lazy(() => import('./pages/EraAIIeltsApp').then(m => ({ default: m.EraAIIeltsApp })));
-const ComputerWritingTest = lazy(() => import('./pages/ComputerWritingTest').then(m => ({ default: m.ComputerWritingTest })));
-const ComputerSpeakingTest = lazy(() => import('./pages/ComputerSpeakingTest').then(m => ({ default: m.ComputerSpeakingTest })));
-const ComputerReadingTest = lazy(() => import('./pages/ComputerReadingTest').then(m => ({ default: m.ComputerReadingTest })));
-const ComputerListeningTest = lazy(() => import('./pages/ComputerListeningTest').then(m => ({ default: m.ComputerListeningTest })));
-const ImageGenerator = lazy(() => import('./pages/ImageGenerator').then(m => ({ default: m.ImageGenerator })));
-const EmbedTest = lazy(() => import('./pages/EmbedTest').then(m => ({ default: m.EmbedTest })));
-const EraVerse = lazy(() => import('./pages/EraVerse').then(m => ({ default: m.EraVerse })));
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await importer();
+    } catch (err) {
+      // Retry once after a short delay in case the dev server or network was mid-reload
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return await importer();
+    }
+  });
+}
+
+// Code-split routes with automatic retry to prevent dynamic module fetch errors
+const CourseDetails = lazyWithRetry(() => import('./pages/CourseDetails').then(m => ({ default: m.CourseDetails })));
+const PracticeTests = lazyWithRetry(() => import('./pages/PracticeTests').then(m => ({ default: m.PracticeTests })));
+const Dashboard = lazyWithRetry(() => import('./pages/ielts/Dashboard').then(m => ({ default: m.Dashboard })));
+const PetDashboard = lazyWithRetry(() => import('./pages/pet/Dashboard').then(m => ({ default: m.Dashboard })));
+const KetDashboard = lazyWithRetry(() => import('./pages/ket/Dashboard').then(m => ({ default: m.Dashboard })));
+const CreateAssignment = lazyWithRetry(() => import('./pages/CreateAssignment').then(m => ({ default: m.CreateAssignment })));
+const ViewAssignment = lazyWithRetry(() => import('./pages/ViewAssignment').then(m => ({ default: m.ViewAssignment })));
+const TestResult = lazyWithRetry(() => import('./pages/TestResult').then(m => ({ default: m.TestResult })));
+const ParentTestResult = lazyWithRetry(() => import('./pages/ParentTestResult').then(m => ({ default: m.ParentTestResult })));
+const EraAIIeltsApp = lazyWithRetry(() => import('./pages/EraAIIeltsApp').then(m => ({ default: m.EraAIIeltsApp })));
+const ComputerWritingTest = lazyWithRetry(() => import('./pages/ComputerWritingTest').then(m => ({ default: m.ComputerWritingTest })));
+const ComputerSpeakingTest = lazyWithRetry(() => import('./pages/ComputerSpeakingTest').then(m => ({ default: m.ComputerSpeakingTest })));
+const ComputerReadingTest = lazyWithRetry(() => import('./pages/ComputerReadingTest').then(m => ({ default: m.ComputerReadingTest })));
+const ComputerListeningTest = lazyWithRetry(() => import('./pages/ComputerListeningTest').then(m => ({ default: m.ComputerListeningTest })));
+const ImageGenerator = lazyWithRetry(() => import('./pages/ImageGenerator').then(m => ({ default: m.ImageGenerator })));
+const EmbedTest = lazyWithRetry(() => import('./pages/EmbedTest').then(m => ({ default: m.EmbedTest })));
 
 function PageLoading() {
   return (
@@ -47,21 +61,7 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
   }
 
   if (adminOnly && !isAdmin) {
-    return <Navigate to="/eraverse" replace />;
-  }
-
-  return <>{children}</>;
-}
-
-function AdminOnlyPage({ children }: { children: React.ReactNode }) {
-  const { loading, isAdmin } = useAuth();
-
-  if (loading) {
-    return <PageLoading />;
-  }
-
-  if (!isAdmin) {
-    return <Navigate to="/eraverse" replace />;
+    return <Navigate to="/" replace />;
   }
 
   return <>{children}</>;
@@ -81,15 +81,15 @@ function AppContent() {
           <Route path="*" element={
             <Layout>
               <Routes>
-                <Route path="/" element={<AdminOnlyPage><Home /></AdminOnlyPage>} />
-                <Route path="/courses/:id" element={<AdminOnlyPage><CourseDetails /></AdminOnlyPage>} />
-                <Route path="/practice-tests" element={<AdminOnlyPage><PracticeTests /></AdminOnlyPage>} />
+                <Route path="/" element={<Home />} />
+                <Route path="/courses/:id" element={<CourseDetails />} />
+                <Route path="/practice-tests" element={<PracticeTests />} />
                 <Route path="/eraverse" element={<EraVerse />} />
                 <Route path="/login" element={<Login />} />
-                <Route path="/dashboard" element={<ProtectedRoute><AdminOnlyPage><Navigate to="/ielts/dashboard" replace /></AdminOnlyPage></ProtectedRoute>} />
-                <Route path="/ielts/dashboard" element={<ProtectedRoute><AdminOnlyPage><Dashboard /></AdminOnlyPage></ProtectedRoute>} />
-                <Route path="/pet/dashboard" element={<ProtectedRoute><AdminOnlyPage><PetDashboard /></AdminOnlyPage></ProtectedRoute>} />
-                <Route path="/ket/dashboard" element={<ProtectedRoute><AdminOnlyPage><KetDashboard /></AdminOnlyPage></ProtectedRoute>} />
+                <Route path="/dashboard" element={<ProtectedRoute><Navigate to="/ielts/dashboard" replace /></ProtectedRoute>} />
+                <Route path="/ielts/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/pet/dashboard" element={<ProtectedRoute><PetDashboard /></ProtectedRoute>} />
+                <Route path="/ket/dashboard" element={<ProtectedRoute><KetDashboard /></ProtectedRoute>} />
                 <Route path="/shared/dashboard/:userId" element={<Dashboard isShared={true} isParentView={true} />} />
                 <Route path="/shared/pet/dashboard/:userId" element={<PetDashboard isShared={true} isParentView={true} />} />
                 <Route path="/shared/ket/dashboard/:userId" element={<KetDashboard isShared={true} isParentView={true} />} />
@@ -98,7 +98,7 @@ function AppContent() {
                 <Route path="/parent/pet/dashboard/:userId" element={<PetDashboard isShared={true} isParentView={true} />} />
                 <Route path="/parent/ket/dashboard/:userId" element={<KetDashboard isShared={true} isParentView={true} />} />
                 <Route path="/parent/results/:id" element={<ParentTestResult />} />
-                <Route path="/writing-examiner" element={<ProtectedRoute><AdminOnlyPage><EraAIIeltsApp /></AdminOnlyPage></ProtectedRoute>} />
+                <Route path="/writing-examiner" element={<ProtectedRoute><EraAIIeltsApp /></ProtectedRoute>} />
                 <Route path="/results/:id" element={<ProtectedRoute><TestResult /></ProtectedRoute>} />
                 <Route path="/assignment/:id" element={<ProtectedRoute><ViewAssignment /></ProtectedRoute>} />
                 
@@ -107,7 +107,7 @@ function AppContent() {
                 <Route path="/classes/assignments" element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>} />
                 <Route path="/classes/create" element={<ProtectedRoute adminOnly><CreateAssignment /></ProtectedRoute>} />
                 <Route path="/image-generator" element={<ProtectedRoute adminOnly><ImageGenerator /></ProtectedRoute>} />
-                <Route path="*" element={<Navigate to="/eraverse" replace />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Layout>
           } />

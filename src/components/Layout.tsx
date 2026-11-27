@@ -66,7 +66,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   navLinks.push({ name: 'EraVerse', path: '/eraverse' });
 
   const isParentRoute = location.pathname.startsWith('/parent/') || location.pathname.startsWith('/shared/');
-  const hideTopRibbon = !isAdmin && !isParentRoute;
+  const hideTopRibbon = !isAdmin && !isParentRoute && location.pathname === '/eraverse';
   const [parentLang] = useParentLang(isParentRoute);
   const visibleLinks = isParentRoute
     ? []
