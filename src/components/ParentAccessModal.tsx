@@ -110,8 +110,9 @@ export function ParentAccessModal({
   else if (studentCourse === 'KET') basePath = `/parent/ket/dashboard/${userId}`;
 
   // Always generate links & QR codes from https://eraenglish.online
+  // Include v=2 so chat apps (Zalo, Messenger, Facebook) bypass stale cached link previews
   const parentUrl = `${PUBLIC_WEBSITE_ORIGIN}${basePath}${
-    token ? `?key=${encodeURIComponent(token)}` : ''
+    token ? `?key=${encodeURIComponent(token)}&v=2` : '?v=2'
   }`;
 
   const buildBrandedQrCanvas = (): HTMLCanvasElement | null => {

@@ -2,5 +2,6 @@
   "name": "ERA AI Academy — EraVerse & Faculty HQ",
   "description": "Interactive IELTS & Cambridge English learning platform with 3D EraVerse campus, Bubble Island games, and ERA FACULTY HQ.",
   "requestFramePermissions": ["microphone"],
-  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

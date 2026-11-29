@@ -9,7 +9,6 @@ import multer from "multer";
 import {
   evaluateIeltsWritingJsonFallback,
   evaluateIeltsWritingMarkdownFallback,
-  evaluateIeltsSpeakingFallback
 } from "./src/utils/ieltsFallbackEvaluator";
 
 const upload = multer({ storage: multer.memoryStorage() });
@@ -26,14 +25,171 @@ process.on("unhandledRejection", (reason, promise) => {
 
 dotenv.config();
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build",
+function getGeminiApiKey(): string {
+  const raw = process.env.GEMINI_API_KEY || process.env.API_KEY || "";
+  return raw.trim().replace(/^["']|["']$/g, "");
+}
+
+function getGeminiClient(): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: getGeminiApiKey(),
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
     },
-  },
-});
+  });
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const err: any = new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s.`);
+      err.isTimeout = true;
+      reject(err);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function normalizeMimeType(rawMime?: string, fallback = "audio/webm"): string {
+  const cleaned = String(rawMime || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (!cleaned) return fallback;
+  if (cleaned === "video/webm") return "audio/webm";
+  if (cleaned === "audio/x-m4a" || cleaned === "audio/m4a") return "audio/mp4";
+  if (cleaned === "audio/x-wav") return "audio/wav";
+  if (cleaned === "audio/mpeg") return "audio/mp3";
+  return cleaned;
+}
+
+function extractBase64Payload(rawInput: string, providedMime?: string, fallbackMime = "audio/webm"): { mimeType: string; data: string } {
+  const trimmed = String(rawInput || "").trim();
+  const dataUrlMatch = trimmed.match(/^data:([^;,]+)(?:;[^,]+)*;base64,([\s\S]+)$/i);
+  if (dataUrlMatch) {
+    return {
+      mimeType: normalizeMimeType(providedMime || dataUrlMatch[1], fallbackMime),
+      data: dataUrlMatch[2].replace(/\s+/g, ""),
+    };
+  }
+  const stripped = trimmed.replace(/^data:[^,]+,/i, "").replace(/\s+/g, "");
+  return {
+    mimeType: normalizeMimeType(providedMime, fallbackMime),
+    data: stripped,
+  };
+}
+
+function parseJsonSafely<T = any>(rawText: string | undefined): T {
+  const cleaned = String(rawText || "{}")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned || "{}");
+}
+
+function roundIeltsBand(val: unknown, fallback = 5.5): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  const clamped = Math.max(0, Math.min(9, num));
+  return Math.round(clamped * 2) / 2;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isBillingDepletedError(err: any): boolean {
+  const status = Number(err?.status || err?.code);
+  const msg = String(err?.message || "");
+  return (
+    status === 402 ||
+    msg.includes('"code":402') ||
+    msg.toLowerCase().includes("prepayment credits") ||
+    msg.toLowerCase().includes("credits are depleted")
+  );
+}
+
+function isQuotaOrRateLimitError(err: any): boolean {
+  if (isBillingDepletedError(err)) return false;
+  const status = Number(err?.status || err?.code);
+  const msg = String(err?.message || "");
+  return (
+    status === 429 ||
+    status === 503 ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit")
+  );
+}
+
+function isAuthOrKeyError(err: any): boolean {
+  const status = Number(err?.status || err?.code);
+  const msg = String(err?.message || "");
+  return (
+    status === 403 ||
+    msg.includes("PERMISSION_DENIED") ||
+    msg.includes("API_KEY_INVALID") ||
+    msg.includes("API key not valid")
+  );
+}
+
+async function generateEvaluationWithRetry(params: {
+  contents: any;
+  config?: Record<string, any>;
+  timeoutMs: number;
+  label: string;
+}) {
+  const ai = getGeminiClient();
+  const baseConfig = { ...(params.config || {}) };
+  const hydrogenConfig = {
+    ...baseConfig,
+    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+  };
+  const liteConfig = { ...baseConfig };
+  delete liteConfig.thinkingConfig;
+
+  const attempts: Array<{ model: string; config: Record<string, any>; delayBeforeMs: number }> = [
+    { model: "gemini-4-hydrogen", config: hydrogenConfig, delayBeforeMs: 0 },
+    { model: "gemini-4-hydrogen", config: hydrogenConfig, delayBeforeMs: 1500 },
+    { model: "gemini-3.1-flash-lite", config: liteConfig, delayBeforeMs: 1000 },
+    { model: "gemini-3.1-flash-lite", config: liteConfig, delayBeforeMs: 2500 },
+  ];
+
+  let lastErr: any = null;
+  for (const attempt of attempts) {
+    if (attempt.delayBeforeMs > 0) {
+      await sleep(attempt.delayBeforeMs);
+    }
+    try {
+      return await withTimeout(
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: params.contents,
+          config: Object.keys(attempt.config).length > 0 ? attempt.config : undefined,
+        }),
+        params.timeoutMs,
+        `${params.label} (${attempt.model})`
+      );
+    } catch (err: any) {
+      lastErr = err;
+      if (isAuthOrKeyError(err) || isBillingDepletedError(err) || err?.isTimeout) {
+        throw err;
+      }
+      if (!isQuotaOrRateLimitError(err)) {
+        throw err;
+      }
+      console.warn(`[${params.label}] ${attempt.model} rate-limited/unavailable, retrying...`);
+    }
+  }
+  throw lastErr;
+}
 
 interface ArenaPlayerState {
   playerId: string;
@@ -263,12 +419,10 @@ Provide:
 5. Official IELTS Band Score Estimation table (Task Achievement/Response, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy) and line: **Final IELTS Band = X.X**`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateEvaluationWithRetry({
         contents: `${systemPrompt}\n\nStudent Essay:\n${inputText}`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
+        timeoutMs: 40000,
+        label: "IELTS writing markdown evaluation",
       });
       return res.json({ feedback: response.text || "" });
     } catch (err) {
@@ -285,14 +439,12 @@ Provide:
     }
 
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateEvaluationWithRetry({
         contents: `You are a certified IELTS Writing Examiner. Evaluate this IELTS Writing Task ${taskType} essay strictly using official IELTS Band Descriptors.
 ${rawPrompt ? `Task Prompt:\n${rawPrompt}\n` : ""}
 Student Essay:
 ${inputText}`,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
@@ -330,9 +482,14 @@ ${inputText}`,
             required: ["scores", "feedback", "keyStrengths", "keyWeaknesses", "inlineMarkedEssay", "finalCorrectedAnswer"],
           },
         },
+        timeoutMs: 40000,
+        label: "IELTS writing JSON evaluation",
       });
 
-      const parsed = JSON.parse((response.text ?? "{}").trim());
+      const parsed = parseJsonSafely(response.text);
+      if (!parsed || !parsed.scores || !(parseFloat(parsed.scores.overallBand) > 0) || !parsed.feedback) {
+        throw new Error("Incomplete writing evaluation JSON returned by model");
+      }
       return res.json(parsed);
     } catch (err) {
       console.error("Evaluate writing JSON error, using fallback:", err);
@@ -342,68 +499,207 @@ ${inputText}`,
   });
 
   app.post("/api/evaluate-speaking", async (req, res) => {
-    const { testTitle = "IELTS Speaking Test", questions, audioRecordings = [] } = req.body || {};
+    const { testTitle = "IELTS Speaking Test", audioRecordings = [] } = req.body || {};
+
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      return res.status(500).json({
+        error: "Gemini API key is not configured. Please check or select a valid API key in Settings > Secrets.",
+      });
+    }
+    const ai = getGeminiClient();
+
+    const rawRecordings = Array.isArray(audioRecordings) ? audioRecordings.slice(0, 3) : [];
+    const preparedClips = rawRecordings
+      .map((rec: any, idx: number) => {
+        if (!rec?.audioBase64 || typeof rec.audioBase64 !== "string") return null;
+        const { mimeType, data } = extractBase64Payload(rec.audioBase64, rec.mimeType, "audio/webm");
+        if (!data || data.length <= 50) return null;
+        return {
+          qId: String(rec.qId || `clip_${idx + 1}`),
+          label: String(rec.label || rec.qId || `Clip ${idx + 1}`),
+          questionText: String(rec.questionText || ""),
+          mimeType,
+          data,
+        };
+      })
+      .filter((clip): clip is NonNullable<typeof clip> => clip !== null);
+
+    if (preparedClips.length === 0) {
+      return res.status(400).json({
+        error: "No valid student audio recordings were provided for evaluation.",
+      });
+    }
 
     try {
-      const parts: any[] = [];
-      const promptLines: string[] = [
-        `You are a certified IELTS Speaking Examiner evaluating recordings for "${testTitle}".`,
-        `Evaluate strictly on the four IELTS Speaking criteria (0.0 to 9.0 in 0.5 increments): Fluency & Coherence (FC), Lexical Resource (LR), Grammatical Range & Accuracy (GRA), and Pronunciation (PR).`,
-        `Return detailed Markdown feedback with sections: Teacher's Feedback, Fluency & Coherence, Vocabulary & Word Choice, Grammar & Sentence Structure, and Pronunciation.`
-      ];
+      const speakingResponseConfig = {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            scores: {
+              type: Type.OBJECT,
+              properties: {
+                FC: { type: Type.NUMBER },
+                LR: { type: Type.NUMBER },
+                GRA: { type: Type.NUMBER },
+                PR: { type: Type.NUMBER },
+              },
+              required: ["FC", "LR", "GRA", "PR"],
+            },
+            overallBand: { type: Type.NUMBER },
+            feedback: { type: Type.STRING },
+          },
+          required: ["scores", "overallBand", "feedback"],
+        },
+      };
 
-      for (const rec of Array.isArray(audioRecordings) ? audioRecordings.slice(0, 3) : []) {
-        promptLines.push(`Question (${rec.label || rec.qId || "Clip"}): ${rec.questionText || ""}`);
-        if (rec.audioBase64 && typeof rec.audioBase64 === "string") {
-          const match = rec.audioBase64.match(/^data:([^;]+);base64,(.+)$/);
-          const mimeType = rec.mimeType || (match ? match[1] : "audio/webm");
-          const data = match ? match[2] : rec.audioBase64;
-          if (data && data.length > 50) {
-            parts.push({ inlineData: { mimeType, data } });
-          }
+      // Single-call multimodal evaluation (uses 1 API call instead of 3 and directly assesses pronunciation)
+      const multimodalParts: any[] = [];
+      const clipSummaryLines: string[] = [];
+      preparedClips.forEach((clip, idx) => {
+        clipSummaryLines.push(
+          `Clip ${idx + 1} (${clip.label}): ${clip.questionText || "(General IELTS Speaking prompt)"}`
+        );
+        multimodalParts.push({
+          text: `Audio Clip ${idx + 1} — ${clip.label}. Prompt: ${clip.questionText || "(General IELTS Speaking prompt)"}`,
+        });
+        multimodalParts.push({
+          inlineData: {
+            mimeType: clip.mimeType,
+            data: clip.data,
+          },
+        });
+      });
+
+      const directPrompt = `You are a certified IELTS Speaking Examiner evaluating the attached student audio recording(s) for "${testTitle}".
+Questions covered:
+${clipSummaryLines.join("\n")}
+
+Listen carefully to the candidate's actual spoken audio and evaluate strictly using official IELTS Speaking Band Descriptors (0.0 to 9.0 in 0.5 increments):
+- FC: Fluency & Coherence
+- LR: Lexical Resource
+- GRA: Grammatical Range & Accuracy
+- PR: Pronunciation (clarity, stress, intonation, connected speech)
+
+Be honest and evidence-based: if a recording is very short, off-topic, or mostly silent, reflect that accurately in the band scores.
+Provide concise, constructive Markdown in "feedback" with these exact headings:
+## Teacher's Feedback
+## Fluency & Coherence
+## Vocabulary & Word Choice
+## Grammar & Sentence Structure
+## Pronunciation
+
+Quote short phrases the candidate actually spoke to justify your scoring.`;
+
+      multimodalParts.push({ text: directPrompt });
+
+      let evalResponse: any;
+      try {
+        evalResponse = await generateEvaluationWithRetry({
+          contents: { parts: multimodalParts },
+          config: speakingResponseConfig,
+          timeoutMs: 45000,
+          label: "IELTS speaking direct evaluation",
+        });
+      } catch (directErr: any) {
+        if (isAuthOrKeyError(directErr) || isBillingDepletedError(directErr) || isQuotaOrRateLimitError(directErr) || directErr?.isTimeout) {
+          throw directErr;
         }
+        // Fallback path if inline audio format requires dedicated transcription first (run sequentially to stay within free-tier RPM)
+        console.warn("Direct multimodal speaking evaluation failed, falling back to sequential transcription:", directErr?.message);
+        const transcribedClips: Array<{ qId: string; label: string; questionText: string; transcript: string }> = [];
+        for (const clip of preparedClips) {
+          const trResp = await withTimeout(
+            ai.models.generateContent({
+              model: "gemini-3.5-transcribe",
+              contents: {
+                parts: [
+                  { inlineData: { mimeType: clip.mimeType, data: clip.data } },
+                  {
+                    text: "Transcribe this IELTS Speaking candidate's recording verbatim, including pauses or hesitations. Return only the transcript.",
+                  },
+                ],
+              },
+            }),
+            25000,
+            `Audio transcription (${clip.label})`
+          );
+          transcribedClips.push({
+            qId: clip.qId,
+            label: clip.label,
+            questionText: clip.questionText,
+            transcript: (trResp.text || "").trim(),
+          });
+        }
+
+        const transcriptBlocks = transcribedClips
+          .map((item, idx) => `### Clip ${idx + 1}: ${item.label}\nPrompt: ${item.questionText || "(General speaking prompt)"}\nCandidate Transcript:\n${item.transcript || "[No clear speech detected]"}`)
+          .join("\n\n");
+
+        evalResponse = await generateEvaluationWithRetry({
+          contents: `You are a certified IELTS Speaking Examiner evaluating "${testTitle}".
+Evaluate strictly using official IELTS Speaking Band Descriptors (0.0 to 9.0 in 0.5 increments): FC, LR, GRA, PR.
+Provide concise Markdown in "feedback" with headings:
+## Teacher's Feedback
+## Fluency & Coherence
+## Vocabulary & Word Choice
+## Grammar & Sentence Structure
+## Pronunciation
+
+${transcriptBlocks}`,
+          config: speakingResponseConfig,
+          timeoutMs: 35000,
+          label: "IELTS speaking transcript evaluation",
+        });
       }
 
-      parts.push({ text: promptLines.join("\n\n") });
+      const parsed = parseJsonSafely<{
+        scores?: { FC?: number; LR?: number; GRA?: number; PR?: number };
+        overallBand?: number;
+        feedback?: string;
+      }>(evalResponse.text);
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: { parts },
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              scores: {
-                type: Type.OBJECT,
-                properties: {
-                  FC: { type: Type.NUMBER },
-                  LR: { type: Type.NUMBER },
-                  GRA: { type: Type.NUMBER },
-                  PR: { type: Type.NUMBER },
-                },
-                required: ["FC", "LR", "GRA", "PR"],
-              },
-              overallBand: { type: Type.NUMBER },
-              feedback: { type: Type.STRING },
-            },
-            required: ["scores", "overallBand", "feedback"],
-          },
-        },
-      });
+      const FC = roundIeltsBand(parsed.scores?.FC, 5.5);
+      const LR = roundIeltsBand(parsed.scores?.LR, 5.5);
+      const GRA = roundIeltsBand(parsed.scores?.GRA, 5.5);
+      const PR = roundIeltsBand(parsed.scores?.PR, 5.5);
+      const overallBand = roundIeltsBand((FC + LR + GRA + PR) / 4, roundIeltsBand(parsed.overallBand, 5.5));
 
-      const parsed = JSON.parse((response.text ?? "{}").trim());
       return res.json({
-        scores: parsed.scores,
-        overallBand: parsed.overallBand,
-        bandScore: parsed.overallBand,
-        feedback: parsed.feedback,
+        scores: { FC, LR, GRA, PR },
+        overallBand,
+        bandScore: overallBand,
+        feedback: parsed.feedback || "",
         improvements: [],
       });
-    } catch (err) {
-      console.error("Evaluate speaking error, using fallback:", err);
-      const fallback = evaluateIeltsSpeakingFallback({ testTitle, questions, audioRecordings });
-      return res.json(fallback);
+    } catch (err: any) {
+      console.error("Evaluate speaking error:", err);
+      const msg = String(err?.message || "");
+
+      if (err?.isTimeout) {
+        return res.status(504).json({
+          error: "Speaking evaluation timed out on the server. Please try again.",
+        });
+      }
+      if (isBillingDepletedError(err)) {
+        return res.status(402).json({
+          error: "Your Gemini API prepayment credits are depleted. Please manage billing at ai.studio/projects or select another API key in Settings > Secrets.",
+        });
+      }
+      if (isQuotaOrRateLimitError(err)) {
+        return res.status(429).json({
+          error: "Free-tier API quota was temporarily reached. Please wait 30–60 seconds and try again, or attach a billing-enabled API key in Settings > Secrets for higher limits.",
+        });
+      }
+      if (isAuthOrKeyError(err)) {
+        return res.status(403).json({
+          error: "Invalid or unauthorized Gemini API key. Please check or select a valid API key in Settings > Secrets.",
+        });
+      }
+      return res.status(500).json({
+        error: msg || "Failed to evaluate speaking recordings. Please try again.",
+      });
     }
   });
 
@@ -413,7 +709,7 @@ ${inputText}`,
       if (!prompt || typeof prompt !== "string") {
         return res.status(400).json({ error: "Image prompt is required." });
       }
-      const response = await ai.models.generateContent({
+      const response = await getGeminiClient().models.generateContent({
         model: "gemini-3.1-flash-lite-image",
         contents: prompt,
       });
@@ -575,15 +871,15 @@ ${inputText}`,
 
       let transcribedOrExtractedInput = studentResponseText || "";
       if (fileBase64 && fileMimeType && fileMimeType.startsWith("audio/")) {
-        const cleanBase64 = String(fileBase64).replace(/^data:[^;]+;base64,/, "");
-        const trResp = await ai.models.generateContent({
+        const extractedAudio = extractBase64Payload(String(fileBase64), fileMimeType, "audio/webm");
+        const trResp = await getGeminiClient().models.generateContent({
           model: "gemini-3.5-transcribe",
           contents: {
             parts: [
               {
                 inlineData: {
-                  mimeType: fileMimeType,
-                  data: cleanBase64,
+                  mimeType: extractedAudio.mimeType,
+                  data: extractedAudio.data,
                 },
               },
               {
@@ -599,11 +895,11 @@ ${inputText}`,
 
       const parts: any[] = [];
       if (fileBase64 && fileMimeType && !fileMimeType.startsWith("audio/")) {
-        const cleanBase64 = String(fileBase64).replace(/^data:[^;]+;base64,/, "");
+        const extractedFile = extractBase64Payload(String(fileBase64), fileMimeType, fileMimeType);
         parts.push({
           inlineData: {
-            mimeType: fileMimeType,
-            data: cleanBase64,
+            mimeType: extractedFile.mimeType,
+            data: extractedFile.data,
           },
         });
       }
@@ -633,7 +929,7 @@ Perform a thorough, authentic assessment:
 
       parts.push({ text: instructionText });
 
-      const response = await ai.models.generateContent({
+      const response = await getGeminiClient().models.generateContent({
         model: "gemini-4-hydrogen",
         contents: { parts },
         config: {
@@ -723,7 +1019,7 @@ Requirements:
 3. If creativeTool is 'ppt_lesson', populate 'generatedSlides' with ${safeCount} structured slides (title, bullets, speakerNotes).
 4. If creativeTool is 'flashcards' or 'vocab_worksheet', populate 'generatedFlashcards' with ${safeCount} vocabulary flashcards (front, back, example).`;
 
-      const response = await ai.models.generateContent({
+      const response = await getGeminiClient().models.generateContent({
         model: "gemini-4-hydrogen",
         contents: prompt,
         config: {
@@ -1067,7 +1363,7 @@ Requirements:
     });
     clientWs.send(JSON.stringify({ text: "Hello from server /live" }));
     try {
-      const session = await ai.live.connect({
+      const session = await getGeminiClient().live.connect({
         model: "gemini-3.8-live",
         config: {
           responseModalities: [Modality.AUDIO],

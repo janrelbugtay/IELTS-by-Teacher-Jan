@@ -40,6 +40,155 @@ ${d.inlineMarkedEssay || ''}
 `;
 }
 
+export function normalizeWritingReport(raw: any): any | null {
+    if (!raw) return null;
+    let obj = raw;
+    if (typeof raw === 'string') {
+        try {
+            obj = JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+
+    const rawScores = obj.scores && typeof obj.scores === 'object' ? obj.scores : null;
+    const rawFeedback = obj.feedback;
+
+    const overallNum = rawScores ? parseFloat(rawScores.overallBand) : NaN;
+    const taNum = rawScores ? parseFloat(rawScores.taskAchievement) : NaN;
+    const ccNum = rawScores ? parseFloat(rawScores.coherenceCohesion) : NaN;
+    const lrNum = rawScores ? parseFloat(rawScores.lexicalResource) : NaN;
+    const grNum = rawScores ? parseFloat(rawScores.grammaticalRange) : NaN;
+
+    const hasValidScore =
+        (Number.isFinite(overallNum) && overallNum > 0) ||
+        (Number.isFinite(taNum) && taNum > 0) ||
+        (Number.isFinite(ccNum) && ccNum > 0) ||
+        (Number.isFinite(lrNum) && lrNum > 0) ||
+        (Number.isFinite(grNum) && grNum > 0);
+
+    let normalizedFeedback: {
+        taskAchievement: string;
+        coherenceCohesion: string;
+        lexicalResource: string;
+        grammaticalRange: string;
+    } | null = null;
+
+    if (typeof rawFeedback === 'string' && rawFeedback.trim()) {
+        normalizedFeedback = {
+            taskAchievement: rawFeedback.trim(),
+            coherenceCohesion: '',
+            lexicalResource: '',
+            grammaticalRange: ''
+        };
+    } else if (rawFeedback && typeof rawFeedback === 'object') {
+        const fb = {
+            taskAchievement: typeof rawFeedback.taskAchievement === 'string' ? rawFeedback.taskAchievement : '',
+            coherenceCohesion: typeof rawFeedback.coherenceCohesion === 'string' ? rawFeedback.coherenceCohesion : '',
+            lexicalResource: typeof rawFeedback.lexicalResource === 'string' ? rawFeedback.lexicalResource : '',
+            grammaticalRange: typeof rawFeedback.grammaticalRange === 'string' ? rawFeedback.grammaticalRange : ''
+        };
+        if (fb.taskAchievement || fb.coherenceCohesion || fb.lexicalResource || fb.grammaticalRange) {
+            normalizedFeedback = fb;
+        }
+    }
+
+    const hasRewriteOrMarking =
+        (typeof obj.finalCorrectedAnswer === 'string' && obj.finalCorrectedAnswer.trim().length > 0) ||
+        (typeof obj.inlineMarkedEssay === 'string' && obj.inlineMarkedEssay.trim().length > 0);
+
+    if (!hasValidScore && !normalizedFeedback && !hasRewriteOrMarking) {
+        return null;
+    }
+
+    const validNums = [taNum, ccNum, lrNum, grNum].filter(n => Number.isFinite(n) && n > 0);
+    const computedOverall =
+        Number.isFinite(overallNum) && overallNum > 0
+            ? overallNum
+            : validNums.length > 0
+                ? Math.round((validNums.reduce((a, b) => a + b, 0) / validNums.length) * 2) / 2
+                : 0;
+
+    return {
+        ...obj,
+        scores: {
+            taskAchievement: Number.isFinite(taNum) && taNum > 0 ? taNum.toFixed(1) : computedOverall > 0 ? computedOverall.toFixed(1) : '0.0',
+            coherenceCohesion: Number.isFinite(ccNum) && ccNum > 0 ? ccNum.toFixed(1) : computedOverall > 0 ? computedOverall.toFixed(1) : '0.0',
+            lexicalResource: Number.isFinite(lrNum) && lrNum > 0 ? lrNum.toFixed(1) : computedOverall > 0 ? computedOverall.toFixed(1) : '0.0',
+            grammaticalRange: Number.isFinite(grNum) && grNum > 0 ? grNum.toFixed(1) : computedOverall > 0 ? computedOverall.toFixed(1) : '0.0',
+            overallBand: computedOverall > 0 ? computedOverall.toFixed(1) : '0.0'
+        },
+        feedback: normalizedFeedback || {
+            taskAchievement: '',
+            coherenceCohesion: '',
+            lexicalResource: '',
+            grammaticalRange: ''
+        }
+    };
+}
+
+export function isValidWritingReport(raw: any): boolean {
+    return normalizeWritingReport(raw) !== null;
+}
+
+export function parseMarkdownFallbackReport(markdown?: unknown, fallbackBand?: number | null): any | null {
+    if (typeof markdown !== 'string' || !markdown.trim()) return null;
+    const text = markdown.trim();
+
+    const extractScore = (pattern: RegExp): string => {
+        const m = text.match(pattern);
+        if (m && m[1]) {
+            const n = parseFloat(m[1]);
+            if (Number.isFinite(n) && n > 0) return n.toFixed(1);
+        }
+        return '';
+    };
+
+    const overall =
+        extractScore(/\*\*Overall Band Score:\*\*\s*\*?\*?(\d(?:\.\d)?)/i) ||
+        extractScore(/Final IELTS Band\s*=\s*(\d(?:\.\d)?)/i) ||
+        (typeof fallbackBand === 'number' && fallbackBand > 0 ? fallbackBand.toFixed(1) : '');
+    const ta = extractScore(/\*\*Task Achievement\s*\/\s*Response:\*\*\s*(\d(?:\.\d)?)/i) || overall;
+    const cc = extractScore(/\*\*Coherence and Cohesion:\*\*\s*(\d(?:\.\d)?)/i) || overall;
+    const lr = extractScore(/\*\*Lexical Resource:\*\*\s*(\d(?:\.\d)?)/i) || overall;
+    const gr = extractScore(/\*\*Grammatical Range and Accuracy:\*\*\s*(\d(?:\.\d)?)/i) || overall;
+
+    const extractItalicAfter = (heading: RegExp): string => {
+        const m = text.match(heading);
+        return m && m[1] ? m[1].trim() : '';
+    };
+
+    const taFb = extractItalicAfter(/\*\*Task Achievement\s*\/\s*Response:\*\*[^\n]*\n+\*([^*]+)\*/i);
+    const ccFb = extractItalicAfter(/\*\*Coherence and Cohesion:\*\*[^\n]*\n+\*([^*]+)\*/i);
+    const lrFb = extractItalicAfter(/\*\*Lexical Resource:\*\*[^\n]*\n+\*([^*]+)\*/i);
+    const grFb = extractItalicAfter(/\*\*Grammatical Range and Accuracy:\*\*[^\n]*\n+\*([^*]+)\*/i);
+
+    const correctedMatch = text.match(/####\s*Corrected Answer[^\n]*\n+([\s\S]*?)(?:\n+####\s*Error Marking|$)/i);
+    const markingMatch = text.match(/####\s*Error Marking[^\n]*\n+([\s\S]*)$/i);
+
+    const candidate = {
+        scores: {
+            overallBand: overall || '0.0',
+            taskAchievement: ta || '0.0',
+            coherenceCohesion: cc || '0.0',
+            lexicalResource: lr || '0.0',
+            grammaticalRange: gr || '0.0'
+        },
+        feedback: {
+            taskAchievement: taFb || (!ccFb && !lrFb && !grFb ? text : ''),
+            coherenceCohesion: ccFb,
+            lexicalResource: lrFb,
+            grammaticalRange: grFb
+        },
+        finalCorrectedAnswer: correctedMatch ? correctedMatch[1].trim() : '',
+        inlineMarkedEssay: markingMatch ? markingMatch[1].trim() : '',
+        targetBand: '8.0'
+    };
+
+    return normalizeWritingReport(candidate);
+}
+
 function countWords(text?: unknown): number {
     if (typeof text !== 'string' || !text.trim()) return 0;
     const stripped = text.replace(/<[^>]+>/g, ' ').trim();
@@ -111,37 +260,59 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
 
     const taLabel = taskNum === 1 ? 'Task Achievement' : 'Task Response';
 
+    const normalizedReport = useMemo(() => normalizeWritingReport(report), [report]);
+    const activeReport = normalizedReport;
+
     const formattedInlineHtml = useMemo(
-        () => formatInlineMarkedHtml(report?.inlineMarkedEssay),
-        [report?.inlineMarkedEssay]
+        () => formatInlineMarkedHtml(activeReport?.inlineMarkedEssay),
+        [activeReport?.inlineMarkedEssay]
     );
 
     const inlineEditCount = useMemo(() => {
-        if (typeof report?.inlineMarkedEssay !== 'string') return 0;
-        const delMatches = report.inlineMarkedEssay.match(/<del[^>]*>|~~.*?~~/gi);
+        if (typeof activeReport?.inlineMarkedEssay !== 'string') return 0;
+        const delMatches = activeReport.inlineMarkedEssay.match(/<del[^>]*>|~~.*?~~/gi);
         return delMatches ? delMatches.length : 0;
-    }, [report?.inlineMarkedEssay]);
+    }, [activeReport?.inlineMarkedEssay]);
 
-    if (!report || !report.scores || !report.feedback) return null;
+    if (!activeReport) {
+        if (canEdit && onReevaluate) {
+            return (
+                <div className="w-full flex flex-col items-center justify-center mt-8 p-6 bg-amber-50 border border-amber-200 rounded-xl shadow-sm print-hidden">
+                    <p className="text-sm font-semibold text-amber-900 mb-3">
+                        Saved evaluation data for Task {taskNum} is incomplete. Click below to regenerate the official report.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onReevaluate}
+                        className="bg-[#0F172A] hover:bg-slate-800 text-white px-6 py-3 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+                    >
+                        <RefreshCw className="w-4 h-4 text-amber-300" />
+                        <span>Generate Official Report &mdash; Task {taskNum}</span>
+                    </button>
+                </div>
+            );
+        }
+        return null;
+    }
 
-    const rawNotice = typeof report.notice === 'string' ? report.notice : '';
+    const rawNotice = typeof activeReport.notice === 'string' ? activeReport.notice : '';
     const displayNotice =
         rawNotice && !rawNotice.toLowerCase().includes('credits depleted')
             ? rawNotice
             : 'Criterion-Referenced Band Evaluation';
 
-    const overallBand = (parseFloat(report.scores?.overallBand) || 0).toFixed(1);
-    const taScore = (parseFloat(report.scores?.taskAchievement) || 0).toFixed(1);
-    const ccScore = (parseFloat(report.scores?.coherenceCohesion) || 0).toFixed(1);
-    const lrScore = (parseFloat(report.scores?.lexicalResource) || 0).toFixed(1);
-    const grScore = (parseFloat(report.scores?.grammaticalRange) || 0).toFixed(1);
+    const overallBand = (parseFloat(activeReport.scores?.overallBand) || 0).toFixed(1);
+    const taScore = (parseFloat(activeReport.scores?.taskAchievement) || 0).toFixed(1);
+    const ccScore = (parseFloat(activeReport.scores?.coherenceCohesion) || 0).toFixed(1);
+    const lrScore = (parseFloat(activeReport.scores?.lexicalResource) || 0).toFixed(1);
+    const grScore = (parseFloat(activeReport.scores?.grammaticalRange) || 0).toFixed(1);
 
     const originalWordCount = countWords(text);
-    const correctedWordCount = countWords(report.finalCorrectedAnswer);
+    const correctedWordCount = countWords(activeReport.finalCorrectedAnswer);
 
     const handleCopyFinalAnswer = async () => {
         try {
-            await navigator.clipboard.writeText(report.finalCorrectedAnswer || '');
+            await navigator.clipboard.writeText(activeReport.finalCorrectedAnswer || '');
             setCopiedFinal(true);
             setTimeout(() => setCopiedFinal(false), 2000);
         } catch (err) {
@@ -154,7 +325,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
             if (onSaveInlineFinalAnswer) {
                 await onSaveInlineFinalAnswer(taskNum, inlineFinalAnswerText);
             } else if (onReportEdited) {
-                const updated = { ...report, finalCorrectedAnswer: inlineFinalAnswerText };
+                const updated = { ...activeReport, finalCorrectedAnswer: inlineFinalAnswerText };
                 await onReportEdited(taskNum, updated);
             }
             setInlineEditingFinalAnswer(false);
@@ -174,7 +345,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
         }
     };
 
-    const cleanParagraphs = String(report.finalCorrectedAnswer || '')
+    const cleanParagraphs = String(activeReport.finalCorrectedAnswer || '')
         .replace(/<del[^>]*>.*?<\/del>/gi, '')
         .replace(/<ins[^>]*>(.*?)<\/ins>/gi, '$1')
         .replace(/<\/?p[^>]*>/gi, '\n\n')
@@ -201,7 +372,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                         <span>{displayNotice}</span>
                         <span className="text-slate-600">&bull;</span>
                         <span className="text-emerald-300 font-medium">
-                            Target Rewrite: Band {report.targetBand || '8.0'}
+                            Target Rewrite: Band {activeReport.targetBand || '8.0'}
                         </span>
                     </div>
                     {canEdit && (
@@ -209,7 +380,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                             <button
                                 type="button"
                                 onClick={() => {
-                                    const copy = JSON.parse(JSON.stringify(report));
+                                    const copy = JSON.parse(JSON.stringify(activeReport));
                                     setEditedReport(copy);
                                     setIsEditingReport(true);
                                 }}
@@ -371,10 +542,10 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {[
-                                { label: taLabel, score: taScore, body: report.feedback?.taskAchievement },
-                                { label: 'Coherence & Cohesion', score: ccScore, body: report.feedback?.coherenceCohesion },
-                                { label: 'Lexical Resource', score: lrScore, body: report.feedback?.lexicalResource },
-                                { label: 'Grammatical Range & Accuracy', score: grScore, body: report.feedback?.grammaticalRange }
+                                { label: taLabel, score: taScore, body: activeReport.feedback?.taskAchievement },
+                                { label: 'Coherence & Cohesion', score: ccScore, body: activeReport.feedback?.coherenceCohesion },
+                                { label: 'Lexical Resource', score: lrScore, body: activeReport.feedback?.lexicalResource },
+                                { label: 'Grammatical Range & Accuracy', score: grScore, body: activeReport.feedback?.grammaticalRange }
                             ].map(item => (
                                 <div key={item.label} className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
                                     <div>
@@ -397,8 +568,8 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                     </section>
 
                     {/* Section 2: Key Strengths & Priority Improvements */}
-                    {((Array.isArray(report.keyStrengths) && report.keyStrengths.length > 0) ||
-                        (Array.isArray(report.keyWeaknesses) && report.keyWeaknesses.length > 0)) && (
+                    {((Array.isArray(activeReport.keyStrengths) && activeReport.keyStrengths.length > 0) ||
+                        (Array.isArray(activeReport.keyWeaknesses) && activeReport.keyWeaknesses.length > 0)) && (
                         <section>
                             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-4">
                                 <h3 className="text-base md:text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -414,7 +585,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                                         <span>Key Strengths</span>
                                     </h4>
                                     <ul className="space-y-2 text-sm text-slate-700">
-                                        {(Array.isArray(report.keyStrengths) ? report.keyStrengths : []).map((s: unknown, i: number) => (
+                                        {(Array.isArray(activeReport.keyStrengths) ? activeReport.keyStrengths : []).map((s: unknown, i: number) => (
                                             <li key={i} className="flex items-start gap-2">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-2 shrink-0" />
                                                 <span>{typeof s === 'string' ? s : String(s ?? '')}</span>
@@ -429,7 +600,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                                         <span>Priority Improvements</span>
                                     </h4>
                                     <ul className="space-y-2 text-sm text-slate-700">
-                                        {(Array.isArray(report.keyWeaknesses) ? report.keyWeaknesses : []).map((w: unknown, i: number) => (
+                                        {(Array.isArray(activeReport.keyWeaknesses) ? activeReport.keyWeaknesses : []).map((w: unknown, i: number) => (
                                             <li key={i} className="flex items-start gap-2">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-rose-600 mt-2 shrink-0" />
                                                 <span>{typeof w === 'string' ? w : String(w ?? '')}</span>
@@ -486,7 +657,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                                 </h3>
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold whitespace-nowrap">
                                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                    Band {report.targetBand || '8.0'} Model Rewrite
+                                    Band {activeReport.targetBand || '8.0'} Model Rewrite
                                 </span>
                             </div>
 
@@ -515,7 +686,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                                         type="button"
                                         onClick={() => {
                                             setInlineEditingFinalAnswer(true);
-                                            setInlineFinalAnswerText(report.finalCorrectedAnswer || '');
+                                            setInlineFinalAnswerText(activeReport.finalCorrectedAnswer || '');
                                         }}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                     >
@@ -554,13 +725,13 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                         ) : (
                             <div className="bg-white border border-slate-200 rounded-xl p-6 md:p-7">
                                 <div className="text-xs text-emerald-800 font-medium mb-4 pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                                    <span>Preserves student&apos;s original ideas while elevating grammar, lexis, and cohesion to IELTS Band {report.targetBand || '8.0'}.</span>
+                                    <span>Preserves student&apos;s original ideas while elevating grammar, lexis, and cohesion to IELTS Band {activeReport.targetBand || '8.0'}.</span>
                                     <span
                                         className="text-slate-500"
                                         style={{ fontFamily: "'IBM Plex Mono', monospace", fontVariantNumeric: 'tabular-nums' }}
                                     >
                                         {originalWordCount > 0 ? `Original: ${originalWordCount}w · ` : ''}
-                                        Band {report.targetBand || '8.0'}: {correctedWordCount}w
+                                        Band {activeReport.targetBand || '8.0'}: {correctedWordCount}w
                                     </span>
                                 </div>
                                 <div
@@ -703,7 +874,7 @@ export const WritingPerformanceReport = ({
                 </div>
             )}
 
-            {report && !loadingReport && (
+            {isValidWritingReport(report) && !loadingReport && (
                 <WritingExaminerReportCard
                     taskNum={taskNum}
                     text={text}
@@ -714,7 +885,7 @@ export const WritingPerformanceReport = ({
                 />
             )}
 
-            {!report && !loadingReport && isAdmin && (
+            {!isValidWritingReport(report) && !loadingReport && isAdmin && (
                 <div className="w-full flex justify-center mt-8 print-hidden">
                     <button
                         type="button"

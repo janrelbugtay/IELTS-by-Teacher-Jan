@@ -4,7 +4,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { collection, addDoc, serverTimestamp, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { createSubmissionNotification } from '../lib/notificationService';
-import { WritingExaminerReportCard, formatWritingReportMarkdown } from '../components/WritingPerformanceReport';
+import {
+    WritingExaminerReportCard,
+    formatWritingReportMarkdown,
+    normalizeWritingReport,
+    isValidWritingReport,
+    parseMarkdownFallbackReport
+} from '../components/WritingPerformanceReport';
 
 const BreadPriceChart = ({ compact = false }: { compact?: boolean }) => {
     return (
@@ -120,16 +126,47 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                         } else {
                             parsedAnswers = data.answers || {};
                         }
-                        setText1(parsedAnswers.part1 || "");
-                        setText2(parsedAnswers.part2 || "");
+                        const p1Text = parsedAnswers.part1 || "";
+                        const p2Text = parsedAnswers.part2 || "";
+                        setText1(p1Text);
+                        setText2(p2Text);
                         if (data.studentName) setCandidateName(data.studentName);
+
+                        let loadedR1: any = null;
+                        let loadedR2: any = null;
+
                         if (data.aiFeedbackRaw) {
                             try {
-                                const parsedRaw = JSON.parse(data.aiFeedbackRaw);
-                                if (parsedRaw.part1) setReport1(parsedRaw.part1);
-                                if (parsedRaw.part2) setReport2(parsedRaw.part2);
+                                const parsedRaw = typeof data.aiFeedbackRaw === 'string'
+                                    ? JSON.parse(data.aiFeedbackRaw)
+                                    : data.aiFeedbackRaw;
+                                if (parsedRaw && typeof parsedRaw === 'object') {
+                                    if (parsedRaw.part1 !== undefined || parsedRaw.part2 !== undefined || parsedRaw.task1 !== undefined || parsedRaw.task2 !== undefined) {
+                                        loadedR1 = normalizeWritingReport(parsedRaw.part1 ?? parsedRaw.task1);
+                                        loadedR2 = normalizeWritingReport(parsedRaw.part2 ?? parsedRaw.task2);
+                                    } else {
+                                        const single = normalizeWritingReport(parsedRaw);
+                                        if (single) {
+                                            if (p1Text.trim() && !p2Text.trim()) loadedR1 = single;
+                                            else if (p2Text.trim() && !p1Text.trim()) loadedR2 = single;
+                                            else loadedR1 = single;
+                                        }
+                                    }
+                                }
                             } catch (e) {}
                         }
+
+                        if (!loadedR1 && !loadedR2 && typeof data.aiFeedback === 'string' && data.aiFeedback.trim()) {
+                            const mdFallback = parseMarkdownFallbackReport(data.aiFeedback, typeof data.bandScore === 'number' ? data.bandScore : null);
+                            if (mdFallback) {
+                                if (p1Text.trim() && !p2Text.trim()) loadedR1 = mdFallback;
+                                else if (p2Text.trim() && !p1Text.trim()) loadedR2 = mdFallback;
+                                else loadedR1 = mdFallback;
+                            }
+                        }
+
+                        setReport1(loadedR1);
+                        setReport2(loadedR2);
                         setExamStarted(true);
                         setIsSubmitted(true);
                         setTimeLeft(0);
@@ -271,7 +308,20 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                 return;
             }
 
-            const data = await response.json();
+            const rawData = await response.json();
+            const data = normalizeWritingReport(rawData);
+
+            if (!data) {
+                const msg = "The evaluation service returned an incomplete report. Please try clicking Generate Official Report again.";
+                if (taskNum === 1) {
+                    setError1(msg);
+                    setLoadingReport1(false);
+                } else {
+                    setError2(msg);
+                    setLoadingReport2(false);
+                }
+                return;
+            }
 
             if (taskNum === 1) {
                 setReport1(data);
@@ -284,7 +334,7 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
             if (submissionId) {
                 try {
                     const docRef = doc(db, 'submissions', submissionId);
-                    const otherReport = taskNum === 1 ? report2 : report1;
+                    const otherReport = normalizeWritingReport(taskNum === 1 ? report2 : report1);
 
                     let combinedBand = parseFloat(data.scores?.overallBand) || 0;
                     let aiFeedbackMarkdown = formatWritingReportMarkdown(taskNum, data);
@@ -301,8 +351,8 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                         bandScore: combinedBand,
                         aiFeedback: aiFeedbackMarkdown,
                         aiFeedbackRaw: JSON.stringify({
-                            part1: taskNum === 1 ? data : report1,
-                            part2: taskNum === 2 ? data : report2
+                            part1: taskNum === 1 ? data : normalizeWritingReport(report1),
+                            part2: taskNum === 2 ? data : normalizeWritingReport(report2)
                         }),
                         requiresEvaluation: false
                     });
@@ -400,7 +450,7 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                     </div>
                 </div>
 
-                {!report && !loadingReport && isAdmin && (
+                {!isValidWritingReport(report) && !loadingReport && isAdmin && (
                     <div className="w-full flex justify-center mt-8 print-hidden">
                         <button onClick={() => getAIFeedback(taskNum)} className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white px-8 py-4 rounded-xl font-bold shadow-xl hover:shadow-2xl hover:from-blue-700 hover:to-indigo-800 transition-all transform hover:-translate-y-1 flex items-center space-x-3 cursor-pointer border border-indigo-400/30">
                             <svg className="w-6 h-6 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
@@ -424,7 +474,7 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                     </div>
                 )}
 
-                {report && !loadingReport && (
+                {isValidWritingReport(report) && !loadingReport && (
                     <WritingExaminerReportCard
                         taskNum={taskNum}
                         text={text}
@@ -567,8 +617,8 @@ export const Homework2WritingTest = ({ submissionId }: { submissionId?: string }
                         </div>
                     </div>
                     <div id="result-sheets-container" ref={sheetsContainerRef} className="flex flex-col items-center pb-20 space-y-12">
-                        {publishConfig.part1 !== false && renderSheet(1, text1, report1, loadingReport1, error1)}
-                        {publishConfig.part2 !== false && renderSheet(2, text2, report2, loadingReport2, error2)}
+                        {(publishConfig.part1 !== false || text1.trim().length > 0 || isValidWritingReport(report1)) && renderSheet(1, text1, report1, loadingReport1, error1)}
+                        {(publishConfig.part2 !== false || text2.trim().length > 0 || isValidWritingReport(report2)) && renderSheet(2, text2, report2, loadingReport2, error2)}
                     </div>
                 </div>
             )}

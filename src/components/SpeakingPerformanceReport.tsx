@@ -823,7 +823,7 @@ export const SpeakingPerformanceReport = ({ testId, onNext, audioUrl, submission
               if (docSnap.exists()) {
                 const dData = docSnap.data();
                 let base64 = '';
-                const mimeType = dData.mimeType || 'audio/webm';
+                const mimeType = String(dData.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
                 if (dData.chunks && typeof dData.chunks === 'number' && dData.chunks > 0) {
                   const chunkPromises = Array.from({ length: dData.chunks }, (_, i) =>
                     getDoc(doc(db, 'submissions', submissionId, 'recordings', `${qId}_chunk_${i}`))
@@ -919,16 +919,19 @@ export const SpeakingPerformanceReport = ({ testId, onNext, audioUrl, submission
       setAutoScoreStep(2);
       setAutoScoreStatus(`Selected ${audioRecordings.length} key audio clip(s) for rapid evaluation...`);
 
-      const payloadRecordings = audioRecordings.slice(0, 2);
+      const payloadRecordings = audioRecordings.slice(0, 2).map((rec) => ({
+        ...rec,
+        mimeType: String(rec.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm',
+      }));
 
       // Step 3: Teacher Checking audio analysis with live elapsed counter
       setAutoScoreStep(3);
       const evalStartTime = Date.now();
-      setAutoScoreStatus(`Teacher Checking: evaluating ${payloadRecordings.length} key audio clip(s)... (1s)`);
+      setAutoScoreStatus(`Teacher Checking: transcribing & evaluating ${payloadRecordings.length} key audio clip(s)... (1s)`);
 
       timerInterval = setInterval(() => {
         const elapsed = Math.floor((Date.now() - evalStartTime) / 1000);
-        setAutoScoreStatus(`Teacher Checking: evaluating ${payloadRecordings.length} key audio clip(s)... (${elapsed}s)`);
+        setAutoScoreStatus(`Teacher Checking: transcribing & evaluating ${payloadRecordings.length} key audio clip(s)... (${elapsed}s)`);
       }, 1000);
 
       const payload = {
@@ -939,16 +942,29 @@ export const SpeakingPerformanceReport = ({ testId, onNext, audioUrl, submission
       };
 
       const controller = new AbortController();
-      timeoutId = setTimeout(() => controller.abort(), 90000);
+      timeoutId = setTimeout(() => controller.abort(), 110000);
 
-      let res: Response;
-      try {
-        res = await fetch("/api/evaluate-speaking", {
+      const postEvaluation = async (): Promise<Response> => {
+        return fetch("/api/evaluate-speaking", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           signal: controller.signal
         });
+      };
+
+      let res: Response;
+      try {
+        res = await postEvaluation();
+        const firstType = res.headers.get("content-type") || "";
+        if (!firstType.includes("application/json") && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 200)) {
+          const previewText = await res.clone().text().catch(() => "");
+          if (previewText.includes("warmup") || previewText.includes("<!doctype") || previewText.includes("<html")) {
+            setAutoScoreStatus("Server is waking up — retrying Teacher Checking...");
+            await new Promise((r) => setTimeout(r, 2500));
+            res = await postEvaluation();
+          }
+        }
       } catch (fetchErr: any) {
         if (fetchErr.name === 'AbortError') {
           throw new Error("Evaluation timed out. Please check your internet connection and try again.");
