@@ -1643,3 +1643,45 @@ export const FACULTY_ACHIEVEMENT_BADGES = [
     color: '#D97706'
   }
 ];
+
+export interface FacultyStationMeta {
+  title: string;
+  subtitle: string;
+  accent: string;
+}
+
+export const FACULTY_STATION_LABELS: Record<string, FacultyStationMeta> = {
+  emp_teacher_jan: { title: 'Head Admin', subtitle: 'ERA FACULTY HQ', accent: '#f59e0b' },
+  emp_coordinator: { title: 'Exam Coordinator', subtitle: 'ADMINISTRATION', accent: '#2563eb' },
+  emp_starters: { title: 'Cambridge Starters', subtitle: 'PRE-A1 EXAMS', accent: '#0284c7' },
+  emp_movers: { title: 'Cambridge Movers', subtitle: 'A1 EXAMS', accent: '#ea580c' },
+  emp_flyers: { title: 'Cambridge Flyers', subtitle: 'A2 EXAMS', accent: '#059669' },
+  emp_ket: { title: 'Cambridge KET', subtitle: 'A2 KEY EXAMS', accent: '#e11d48' },
+  emp_pet: { title: 'Cambridge PET', subtitle: 'B1 PRELIMINARY', accent: '#0d9488' },
+  emp_ielts: { title: 'IELTS Academic', subtitle: 'BAND 0–9 EXAMS', accent: '#4f46e5' },
+  emp_reading: { title: 'IELTS Reading', subtitle: 'READING EXAMINER', accent: '#0284c7' },
+  emp_listening: { title: 'IELTS Listening', subtitle: 'LISTENING EXAMINER', accent: '#0891b2' },
+  emp_writing: { title: 'IELTS Writing', subtitle: 'WRITING EXAMINER', accent: '#d97706' },
+  emp_speaking: { title: 'IELTS Speaking', subtitle: 'SPEAKING EXAMINER', accent: '#7c3aed' },
+  emp_grammar: { title: 'Grammar Lab', subtitle: 'CURRICULUM', accent: '#0f766e' },
+  emp_vocab: { title: 'Vocabulary Lab', subtitle: 'CURRICULUM', accent: '#059669' },
+  emp_planner: { title: 'Lesson Planner', subtitle: 'CURRICULUM', accent: '#16a34a' },
+  emp_quiz: { title: 'Quiz Maker', subtitle: 'ASSESSMENT', accent: '#2563eb' },
+  emp_worksheet: { title: 'Worksheet Studio', subtitle: 'CURRICULUM', accent: '#4f46e5' },
+  emp_ppt: { title: 'Slide Creator', subtitle: 'PRESENTATIONS', accent: '#ea580c' },
+  emp_gamedesigner: { title: 'Game Designer', subtitle: 'ERAGAMES LAB', accent: '#9333ea' },
+  emp_student_affairs: { title: 'Student Affairs', subtitle: 'OPERATIONS', accent: '#ec4899' },
+  emp_academic_report: { title: 'Academic Reports', subtitle: 'ANALYTICS', accent: '#0284c7' },
+  emp_creative: { title: 'Flashcard Studio', subtitle: 'CREATIVE LAB', accent: '#db2777' }
+};
+
+export function getFacultyStationMeta(emp: FacultyEmployeeProfile): FacultyStationMeta {
+  return (
+    FACULTY_STATION_LABELS[emp.id] || {
+      title: emp.jobTitle,
+      subtitle: emp.departmentLabel.toUpperCase(),
+      accent: emp.shirtColor || '#2563eb'
+    }
+  );
+}
+

@@ -15,10 +15,15 @@ import { format } from 'date-fns';
 import { createSubmissionNotification } from '../../lib/notificationService';
 
 import { updateProfile } from 'firebase/auth';
+import { parseWritingSubmission } from '../../lib/ieltsAnswerKeys';
 
 
-const getFallbackType = (id) => {
-  if (id === 'offline_speaking') return 'speaking';
+const getFallbackType = (id: any) => {
+  const strId = String(id || '').toLowerCase();
+  if (strId === 'offline_speaking' || strId.includes('speaking')) return 'speaking';
+  if (strId === 'offline_writing' || strId.includes('writing')) return 'writing';
+  if (strId === 'offline_reading' || strId.includes('reading')) return 'reading';
+  if (strId === 'offline_listening' || strId.includes('listening')) return 'listening';
   const numId = parseInt(String(id));
   if (!isNaN(numId)) {
     if (numId % 4 === 1) return 'reading';
@@ -1359,6 +1364,10 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
 
                 const handleOpenFeedback = (e: React.MouseEvent) => {
                   e.stopPropagation();
+                  if (isParentMode) {
+                    navigate(getResultUrl(sub.id));
+                    return;
+                  }
                   setViewFeedbackItem({
                     title,
                     bandScore: isSpeakingEvaluated(sub) ? sub.bandScore : undefined,
@@ -1517,15 +1526,25 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
                   ) : getSubmissionsByType('reading').slice(0, 5).map((sub) => {
                     const assignment = assignments.find(a => a.id === sub.assignmentId);
                     const title = getFallbackTitle(sub.assignmentId, sub.assignmentTitle) || assignment?.title || 'Unknown Test';
+                    const rawCorrect = sub.score !== undefined && sub.score !== null
+                      ? `${sub.score}/40`
+                      : sub.percentage !== undefined && sub.percentage !== null
+                      ? `${Math.round((sub.percentage / 100) * 40)}/40`
+                      : '-';
                     return (
-                      <tr key={sub.id} className="hover:bg-blue-50/60 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
-                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">{title}</td>
+                      <tr key={sub.id} className="group hover:bg-blue-50/70 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
+                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">
+                          <div className="flex items-center gap-1.5 group-hover:text-[#1E4DB7] transition-colors">
+                            <span>{title}</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-blue-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                        </td>
                         <td className="px-3 sm:px-6 py-3.5 sm:py-4">
                           <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-blue-100 text-blue-700 font-black text-xs sm:text-sm">
                             {sub.bandScore !== undefined && sub.bandScore !== null ? sub.bandScore.toFixed(1) : '-'}
                           </span>
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{sub.percentage !== undefined && sub.percentage !== null ? `${Math.round((sub.percentage / 100) * 40)}/40` : '-'}</td>
+                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{rawCorrect}</td>
                         <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-medium hidden sm:table-cell">{sub.timeSpent ? `${Math.floor(sub.timeSpent / 60)}m ${sub.timeSpent % 60}s` : '-'}</td>
                         <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 text-slate-500 text-right text-xs sm:text-sm font-medium whitespace-nowrap">{sub.createdAt ? format(sub.createdAt, 'MMM d') : '-'}</td>
                         {canAdminEdit && (
@@ -1578,15 +1597,25 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
                   ) : getSubmissionsByType('listening').slice(0, 5).map((sub) => {
                     const assignment = assignments.find(a => a.id === sub.assignmentId);
                     const title = getFallbackTitle(sub.assignmentId, sub.assignmentTitle) || assignment?.title || 'Unknown Test';
+                    const rawCorrect = sub.score !== undefined && sub.score !== null
+                      ? `${sub.score}/40`
+                      : sub.percentage !== undefined && sub.percentage !== null
+                      ? `${Math.round((sub.percentage / 100) * 40)}/40`
+                      : '-';
                     return (
-                      <tr key={sub.id} className="hover:bg-emerald-50/60 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
-                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">{title}</td>
+                      <tr key={sub.id} className="group hover:bg-emerald-50/70 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
+                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">
+                          <div className="flex items-center gap-1.5 group-hover:text-emerald-700 transition-colors">
+                            <span>{title}</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-emerald-500 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                        </td>
                         <td className="px-3 sm:px-6 py-3.5 sm:py-4">
                           <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-emerald-100 text-emerald-700 font-black text-xs sm:text-sm">
                             {sub.bandScore !== undefined && sub.bandScore !== null ? sub.bandScore.toFixed(1) : '-'}
                           </span>
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{sub.percentage !== undefined && sub.percentage !== null ? `${Math.round((sub.percentage / 100) * 40)}/40` : '-'}</td>
+                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{rawCorrect}</td>
                         <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-medium hidden sm:table-cell">{sub.timeSpent ? `${Math.floor(sub.timeSpent / 60)}m ${sub.timeSpent % 60}s` : '-'}</td>
                         <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 text-slate-500 text-right text-xs sm:text-sm font-medium whitespace-nowrap">{sub.createdAt ? format(sub.createdAt, 'MMM d') : '-'}</td>
                         {canAdminEdit && (
@@ -1640,24 +1669,23 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
                     const assignment = assignments.find(a => a.id === sub.assignmentId);
                     const title = getFallbackTitle(sub.assignmentId, sub.assignmentTitle) || assignment?.title || 'Unknown Test';
                     
-                    let wordCount = 0;
-                    if (typeof sub.answers === 'string') {
-                      wordCount = sub.answers.split(/\s+/).filter(w => w.length > 0).length;
-                    } else if (sub.answers && sub.answers['task2']) {
-                       wordCount = sub.answers['task2'].split(/\s+/).filter(w => w.length > 0).length;
-                    } else if (sub.answers && sub.answers['task1']) {
-                       wordCount = sub.answers['task1'].split(/\s+/).filter(w => w.length > 0).length;
-                    }
+                    const parsedWriting = parseWritingSubmission(sub.answers, isVi);
+                    const wordCount = parsedWriting.totalWordCount;
                     
                     return (
-                      <tr key={sub.id} className="hover:bg-orange-50/60 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
-                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">{title}</td>
+                      <tr key={sub.id} className="group hover:bg-orange-50/70 transition-colors cursor-pointer" onClick={() => { navigate(getResultUrl(sub.id)); }}>
+                        <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-900 text-xs sm:text-sm">
+                          <div className="flex items-center gap-1.5 group-hover:text-orange-700 transition-colors">
+                            <span>{title}</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-orange-400 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                        </td>
                         <td className="px-3 sm:px-6 py-3.5 sm:py-4">
                           <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-orange-100 text-orange-700 font-black text-xs sm:text-sm">
                             {sub.bandScore !== undefined && sub.bandScore !== null ? sub.bandScore.toFixed(1) : isVi ? 'Chờ chấm' : 'Pending'}
                           </span>
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{wordCount}</td>
+                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-semibold hidden sm:table-cell">{wordCount > 0 ? wordCount : '-'}</td>
                         <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 font-medium hidden sm:table-cell">{sub.timeSpent ? `${Math.floor(sub.timeSpent / 60)}m ${sub.timeSpent % 60}s` : '-'}</td>
                         <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 text-slate-500 text-right text-xs sm:text-sm font-medium whitespace-nowrap">{sub.createdAt ? format(sub.createdAt, 'MMM d') : '-'}</td>
                         {canAdminEdit && (

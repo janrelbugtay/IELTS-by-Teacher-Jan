@@ -18,7 +18,11 @@ import {
   Video,
   Clock,
   Calendar,
-  MessageSquare
+  MessageSquare,
+  Hand,
+  Music,
+  Armchair,
+  PartyPopper
 } from 'lucide-react';
 import {
   StudentSkillScores,
@@ -30,6 +34,7 @@ import {
 interface SportsSideActionsHudProps {
   inSportsZone: 'none' | 'football' | 'tennis' | 'pickleball' | 'playground';
   isCrouching: boolean;
+  activeEmote?: 'none' | 'wave' | 'cheer' | 'dance' | 'sit' | 'highfive';
   footballGoals: number;
   aiFootballGoals: number;
   pickleballScore: number;
@@ -40,11 +45,13 @@ interface SportsSideActionsHudProps {
   onToggleCrouch: () => void;
   onKick: () => void;
   onHit: () => void;
+  onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
 }
 
 export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   inSportsZone,
   isCrouching,
+  activeEmote = 'none',
   footballGoals,
   aiFootballGoals,
   pickleballScore,
@@ -54,8 +61,10 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onJump,
   onToggleCrouch,
   onKick,
-  onHit
+  onHit,
+  onTriggerEmote
 }) => {
+  const [showEmotesTray, setShowEmotesTray] = useState<boolean>(false);
   return (
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
@@ -95,8 +104,57 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
         </div>
       )}
 
-      {/* Right-Side Action Buttons Cluster (Jump, Crouch, Kick, Swing + Desktop Zoom) */}
-      <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-5 z-20 flex flex-col items-end gap-2 sm:gap-3 pointer-events-auto">
+      {/* Right-Side Action Buttons Cluster (Emotes, Jump, Crouch, Kick, Swing + Desktop Zoom) */}
+      <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-5 z-20 flex flex-col items-end gap-2 sm:gap-2.5 pointer-events-auto">
+        {/* Compact Emote Controls Bar (Wave, Cheer, Dance, Sit) */}
+        {onTriggerEmote && (
+          <div className="flex flex-col items-end gap-1.5">
+            {showEmotesTray && (
+              <div className="bg-slate-950/92 border border-white/15 rounded-2xl p-1.5 shadow-2xl flex items-center gap-1">
+                {(
+                  [
+                    { id: 'wave', label: 'Wave', keyHint: '1', Icon: Hand, activeCls: 'bg-sky-500 text-slate-950 border-sky-300' },
+                    { id: 'cheer', label: 'Cheer', keyHint: '2', Icon: PartyPopper, activeCls: 'bg-amber-400 text-slate-950 border-amber-200' },
+                    { id: 'dance', label: 'Dance', keyHint: '3', Icon: Music, activeCls: 'bg-fuchsia-400 text-slate-950 border-fuchsia-200' },
+                    { id: 'sit', label: 'Sit', keyHint: '4', Icon: Armchair, activeCls: 'bg-emerald-400 text-slate-950 border-emerald-200' }
+                  ] as const
+                ).map(({ id, label, keyHint, Icon, activeCls }) => {
+                  const isActive = activeEmote === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onTriggerEmote(id)}
+                      title={`${label} (Key: ${keyHint})`}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                        isActive
+                          ? activeCls
+                          : 'bg-slate-900/90 border-white/10 text-slate-200 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowEmotesTray((prev) => !prev)}
+              title="Character Emotes (Keys 1-4: Wave, Cheer, Dance, Sit)"
+              className={`px-3 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                showEmotesTray || activeEmote !== 'none'
+                  ? 'bg-sky-500 text-slate-950 border-sky-200'
+                  : 'bg-slate-950/90 border-white/20 text-slate-100 hover:border-sky-400/60 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>{activeEmote !== 'none' ? activeEmote : 'Emotes'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Camera Zoom Slider on Tablet/Desktop (Mobile uses 2-finger pinch or Settings Zoom) */}
         <div className="hidden sm:flex bg-slate-950/90 border border-amber-500/40 rounded-2xl px-3 py-2 items-center gap-2.5 shadow-xl">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Zoom</span>
@@ -244,7 +302,7 @@ export const ProximityEnglishChat: React.FC<ProximityEnglishChatProps> = ({
                         : 'bg-blue-500/25 text-blue-300 border border-blue-400/40'
                     }`}
                   >
-                    {isTeacher ? 'TEACHER (SUPER ADMIN)' : nearbyPartner.cohort}
+                    {isTeacher ? 'Teacher' : nearbyPartner.cohort}
                   </span>
                 )}
               </div>
@@ -1173,4 +1231,100 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
     </div>
   );
 };
+
+interface CharacterInteractionCardProps {
+  character: {
+    id: string;
+    name: string;
+    cohort: string;
+    roleTitle: string;
+    motto?: string;
+  };
+  onChat: () => void;
+  onWave: () => void;
+  onHighFive: () => void;
+  onClose: () => void;
+}
+
+export const CharacterInteractionCard: React.FC<CharacterInteractionCardProps> = ({
+  character,
+  onChat,
+  onWave,
+  onHighFive,
+  onClose
+}) => {
+  const isTeacher =
+    character.cohort.toUpperCase().includes('TEACHER') ||
+    character.cohort.toUpperCase().includes('ADMIN') ||
+    character.name.toLowerCase().includes('teacher jan');
+  const displayCohort = isTeacher ? 'Teacher' : character.cohort;
+
+  return (
+    <div className="absolute bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto w-[min(92vw,24rem)]">
+      <div className="bg-slate-950/92 border border-white/15 rounded-2xl px-4 py-3 text-white shadow-2xl">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="min-w-0 flex items-center gap-2">
+            <div
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                isTeacher
+                  ? 'bg-amber-400'
+                  : character.cohort === 'IELTS 2'
+                  ? 'bg-emerald-400'
+                  : 'bg-sky-400'
+              }`}
+            />
+            <span className="font-extrabold text-sm text-white truncate">{character.name}</span>
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                isTeacher
+                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                  : character.cohort === 'IELTS 2'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+              }`}
+            >
+              {displayCohort}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close interaction menu"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={onChat}
+            className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs transition-transform active:scale-95 cursor-pointer"
+          >
+            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Chat</span>
+          </button>
+          <button
+            type="button"
+            onClick={onWave}
+            className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition-transform active:scale-95 cursor-pointer"
+          >
+            <Hand className="w-3.5 h-3.5 shrink-0" />
+            <span>Wave</span>
+          </button>
+          <button
+            type="button"
+            onClick={onHighFive}
+            className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs transition-transform active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>High-Five</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 

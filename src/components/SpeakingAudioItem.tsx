@@ -67,6 +67,7 @@ interface SpeakingAudioItemProps {
   audioUrl?: string | null;
   defaultDurationStr?: string;
   isAdmin?: boolean;
+  readOnly?: boolean;
   onAudioUpdated?: (qId: string, newUrl: string) => void;
 }
 
@@ -76,6 +77,7 @@ export const SpeakingAudioItem: React.FC<SpeakingAudioItemProps> = ({
   audioUrl: initialAudioUrl,
   defaultDurationStr = "0:30",
   isAdmin = false,
+  readOnly = false,
   onAudioUpdated
 }) => {
   const instanceId = useRef(`audio_${qId}_${Math.random().toString(36).slice(2, 9)}`).current;
@@ -352,6 +354,15 @@ export const SpeakingAudioItem: React.FC<SpeakingAudioItemProps> = ({
   const isLocalOnly = currentUrl === 'LOCAL_ONLY' || (!currentUrl && !initialAudioUrl);
 
   if (isLocalOnly) {
+    if (readOnly) {
+      return (
+        <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5 my-2 text-slate-500 text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>Audio recording is not available on cloud storage for this question.</span>
+        </div>
+      );
+    }
+
     return (
       <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 my-2.5 text-slate-800">
         <div className="flex items-start gap-2.5">

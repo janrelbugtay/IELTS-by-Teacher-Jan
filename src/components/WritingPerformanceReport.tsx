@@ -86,6 +86,7 @@ export interface WritingExaminerReportCardProps {
     taskNum: number;
     text?: string;
     report: any;
+    readOnly?: boolean;
     onReevaluate?: () => void;
     onReportEdited?: (taskNum: number, newReport: any) => void | Promise<void>;
     onSaveInlineFinalAnswer?: (taskNum: number, newText: string) => void | Promise<void>;
@@ -95,11 +96,13 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
     taskNum,
     text = '',
     report,
+    readOnly = false,
     onReevaluate,
     onReportEdited,
     onSaveInlineFinalAnswer
 }) => {
     const { isAdmin } = useAuth();
+    const canEdit = Boolean(isAdmin && !readOnly);
     const [isEditingReport, setIsEditingReport] = useState(false);
     const [editedReport, setEditedReport] = useState<any>(null);
     const [inlineEditingFinalAnswer, setInlineEditingFinalAnswer] = useState(false);
@@ -201,7 +204,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                             Target Rewrite: Band {report.targetBand || '8.0'}
                         </span>
                     </div>
-                    {isAdmin && (
+                    {canEdit && (
                         <div className="flex flex-wrap items-center gap-2 pt-3 print-hidden">
                             <button
                                 type="button"
@@ -507,7 +510,7 @@ export const WritingExaminerReportCard: React.FC<WritingExaminerReportCardProps>
                                         )}
                                     </button>
                                 )}
-                                {isAdmin && !inlineEditingFinalAnswer && (
+                                {canEdit && !inlineEditingFinalAnswer && (
                                     <button
                                         type="button"
                                         onClick={() => {

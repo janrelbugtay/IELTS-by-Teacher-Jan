@@ -302,7 +302,7 @@ const SpeakingActivity = ({ isAdmin, isVi, data, onDelete, onAddOffline, onViewF
     </div>
 );
 
-const TableActivity = ({ title, type, isVi, Icon, colorClass, data, isAdmin, onDelete, onAddOffline }: any) => (
+const TableActivity = ({ title, type, isVi, Icon, colorClass, data, isAdmin, onDelete, onAddOffline, onRowClick }: any) => (
     <div>
         <ActivitySectionHeader title={title} Icon={Icon} colorClass={colorClass} isAdmin={isAdmin} onAddOffline={() => onAddOffline(type)} />
         <div className="bg-white rounded-3xl shadow-[0_2px_10px_rgba(0,0,0,0.02)] overflow-hidden border border-slate-100">
@@ -323,14 +323,18 @@ const TableActivity = ({ title, type, isVi, Icon, colorClass, data, isAdmin, onD
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {data.map((row: any, idx: number) => (
-                                <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-800 text-xs sm:text-sm">{row.link ? <a href={row.link} target="_blank" rel="noopener noreferrer" className="hover:underline">{row.name}</a> : row.name}</td>
+                                <tr
+                                    key={idx}
+                                    onClick={() => onRowClick && onRowClick({ ...row, skillType: type })}
+                                    className="hover:bg-slate-50 transition-colors cursor-pointer"
+                                >
+                                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 font-bold text-slate-800 text-xs sm:text-sm hover:text-[#005587] transition-colors">{row.name}</td>
                                     <td className={`px-3.5 sm:px-6 py-3.5 sm:py-4 font-bold ${row.score === '0.0' ? 'text-blue-600' : 'text-green-600'}`}>{row.score}</td>
                                     <td className="px-3.5 sm:px-6 py-3.5 sm:py-4 text-slate-500 text-xs sm:text-sm">{row.correct}</td>
                                     <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-500 hidden sm:table-cell">{row.time || '-'}</td>
                                     <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-500 text-xs sm:text-sm text-right sm:text-left whitespace-nowrap">{row.date}</td>
                                     {isAdmin && (
-                                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-right text-slate-300 hover:text-red-500 cursor-pointer">
+                                        <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-right text-slate-300 hover:text-red-500 cursor-pointer" onClick={(e) => e.stopPropagation()}>
                                             <Trash2 className="w-4 h-4 inline" onClick={() => onDelete(type.toLowerCase(), idx)} />
                                         </td>
                                     )}
@@ -351,8 +355,12 @@ const WritingActivity = ({ isAdmin, isVi, data, onDelete, onAddOffline, onViewFe
             {data.length === 0 ? (
                 <div className="text-slate-400 text-sm italic col-span-2">{isVi ? 'Chưa có bài kiểm tra Viết nào.' : 'No writing activity found.'}</div>
             ) : data.map((test: any, idx: number) => (
-                <div key={idx} className="bg-white rounded-3xl p-5 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100 flex flex-col h-full">
-                    <h4 className="font-bold text-slate-800 text-base sm:text-lg">{test.link ? <a href={test.link} target="_blank" rel="noopener noreferrer" className="hover:underline text-blue-600">{test.name}</a> : test.name}</h4>
+                <div
+                    key={idx}
+                    onClick={() => onViewFeedback({ ...test, isEssayView: true })}
+                    className="bg-white rounded-3xl p-5 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100 hover:border-orange-300 hover:shadow-md transition-all flex flex-col h-full cursor-pointer"
+                >
+                    <h4 className="font-bold text-slate-800 text-base sm:text-lg hover:text-orange-600 transition-colors">{test.name}</h4>
                     <p className="text-xs text-slate-500 mb-4">{test.date}</p>
                     
                     <div className="flex gap-6 mb-5 sm:mb-6">
@@ -366,7 +374,7 @@ const WritingActivity = ({ isAdmin, isVi, data, onDelete, onAddOffline, onViewFe
                         </div>
                     </div>
                     
-                    <div className="mt-auto flex gap-2">
+                    <div className="mt-auto flex gap-2" onClick={(e) => e.stopPropagation()}>
                         <button onClick={() => onViewFeedback({ ...test, isEssayView: true })} className="flex-1 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold py-2.5 rounded-xl transition-colors border border-slate-200 cursor-pointer">{isVi ? 'Xem bài viết' : 'Read Essay'}</button>
                         <button onClick={() => onViewFeedback(test)} className="flex-1 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold py-2.5 rounded-xl transition-colors border border-slate-200 cursor-pointer">{isVi ? 'Nhận xét' : 'Feedback'}</button>
                         {isAdmin && (
@@ -725,8 +733,8 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
 
                 <div className="mt-8 sm:mt-10 animate-[slideUp_0.5s_ease-out_forwards] opacity-0 pb-16 sm:pb-20" style={{ animationDelay: '0.3s', animationFillMode: 'forwards' }}>
                     <SpeakingActivity isAdmin={canAdminEdit} isVi={isVi} data={speakingData} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onViewFeedback={setViewFeedbackItem} />
-                    <TableActivity type="Reading" title={isVi ? 'Kết quả Kỹ năng Đọc' : 'Reading Activity'} isVi={isVi} Icon={BookOpen} colorClass="text-blue-800" data={readingData} isAdmin={canAdminEdit} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} />
-                    <TableActivity type="Listening" title={isVi ? 'Kết quả Kỹ năng Nghe' : 'Listening Activity'} isVi={isVi} Icon={Headphones} colorClass="text-green-700" data={listeningData} isAdmin={canAdminEdit} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} />
+                    <TableActivity type="Reading" title={isVi ? 'Kết quả Kỹ năng Đọc' : 'Reading Activity'} isVi={isVi} Icon={BookOpen} colorClass="text-blue-800" data={readingData} isAdmin={canAdminEdit} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onRowClick={setViewFeedbackItem} />
+                    <TableActivity type="Listening" title={isVi ? 'Kết quả Kỹ năng Nghe' : 'Listening Activity'} isVi={isVi} Icon={Headphones} colorClass="text-green-700" data={listeningData} isAdmin={canAdminEdit} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onRowClick={setViewFeedbackItem} />
                     <WritingActivity isAdmin={canAdminEdit} isVi={isVi} data={writingData} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onViewFeedback={setViewFeedbackItem} />
                     
                     {!isParentMode && (
@@ -950,14 +958,21 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
                             <h2 className="text-lg sm:text-xl font-bold text-slate-800 mb-1 pr-8">
                                 {viewFeedbackItem.isEssayView
                                     ? isVi ? `Bài viết: ${viewFeedbackItem.name}` : `Submitted Writing: ${viewFeedbackItem.name}`
+                                    : viewFeedbackItem.skillType
+                                    ? isVi ? `Kết quả: ${viewFeedbackItem.name}` : `Result: ${viewFeedbackItem.name}`
                                     : isVi ? `Nhận xét: ${viewFeedbackItem.name}` : `Feedback: ${viewFeedbackItem.name}`}
                             </h2>
-                            <p className="text-sm text-slate-500 mb-5">{isVi ? 'Điểm' : 'Score'}: {viewFeedbackItem.score || viewFeedbackItem.band || '-'} • {viewFeedbackItem.date}</p>
+                            <p className="text-sm text-slate-500 mb-5">
+                                {isVi ? 'Điểm' : 'Score'}: <strong className="text-slate-800">{viewFeedbackItem.score || viewFeedbackItem.band || '-'}</strong>
+                                {viewFeedbackItem.correct ? ` • ${isVi ? 'Số câu đúng' : 'Correct'}: ${viewFeedbackItem.correct}` : ''}
+                                {viewFeedbackItem.time && viewFeedbackItem.time !== '-' ? ` • ${viewFeedbackItem.time}` : ''}
+                                {` • ${viewFeedbackItem.date}`}
+                            </p>
                             
                             <div className="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-100 text-slate-700 text-sm sm:text-base whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
                                 {viewFeedbackItem.isEssayView
                                     ? (viewFeedbackItem.essay || viewFeedbackItem.content || viewFeedbackItem.feedback || (isVi ? 'Chưa có nội dung bài viết cho mục này.' : 'No written text recorded for this offline entry.'))
-                                    : (viewFeedbackItem.feedback || viewFeedbackItem.aiFeedback || viewFeedbackItem.teacherComment || (isVi ? 'Chưa có nhận xét của giáo viên cho bài này.' : 'No feedback provided for this activity.'))}
+                                    : (viewFeedbackItem.feedback || viewFeedbackItem.aiFeedback || viewFeedbackItem.teacherComment || (isVi ? 'Kết quả đã được giáo viên ghi nhận.' : 'Official result recorded by teacher.'))}
                             </div>
 
                             {viewFeedbackItem.link && (

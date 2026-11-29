@@ -111,7 +111,7 @@ export const SimpleAudioPlayer = ({ src, defaultDurationStr, isRealAudio }: { sr
   );
 }
 
-export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioUrl, providedAnswers, submissionId }: { testId?: string, recordedAudio?: any, providedAudioUrl?: string | null, providedAnswers?: Record<string, any>, submissionId?: string }) => {
+export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioUrl, providedAnswers, submissionId, readOnly = false, embedded = false }: { testId?: string, recordedAudio?: any, providedAudioUrl?: string | null, providedAnswers?: Record<string, any>, submissionId?: string, readOnly?: boolean, embedded?: boolean }) => {
   const [audioUrl, setAudioUrl] = useState<string | null>(providedAudioUrl || null);
   const [responseUrls, setResponseUrls] = useState<Record<string, string>>({});
 
@@ -168,8 +168,8 @@ export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioU
                 url = URL.createObjectURL(blob);
                 foundBlob = true;
 
-                // Auto-sync local blob to backend server & update submission
-                if (submissionId) {
+                // Auto-sync local blob to backend server & update submission (skip in readOnly parent mode)
+                if (submissionId && !readOnly) {
                   try {
                     const formData = new FormData();
                     formData.append("audio", blob, `${submissionId}_${id}.webm`);
@@ -260,19 +260,21 @@ export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioU
   });
 
   return (
-    <div className="max-w-4xl mx-auto w-full font-sans bg-white min-h-screen">
-      <div className="p-10 md:p-14">
+    <div className={embedded ? "w-full font-sans" : "max-w-4xl mx-auto w-full font-sans bg-white min-h-screen"}>
+      <div className={embedded ? "space-y-6" : "p-10 md:p-14"}>
         {/* Header */}
-        <div className="flex items-start gap-4 mb-16">
-          <Mic className="text-[#8278FF] mt-1" size={28} />
-          <div>
-            <h1 className="text-[32px] font-bold text-[#282B5C] leading-tight">Recording</h1>
-            <p className="text-[15px] text-[#A5B4CB] mt-1">Recorded on {today}</p>
+        {!embedded && (
+          <div className="flex items-start gap-4 mb-16">
+            <Mic className="text-[#8278FF] mt-1" size={28} />
+            <div>
+              <h1 className="text-[32px] font-bold text-[#282B5C] leading-tight">Recording</h1>
+              <p className="text-[15px] text-[#A5B4CB] mt-1">Recorded on {today}</p>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Content */}
-        <div className="space-y-16 max-w-3xl">
+        <div className={embedded ? "space-y-8" : "space-y-16 max-w-3xl"}>
           
           {isOffline && audioUrl && (
           <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-10">
@@ -345,6 +347,7 @@ export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioU
                       submissionId={submissionId} 
                       audioUrl={responseUrls[q.id] || (Object.keys(responseUrls).length === 0 ? audioUrl : null)} 
                       defaultDurationStr="0:30"
+                      readOnly={readOnly}
                       onAudioUpdated={(updatedQId, newUrl) => {
                         setResponseUrls(prev => ({ ...prev, [updatedQId]: newUrl }));
                       }}
@@ -370,6 +373,7 @@ export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioU
                   submissionId={submissionId} 
                   audioUrl={responseUrls[testQuestions.part2.id] || (Object.keys(responseUrls).length === 0 ? audioUrl : null)} 
                   defaultDurationStr="2:00"
+                  readOnly={readOnly}
                   onAudioUpdated={(updatedQId, newUrl) => {
                     setResponseUrls(prev => ({ ...prev, [updatedQId]: newUrl }));
                   }}
@@ -395,6 +399,7 @@ export const SpeakingRecordingsReview = ({ testId, recordedAudio, providedAudioU
                       submissionId={submissionId} 
                       audioUrl={responseUrls[q.id] || (Object.keys(responseUrls).length === 0 ? audioUrl : null)} 
                       defaultDurationStr="1:00"
+                      readOnly={readOnly}
                       onAudioUpdated={(updatedQId, newUrl) => {
                         setResponseUrls(prev => ({ ...prev, [updatedQId]: newUrl }));
                       }}

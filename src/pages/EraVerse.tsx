@@ -55,7 +55,8 @@ import {
   SportsSideActionsHud,
   ProximityEnglishChat,
   DashboardHallModals,
-  DashboardModalType
+  DashboardModalType,
+  CharacterInteractionCard
 } from '../components/EraVerseModalsAndHud';
 import {
   EraShopModal,
@@ -70,7 +71,8 @@ import {
 } from '../components/EraFacultyWorkstationModal';
 import {
   INITIAL_FACULTY_EMPLOYEES,
-  FacultyEmployeeProfile
+  FacultyEmployeeProfile,
+  getFacultyStationMeta
 } from '../utils/eraFacultyData';
 import {
   EraFishingClubModal,
@@ -1335,6 +1337,8 @@ export function EraVerse() {
     setSkyPreset: (mode: 'day' | 'sunset' | 'night') => void;
     triggerJump: () => void;
     triggerWave: () => void;
+    triggerEmote: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
+    interactWithCharacter: (actorId: string, action: 'wave' | 'highfive' | 'face') => void;
     triggerKick: () => void;
     triggerHit: () => void;
     toggleCrouch: () => void;
@@ -1364,8 +1368,11 @@ export function EraVerse() {
   const [nearBuildingPrompt, setNearBuildingPrompt] = useState<BuildingZone | null>(null);
   const [nearBoardPrompt, setNearBoardPrompt] = useState<WallBoardSpec | null>(null);
   const [nearCharacterPrompt, setNearCharacterPrompt] = useState<IeltsCharacterProfile | null>(null);
+  const [clickedCharacter, setClickedCharacter] = useState<IeltsCharacterProfile | null>(null);
+  const clickedCharacterRef = useRef<IeltsCharacterProfile | null>(null);
+  clickedCharacterRef.current = clickedCharacter;
+  const [activeEmote, setActiveEmote] = useState<'none' | 'wave' | 'cheer' | 'dance' | 'sit' | 'highfive'>('none');
   const [xp, setXp] = useState<number>(150);
-  const [crystalsCollected, setCrystalsCollected] = useState<number>(0);
   const [footballGoals, setFootballGoals] = useState<number>(0);
   const [aiFootballGoals, setAiFootballGoals] = useState<number>(0);
   const [pickleballScore, setPickleballScore] = useState<number>(0);
@@ -2137,11 +2144,14 @@ export function EraVerse() {
     classStudents: myClassDashboardStudents
   };
 
+  const playerProfileRef = useRef(playerProfile);
+  playerProfileRef.current = playerProfile;
+
   useEffect(() => {
     if (gameActionsRef.current) {
       gameActionsRef.current.syncNpcProfiles(ieltsCharacters);
     }
-  }, [ieltsCharacters]);
+  }, [ieltsCharacters, playerProfile.id, playerProfile.name, isSuperAdminTeacherJan]);
 
   const playerVehicleRef = useRef<string>(playerProfile.vehicleType || 'none');
   playerVehicleRef.current = playerProfile.vehicleType || 'none';
@@ -2170,7 +2180,8 @@ export function EraVerse() {
   };
 
   const handleSendProximityChat = (rawText: string) => {
-    if (!nearCharacterPrompt) return;
+    const activePartner = clickedCharacter || nearCharacterPrompt;
+    if (!activePartner) return;
     const check = checkEnglishOnlyMessage(rawText);
     if (!check.allowed) {
       soundEngine.playDoorSlide(false);
@@ -2204,7 +2215,7 @@ export function EraVerse() {
       senderId: playerProfile.id,
       senderName: playerProfile.name,
       senderCohort: playerProfile.cohort,
-      recipientName: nearCharacterPrompt.name,
+      recipientName: activePartner.name,
       text: cleanText,
       timestamp: Date.now()
     };
@@ -2212,7 +2223,7 @@ export function EraVerse() {
     gameActionsRef.current?.showSpeechBubbleOnActor('player-self', playerProfile.name, cleanText, false);
 
     // Partner replies in English after a brief natural pause
-    const partner = nearCharacterPrompt;
+    const partner = activePartner;
     window.setTimeout(() => {
       const replyText = generateEnglishPartnerReply(partner.name, partner.cohort, cleanText);
       const replyMsg: ChatMessageItem = {
@@ -7632,153 +7643,90 @@ export function EraVerse() {
     ];
     treeCoords.forEach(([tx, tz, sc]) => createStylizedTree(tx, tz, sc));
 
-    // Dynamic Pop-Up Collectible Era Gems (💎) & Era Dollars (💵)
-    const createCollectibleLabelSprite = (label: string, borderHex: string) => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 64;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(6, 6, 244, 52, 16);
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = borderHex;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 20px Plus Jakarta Sans, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, 128, 39);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-      sp.scale.set(2.2, 0.55, 1);
-      sp.position.set(0, 1.35, 0);
-      return sp;
-    };
-
-    const spawnLocations = [
-      { x: 15, z: -11 },
-      { x: -15, z: -11 },
-      { x: -15, z: 13 },
-      { x: 15, z: 13 },
-      { x: 0, z: 19 },
-      { x: 0, z: -19 },
-      { x: 32, z: -16 },
-      { x: -32, z: -16 },
-      { x: 32, z: 16 },
-      { x: -32, z: 16 },
-      { x: -58, z: -8 },
-      { x: -58, z: 10 }
-    ];
-
-    const crystalObjs: Array<{
-      group: THREE.Group;
-      mesh: THREE.Mesh;
-      ring: THREE.Mesh;
-      kind: 'gem' | 'dollar';
-      amount: number;
-      collected: boolean;
-      respawnTimer: number;
-      popScale: number;
-      baseY: number;
-    }> = [];
-
-    spawnLocations.forEach((loc, idx) => {
-      const isGem = idx % 2 === 0;
-      const amount = isGem ? 15 + (idx % 3) * 5 : 20 + (idx % 4) * 10;
-      const colorHex = isGem ? (idx % 4 === 0 ? 0xec4899 : 0x38bdf8) : 0x10b981;
-
-      const cGroup = new THREE.Group();
-      cGroup.position.set(loc.x, 1.35, loc.z);
-
-      const cMesh = new THREE.Mesh(
-        isGem ? new THREE.OctahedronGeometry(0.75, 0) : new THREE.CylinderGeometry(0.68, 0.68, 0.24, 20),
-        new THREE.MeshStandardMaterial({
-          color: isGem ? colorHex : 0xfacc15,
-          emissive: colorHex,
-          emissiveIntensity: 0.55,
-          roughness: 0.15,
-          metalness: 0.85
-        })
-      );
-      if (!isGem) {
-        cMesh.rotation.x = Math.PI / 2;
-      }
-      cGroup.add(cMesh);
-
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.95, 0.05, 8, 24),
-        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.75 })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = -0.55;
-      cGroup.add(ring);
-
-      const labelSprite = createCollectibleLabelSprite(
-        isGem ? `💎 +${amount} GEMS` : `💵 +$${amount}`,
-        isGem ? '#ec4899' : '#10b981'
-      );
-      cGroup.add(labelSprite);
-
-      scene.add(cGroup);
-      crystalObjs.push({
-        group: cGroup,
-        mesh: cMesh,
-        ring,
-        kind: isGem ? 'gem' : 'dollar',
-        amount,
-        collected: idx >= 7, // Start with 7 popped up immediately, others pop up dynamically
-        respawnTimer: idx >= 7 ? 2.5 + (idx - 7) * 2.0 : 0,
-        popScale: idx >= 7 ? 0.01 : 1,
-        baseY: 1.35
-      });
-      if (idx >= 7) {
-        cGroup.visible = false;
-      }
-    });
-
     // ============================================================================
     // 7. HIGH-DETAIL 3D CHARACTER BUILDER (Sculpted Head, Ears, Smile, Shoes, Backpack, Collar)
     // ============================================================================
     function createNameplateSprite(name: string, cohort: string) {
       const c = document.createElement('canvas');
-      c.width = 360;
-      c.height = 88;
+      c.width = 440;
+      c.height = 84;
       const ctx = c.getContext('2d')!;
 
-      const isTeacher = cohort.toUpperCase().includes('TEACHER') || cohort.toUpperCase().includes('ADMIN');
-      const isIelts2 = cohort.includes('2');
-      const badgeColor = isTeacher ? '#d97706' : isIelts2 ? '#10b981' : '#2563eb';
+      const upperCohort = cohort.toUpperCase();
+      const isTeacher =
+        upperCohort.includes('TEACHER') ||
+        upperCohort.includes('ADMIN') ||
+        upperCohort.includes('FACULTY');
+      const isExaminer =
+        upperCohort.includes('EXAMINER') ||
+        upperCohort.includes('EXAM') ||
+        upperCohort.includes('PRELIMINARY') ||
+        upperCohort.includes('KEY');
+      const isLab =
+        upperCohort.includes('CURRICULUM') ||
+        upperCohort.includes('LAB') ||
+        upperCohort.includes('ANALYTICS') ||
+        upperCohort.includes('OPERATIONS') ||
+        upperCohort.includes('ASSESSMENT') ||
+        upperCohort.includes('PRESENTATION');
+      const isIelts2 = cohort.includes('2') && !isExaminer && !isLab;
+      const dotColor = isTeacher
+        ? '#fbbf24'
+        : isExaminer
+        ? '#818cf8'
+        : isLab
+        ? '#2dd4bf'
+        : isIelts2
+        ? '#34d399'
+        : '#60a5fa';
 
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(6, 6, 348, 76, 20);
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = badgeColor;
-      ctx.stroke();
+      const baseLabel = name.replace(/\s*•\s*IELTS\s*\d/i, '').trim().slice(0, 24);
+      const displayLabel = isTeacher && baseLabel.toLowerCase().includes('jan') ? `★ ${baseLabel}` : baseLabel;
+      const fontSize = displayLabel.length > 18 ? 26 : displayLabel.length > 14 ? 29 : 32;
 
-      ctx.fillStyle = badgeColor;
-      ctx.beginPath();
-      ctx.roundRect(42, 12, 276, 24, 12);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 12px Plus Jakarta Sans, sans-serif';
+      ctx.font = `800 ${fontSize}px Plus Jakarta Sans, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(cohort.toUpperCase(), 180, 29);
+      ctx.textBaseline = 'middle';
+
+      const centerY = 42;
+      const textWidth = ctx.measureText(displayLabel).width;
+      const dotRadius = isTeacher ? 0 : 5.5;
+      const dotGap = isTeacher ? 0 : 12;
+      const textX = 220 + (dotRadius > 0 ? (dotRadius + dotGap * 0.5) * 0.6 : 0);
+
+      // Subtle soft drop shadow + crisp dark edge halo (clean floating text, no bulky box)
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.92)';
+      ctx.shadowBlur = 11;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.strokeText(displayLabel, textX, centerY);
 
       ctx.fillStyle = isTeacher ? '#fde68a' : '#ffffff';
-      ctx.font = '900 21px Plus Jakarta Sans, sans-serif';
-      ctx.fillText(name.slice(0, 20), 180, 62);
+      ctx.fillText(displayLabel, textX, centerY);
+
+      if (dotRadius > 0) {
+        const dotX = textX - textWidth / 2 - dotGap;
+        ctx.beginPath();
+        ctx.arc(dotX, centerY, dotRadius, 0, Math.PI * 2);
+        ctx.fillStyle = dotColor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.stroke();
+      }
+      ctx.restore();
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       const sprite = new THREE.Sprite(
         new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false })
       );
-      sprite.scale.set(2.65, 0.65, 1);
-      sprite.position.set(0, 3.78, 0);
+      sprite.scale.set(2.05, 0.42, 1);
+      sprite.position.set(0, 3.52, 0);
       return sprite;
     }
 
@@ -7790,6 +7738,7 @@ export function EraVerse() {
       accessoryType: string;
       name: string;
       cohort: string;
+      hideNameplate?: boolean;
       gender?: string;
       hairStyle?: string;
       bodyType?: string;
@@ -7827,8 +7776,10 @@ export function EraVerse() {
       built.root.scale.setScalar(1.45);
       root.add(built.root);
 
-      const nameplate = createNameplateSprite(opts.name, opts.cohort);
-      root.add(nameplate);
+      if (!opts.hideNameplate) {
+        const nameplate = createNameplateSprite(opts.name, opts.cohort);
+        root.add(nameplate);
+      }
 
       return {
         root,
@@ -7844,7 +7795,7 @@ export function EraVerse() {
       };
     };
 
-    let playerRig = buildCharacterAvatar(playerProfile);
+    let playerRig = buildCharacterAvatar({ ...playerProfileRef.current, hideNameplate: true });
     scene.add(playerRig.root);
 
     // ============================================================================
@@ -8222,8 +8173,18 @@ export function EraVerse() {
       kickTimer: number;
       swingTimer: number;
       chatCooldown: number;
+      smoothRotY: number;
+      greetWaveTimer: number;
+      greetCooldown: number;
+      emoteType: 'none' | 'wave' | 'cheer' | 'highfive';
+      emoteTimer: number;
+      breathPhase: number;
     }
     const npcActors: NpcActor[] = [];
+    let clickableNpcMeshes: THREE.Object3D[] = [];
+    let clickableInteriorNpcMeshes: THREE.Object3D[] = [];
+    const npcHitboxGeo = new THREE.CylinderGeometry(0.75, 0.75, 3.3, 8);
+    const npcHitboxMat = new THREE.MeshBasicMaterial({ visible: false });
     const npcGroup = new THREE.Group();
     scene.add(npcGroup);
 
@@ -8250,11 +8211,31 @@ export function EraVerse() {
       return BUILDINGS.find((b) => b.id === pickId) || BUILDINGS[idx % BUILDINGS.length];
     };
 
+    const isProfileMatchingCurrentPlayer = (prof: IeltsCharacterProfile): boolean => {
+      const cur = playerProfileRef.current;
+      const curName = (cur.name || '').trim().toLowerCase();
+      const profName = (prof.name || '').trim().toLowerCase();
+      const loggedInAsTeacherJan =
+        isSuperAdminTeacherJanRef.current ||
+        cur.id === TEACHER_JAN_PROFILE.id ||
+        curName === 'teacher jan';
+      const profIsTeacherJan =
+        prof.id === TEACHER_JAN_PROFILE.id ||
+        prof.cohort.toUpperCase().includes('TEACHER') ||
+        profName === 'teacher jan';
+
+      if (loggedInAsTeacherJan && profIsTeacherJan) return true;
+      if (prof.id === cur.id) return true;
+      if (curName && profName && profName === curName) return true;
+      return false;
+    };
+
     const spawnNpcActors = (profiles: IeltsCharacterProfile[]) => {
       while (npcGroup.children.length > 0) {
         npcGroup.remove(npcGroup.children[0]);
       }
       npcActors.length = 0;
+      clickableNpcMeshes = [];
 
       const footballNames = new Set(['charlie', 'mike', 'tom', 'dragon', 'jack2', 'billy', 'dan', 'kai']);
       const tennisNames = new Set(['tim', 'kim', 'hannah', 'vinh', 'rustina', 'annie']);
@@ -8264,8 +8245,8 @@ export function EraVerse() {
       let assignedTennisCount = 0;
       let assignedGamesCount = 0;
 
-      // Spawn ALL IELTS 1, IELTS 2 & Teacher Jan characters (no slice truncation)
-      profiles.forEach((prof, idx) => {
+      // Spawn all IELTS 1, IELTS 2 & Teacher Jan NPCs, excluding the currently logged-in user (no duplicate Teacher Jan or self-clones!)
+      profiles.filter((prof) => !isProfileMatchingCurrentPlayer(prof)).forEach((prof, idx) => {
         const rig = buildCharacterAvatar({
           shirtColor: prof.shirtColor,
           hairColor: prof.hairColor,
@@ -8282,6 +8263,12 @@ export function EraVerse() {
           beltType: prof.beltType,
           vehicleType: prof.vehicleType
         });
+
+        const hitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
+        hitbox.position.y = 1.65;
+        hitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
+        rig.root.add(hitbox);
+        clickableNpcMeshes.push(hitbox);
 
         // Attach a 3D tennis racket to right hand (shown whenever playing tennis)
         const racketMesh = createTennisRacketMesh(
@@ -8394,7 +8381,13 @@ export function EraVerse() {
           courtRole,
           kickTimer: 0,
           swingTimer: 0,
-          chatCooldown: 4 + (idx % 6) * 2.5
+          chatCooldown: 4 + (idx % 6) * 2.5,
+          smoothRotY: Math.atan2(targetX - startX, targetZ - startZ),
+          greetWaveTimer: 0,
+          greetCooldown: 3 + (idx % 5) * 2.0,
+          emoteType: 'none',
+          emoteTimer: 0,
+          breathPhase: idx * 0.9
         });
       });
     };
@@ -8421,6 +8414,11 @@ export function EraVerse() {
       timer: number;
       walkPhase: number;
       handRaiseTimer: number;
+      smoothRotY: number;
+      greetWaveTimer: number;
+      greetCooldown: number;
+      emoteType: 'none' | 'wave' | 'cheer' | 'highfive';
+      emoteTimer: number;
     }
     let interiorNpcActors: InteriorNpcActor[] = [];
 
@@ -8596,6 +8594,7 @@ export function EraVerse() {
         interiorGroup.remove(interiorGroup.children[0]);
       }
       clickableBoardMeshes = [];
+      clickableInteriorNpcMeshes = [];
       currentInteriorBoards = [];
       interiorNpcActors = [];
       facultyNpcActors = [];
@@ -8604,6 +8603,7 @@ export function EraVerse() {
       currentFacultyFloor = 1;
       setFacultyInteriorFloor(1);
       setNearClassroomDesk(null);
+      setClickedCharacter(null);
 
       const addInteriorCollider = (minX: number, maxX: number, minZ: number, maxZ: number) => {
         interiorColliders.push({
@@ -8623,9 +8623,9 @@ export function EraVerse() {
       };
 
       const isFacultyOffice = building.id === 'faculty_hq';
-      const roomW = isFacultyOffice ? 30 : 32;
-      const roomD = isFacultyOffice ? 26 : 28;
-      const roomH = isFacultyOffice ? 7.2 : 10.8;
+      const roomW = isFacultyOffice ? 48 : 32;
+      const roomD = isFacultyOffice ? 42 : 28;
+      const roomH = isFacultyOffice ? 9.6 : 10.8;
 
       // Helper for ERA FACULTY geometric amber/ochre office carpet texture
       const createFacultyOfficeCarpetTexture = () => {
@@ -8703,7 +8703,8 @@ export function EraVerse() {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(5, 5);
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        tex.repeat.set(8, 7);
         tex.needsUpdate = true;
         return tex;
       };
@@ -8822,7 +8823,21 @@ export function EraVerse() {
       interiorGroup.add(floor);
 
       // Tailored Welcome Aisle Carpet Runner with Gold Border Trim
-      if (!isFacultyOffice && !building.id.startsWith('class_')) {
+      if (isFacultyOffice) {
+        const facRunnerGroup = new THREE.Group();
+        const facRunnerBorder = new THREE.Mesh(
+          new THREE.BoxGeometry(6.6, 0.025, roomD - 7.5),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.48, metalness: 0.25 })
+        );
+        facRunnerBorder.position.set(0, 0.014, 0.4);
+        const facRunnerCore = new THREE.Mesh(
+          new THREE.BoxGeometry(6.1, 0.032, roomD - 8.0),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.82 })
+        );
+        facRunnerCore.position.set(0, 0.022, 0.4);
+        facRunnerGroup.add(facRunnerBorder, facRunnerCore);
+        interiorGroup.add(facRunnerGroup);
+      } else if (!building.id.startsWith('class_')) {
         const carpetGroup = new THREE.Group();
         const carpetBorder = new THREE.Mesh(
           new THREE.BoxGeometry(4.7, 0.03, roomD - 5.2),
@@ -8889,7 +8904,7 @@ export function EraVerse() {
       ceilTex.colorSpace = THREE.SRGBColorSpace;
       ceilTex.wrapS = THREE.RepeatWrapping;
       ceilTex.wrapT = THREE.RepeatWrapping;
-      ceilTex.repeat.set(8, 7);
+      ceilTex.repeat.set(isFacultyOffice ? 12 : 8, isFacultyOffice ? 11 : 7);
       const ceilingMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 0.78 });
 
       const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.4, roomD), ceilingMat);
@@ -8897,10 +8912,10 @@ export function EraVerse() {
       interiorGroup.add(ceiling);
 
       // Recessed Architectural Skylight / LED Panels + Modern Suspended Ring Chandeliers
-      const ledCoordsX = isFacultyOffice ? [-6.8, 0, 6.8] : [-8.2, 0, 8.2];
-      const ledCoordsZ = isFacultyOffice ? [-7.2, -1.2, 4.8] : [-7.2, 0, 7.2];
-      const ledW = isFacultyOffice ? 2.2 : 3.0;
-      const ledD = isFacultyOffice ? 1.45 : 2.0;
+      const ledCoordsX = isFacultyOffice ? [-15.5, -5.2, 5.2, 15.5] : [-8.2, 0, 8.2];
+      const ledCoordsZ = isFacultyOffice ? [-14.0, -4.8, 4.4, 13.6] : [-7.2, 0, 7.2];
+      const ledW = isFacultyOffice ? 2.8 : 3.0;
+      const ledD = isFacultyOffice ? 1.85 : 2.0;
       const frameFinishMat = new THREE.MeshStandardMaterial({
         color: isFacultyOffice ? 0x64748b : 0x94a3b8,
         roughness: 0.35,
@@ -10460,32 +10475,36 @@ export function EraVerse() {
 
         interiorGroup.add(teacherDeskGroup);
 
-        // Teacher Character standing at the front chalkboard welcoming students
-        const teacherRig = buildCharacterAvatar({
-          shirtColor: cMeta.teacherShirt,
-          hairColor: '#1c1917',
-          skinColor: '#FFE7D6',
-          hatType: 'none',
-          accessoryType: 'glasses',
-          name: cMeta.teacherName,
-          cohort: 'TEACHER (SUPER ADMIN)',
-          gender: cMeta.teacherGender,
-          hairStyle: cMeta.teacherGender === 'girl' ? 'ponytail' : 'classic',
-          clothingType: 'royal_suit',
-          beltType: 'leather_belt'
-        });
-        teacherRig.root.position.set(3.6, 0.22, -roomD / 2 + 2.3);
-        const teacherBubble = createSpeechBubbleSprite(
-          cMeta.teacherName,
-          `Welcome to ${building.name}! Students in this class can click any desk chair or press [E] to sit down!`,
-          false
-        );
-        teacherBubble.userData = { boardSpec: mainChalkboardSpec };
-        clickableBoardMeshes.push(teacherBubble);
-        teacherRig.root.add(teacherBubble);
-        interiorGroup.add(teacherRig.root);
+        // Teacher Character standing at the front chalkboard welcoming students (skip duplicating Teacher Jan if logged in as Teacher Jan)
+        const isLoggedInTeacherJanHere =
+          isSuperAdminTeacherJanRef.current && cMeta.teacherName.toLowerCase().includes('jan');
+        if (!isLoggedInTeacherJanHere) {
+          const teacherRig = buildCharacterAvatar({
+            shirtColor: cMeta.teacherShirt,
+            hairColor: '#1c1917',
+            skinColor: '#FFE7D6',
+            hatType: 'none',
+            accessoryType: 'glasses',
+            name: cMeta.teacherName,
+            cohort: 'TEACHER (SUPER ADMIN)',
+            gender: cMeta.teacherGender,
+            hairStyle: cMeta.teacherGender === 'girl' ? 'ponytail' : 'classic',
+            clothingType: 'royal_suit',
+            beltType: 'leather_belt'
+          });
+          teacherRig.root.position.set(3.6, 0.22, -roomD / 2 + 2.3);
+          const teacherBubble = createSpeechBubbleSprite(
+            cMeta.teacherName,
+            `Welcome to ${building.name}! Students in this class can click any desk chair or press [E] to sit down!`,
+            false
+          );
+          teacherBubble.userData = { boardSpec: mainChalkboardSpec };
+          clickableBoardMeshes.push(teacherBubble);
+          teacherRig.root.add(teacherBubble);
+          interiorGroup.add(teacherRig.root);
+          addInteriorPerson(3.6, -roomD / 2 + 2.3, 0.82);
+        }
         addInteriorCollider(-6.1, -2.5, -roomD / 2 + 1.6, -roomD / 2 + 3.3);
-        addInteriorPerson(3.6, -roomD / 2 + 2.3, 0.82);
 
         // Side-Wall Educational Posters & Framed Windows along Left and Right Classroom Walls
         const posterMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
@@ -10787,6 +10806,12 @@ export function EraVerse() {
             motto: `Studying in ${building.name}!`
           };
 
+          const seatedHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
+          seatedHitbox.position.y = 1.45;
+          seatedHitbox.userData = { clickableNpcProfile: synthProf, clickableNpcId: synthProf.id };
+          stRig.root.add(seatedHitbox);
+          clickableInteriorNpcMeshes.push(seatedHitbox);
+
           interiorNpcActors.push({
             profile: synthProf,
             rig: stRig,
@@ -10798,7 +10823,12 @@ export function EraVerse() {
             spotZ: seatZ,
             timer: 4 + idx * 2.5,
             walkPhase: idx * 1.3,
-            handRaiseTimer: idx === 0 ? 2.2 : 0
+            handRaiseTimer: idx === 0 ? 2.2 : 0,
+            smoothRotY: Math.PI,
+            greetWaveTimer: 0,
+            greetCooldown: 4 + idx * 2,
+            emoteType: 'none',
+            emoteTimer: 0
           });
         });
 
@@ -11239,44 +11269,44 @@ export function EraVerse() {
           roughness: 0.5
         });
 
-        [-5.6, 0.2, 6.0].forEach((wx, wIdx) => {
+        [-15.2, -7.6, 0, 7.6, 15.2].forEach((wx, wIdx) => {
           const winGroup = new THREE.Group();
-          winGroup.position.set(wx, 2.85, -roomD / 2 + 0.28);
+          winGroup.position.set(wx, 3.65, -roomD / 2 + 0.28);
 
           // Outdoor tree view backdrop
           const viewPane = new THREE.Mesh(
-            new THREE.PlaneGeometry(2.6, 3.9),
-            new THREE.MeshBasicMaterial({ map: createOutdoorWindowTexture(wIdx) })
+            new THREE.PlaneGeometry(3.4, 4.8),
+            new THREE.MeshBasicMaterial({ map: createOutdoorWindowTexture(wIdx % 3) })
           );
           winGroup.add(viewPane);
 
           // Outer dark wood frame & center window mullions
-          const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.18, 0.14), windowFrameWoodMat);
-          topBar.position.y = 1.98;
-          const botBar = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.2, 0.22), windowFrameWoodMat);
-          botBar.position.y = -1.98;
-          const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.1, 0.14), windowFrameWoodMat);
-          leftBar.position.x = -1.34;
-          const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.1, 0.14), windowFrameWoodMat);
-          rightBar.position.x = 1.34;
-          const midVert = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.9, 0.12), windowFrameWoodMat);
-          const midHoriz = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.12), windowFrameWoodMat);
-          midHoriz.position.y = 0.25;
+          const topBar = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.2, 0.14), windowFrameWoodMat);
+          topBar.position.y = 2.45;
+          const botBar = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.22, 0.24), windowFrameWoodMat);
+          botBar.position.y = -2.45;
+          const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.05, 0.14), windowFrameWoodMat);
+          leftBar.position.x = -1.75;
+          const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.05, 0.14), windowFrameWoodMat);
+          rightBar.position.x = 1.75;
+          const midVert = new THREE.Mesh(new THREE.BoxGeometry(0.11, 4.8, 0.12), windowFrameWoodMat);
+          const midHoriz = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.11, 0.12), windowFrameWoodMat);
+          midHoriz.position.y = 0.3;
           winGroup.add(topBar, botBar, leftBar, rightBar, midVert, midHoriz);
 
           // Top black curtain rod & vertical blind slats
           const curtainRod = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.035, 0.035, 3.2, 10),
+            new THREE.CylinderGeometry(0.04, 0.04, 4.0, 10),
             darkMetalMat
           );
           curtainRod.rotation.z = Math.PI / 2;
-          curtainRod.position.set(0, 2.22, 0.12);
+          curtainRod.position.set(0, 2.72, 0.12);
           winGroup.add(curtainRod);
 
-          for (let s = -5; s <= 5; s++) {
-            if (wIdx === 1 && Math.abs(s) <= 2) continue; // Center window slightly parted
-            const slat = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.95, 0.02), blindSlatMat);
-            slat.position.set(s * 0.22, 0.1, 0.12);
+          for (let s = -6; s <= 6; s++) {
+            if (wIdx === 2 && Math.abs(s) <= 2) continue; // Center window slightly parted
+            const slat = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.85, 0.02), blindSlatMat);
+            slat.position.set(s * 0.25, 0.1, 0.12);
             slat.rotation.y = 0.28;
             winGroup.add(slat);
           }
@@ -11286,11 +11316,11 @@ export function EraVerse() {
 
         // Left-wall vertical window blind curtain near back-left corner
         const sideCurtainGroup = new THREE.Group();
-        sideCurtainGroup.position.set(-roomW / 2 + 0.34, 2.8, -8.8);
+        sideCurtainGroup.position.set(-roomW / 2 + 0.34, 3.6, -14.5);
         sideCurtainGroup.rotation.y = Math.PI / 2;
-        for (let s = -6; s <= 6; s++) {
-          const slat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.3, 0.04), blindSlatMat);
-          slat.position.set(s * 0.26, 0, 0);
+        for (let s = -7; s <= 7; s++) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 5.0, 0.04), blindSlatMat);
+          slat.position.set(s * 0.28, 0, 0);
           slat.rotation.y = 0.22;
           sideCurtainGroup.add(slat);
         }
@@ -11347,18 +11377,18 @@ export function EraVerse() {
         };
 
         const clockGroup = new THREE.Group();
-        clockGroup.position.set(-roomW / 2 + 0.3, 4.35, -1.8);
+        clockGroup.position.set(-roomW / 2 + 0.3, 5.25, -2.5);
         clockGroup.rotation.y = Math.PI / 2;
         const clockBody = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.72, 0.72, 0.14, 28),
+          new THREE.CylinderGeometry(0.92, 0.92, 0.16, 28),
           darkMetalMat
         );
         clockBody.rotation.x = Math.PI / 2;
         const clockFace = new THREE.Mesh(
-          new THREE.CircleGeometry(0.66, 28),
+          new THREE.CircleGeometry(0.84, 28),
           new THREE.MeshBasicMaterial({ map: createClockFaceTexture() })
         );
-        clockFace.position.z = 0.08;
+        clockFace.position.z = 0.09;
         clockGroup.add(clockBody, clockFace);
         interiorGroup.add(clockGroup);
 
@@ -11385,18 +11415,18 @@ export function EraVerse() {
           const pGroup = new THREE.Group();
           pGroup.position.set(x, y, z);
           pGroup.rotation.y = rotY;
-          const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.08), whiteDeskMat);
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.09), whiteDeskMat);
           const canvasPlane = new THREE.Mesh(
             new THREE.PlaneGeometry(w, h),
             new THREE.MeshBasicMaterial({ map: tex })
           );
-          canvasPlane.position.z = 0.05;
+          canvasPlane.position.z = 0.055;
           pGroup.add(frame, canvasPlane);
           interiorGroup.add(pGroup);
         };
 
         // Left-wall minimalist line-art poster
-        addFramedWallPoster(-roomW / 2 + 0.28, 3.6, -4.4, Math.PI / 2, 1.35, 1.55, (ctx) => {
+        addFramedWallPoster(-roomW / 2 + 0.28, 4.4, -8.5, Math.PI / 2, 1.85, 2.1, (ctx) => {
           ctx.strokeStyle = '#1e293b';
           ctx.lineWidth = 6;
           ctx.beginPath();
@@ -11408,8 +11438,17 @@ export function EraVerse() {
           ctx.fill();
         });
 
-        // Right-wall geometric red/black triangle poster (matching right wall of reference image)
-        addFramedWallPoster(roomW / 2 - 0.28, 3.55, 0.8, -Math.PI / 2, 1.5, 1.65, (ctx) => {
+        addFramedWallPoster(-roomW / 2 + 0.28, 4.4, 6.8, Math.PI / 2, 1.85, 2.1, (ctx) => {
+          ctx.fillStyle = '#2563eb';
+          ctx.fillRect(46, 56, 95, 140);
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(165, 145, 42, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Right-wall geometric red/black triangle poster
+        addFramedWallPoster(roomW / 2 - 0.28, 4.4, 4.5, -Math.PI / 2, 1.9, 2.1, (ctx) => {
           ctx.fillStyle = '#dc2626';
           ctx.beginPath();
           ctx.moveTo(45, 50);
@@ -11424,7 +11463,7 @@ export function EraVerse() {
         });
 
         // Right-wall botanical leaf poster
-        addFramedWallPoster(roomW / 2 - 0.28, 3.55, -4.2, -Math.PI / 2, 1.35, 1.55, (ctx) => {
+        addFramedWallPoster(roomW / 2 - 0.28, 4.4, -7.2, -Math.PI / 2, 1.85, 2.1, (ctx) => {
           ctx.strokeStyle = '#15803d';
           ctx.lineWidth = 6;
           ctx.beginPath();
@@ -11439,7 +11478,7 @@ export function EraVerse() {
           });
         });
 
-        // 4. FREESTANDING WHITE PRESENTATION FLIP-CHART / ANALYTICS STAND (Back of Central Aisle)
+        // 4. FREESTANDING WHITE PRESENTATION FLIP-CHART / ANALYTICS STAND (Back of Grand Central Boulevard)
         const createFlipChartTexture = () => {
           const c = document.createElement('canvas');
           c.width = 256;
@@ -11481,54 +11520,54 @@ export function EraVerse() {
 
         const adminBoardSpec = INTERIOR_BOARDS_BY_BUILDING['faculty_hq'][0];
         const chartStandGroup = new THREE.Group();
-        chartStandGroup.position.set(-1.35, 0, -10.2);
+        chartStandGroup.position.set(-2.2, 0, -17.2);
         const chartBoard = new THREE.Mesh(
-          new THREE.BoxGeometry(1.55, 2.2, 0.1),
+          new THREE.BoxGeometry(2.15, 2.75, 0.12),
           whiteDeskMat
         );
-        chartBoard.position.y = 1.65;
+        chartBoard.position.y = 1.95;
         chartBoard.userData = { boardSpec: adminBoardSpec };
         const chartFace = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.42, 2.0),
+          new THREE.PlaneGeometry(1.98, 2.52),
           new THREE.MeshBasicMaterial({ map: createFlipChartTexture() })
         );
-        chartFace.position.set(0, 1.65, 0.06);
+        chartFace.position.set(0, 1.95, 0.07);
         chartFace.userData = { boardSpec: adminBoardSpec };
-        const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 8), darkMetalMat);
-        leftLeg.position.set(-0.55, 0.75, -0.1);
-        const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 8), darkMetalMat);
-        rightLeg.position.set(0.55, 0.75, -0.1);
+        const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 8), darkMetalMat);
+        leftLeg.position.set(-0.72, 0.9, -0.1);
+        const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 8), darkMetalMat);
+        rightLeg.position.set(0.72, 0.9, -0.1);
         chartStandGroup.add(chartBoard, chartFace, leftLeg, rightLeg);
         interiorGroup.add(chartStandGroup);
         clickableBoardMeshes.push(chartBoard, chartFace);
         currentInteriorBoards.push({
           spec: adminBoardSpec,
-          x: INTERIOR_ORIGIN.x - 1.35,
-          z: INTERIOR_ORIGIN.z - 9.2,
+          x: INTERIOR_ORIGIN.x - 2.2,
+          z: INTERIOR_ORIGIN.z - 16.0,
           mesh: chartFace
         });
 
-        // 5. POTTED BROAD-LEAF TROPICAL OFFICE PLANTS (Matching Foreground & Background Plants in Reference)
+        // 5. POTTED BROAD-LEAF TROPICAL OFFICE PLANTS (Spaciously Framing Central Boulevard & Corners)
         const addTropicalOfficePlant = (px: number, pz: number, scale = 1) => {
           const pGroup = new THREE.Group();
           pGroup.position.set(px, 0, pz);
           pGroup.scale.setScalar(scale);
 
           const pot = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.42, 0.28, 0.74, 16),
+            new THREE.CylinderGeometry(0.46, 0.32, 0.82, 16),
             new THREE.MeshStandardMaterial({ color: 0x8d4925, roughness: 0.65 })
           );
-          pot.position.y = 0.37;
+          pot.position.y = 0.41;
           const potRim = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.45, 0.43, 0.1, 16),
+            new THREE.CylinderGeometry(0.5, 0.47, 0.11, 16),
             new THREE.MeshStandardMaterial({ color: 0x9c522b, roughness: 0.6 })
           );
-          potRim.position.y = 0.72;
+          potRim.position.y = 0.78;
           const soil = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.4, 0.4, 0.05, 14),
+            new THREE.CylinderGeometry(0.44, 0.44, 0.05, 14),
             new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.9 })
           );
-          soil.position.y = 0.75;
+          soil.position.y = 0.82;
           pGroup.add(pot, potRim, soil);
 
           const stemMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.5 });
@@ -11536,17 +11575,17 @@ export function EraVerse() {
 
           for (let l = 0; l < 6; l++) {
             const ang = (l / 6) * Math.PI * 2 + 0.3;
-            const stemH = 0.65 + (l % 2) * 0.28;
+            const stemH = 0.72 + (l % 2) * 0.32;
             const leafGroup = new THREE.Group();
-            leafGroup.position.set(0, 0.75, 0);
+            leafGroup.position.set(0, 0.82, 0);
             leafGroup.rotation.y = ang;
 
-            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, stemH, 8), stemMat);
-            stem.position.set(0.12, stemH / 2, 0);
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, stemH, 8), stemMat);
+            stem.position.set(0.14, stemH / 2, 0);
             stem.rotation.z = -0.32;
 
-            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.32), leafMat);
-            blade.position.set(0.44, stemH - 0.02, 0);
+            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.032, 0.36), leafMat);
+            blade.position.set(0.48, stemH - 0.02, 0);
             blade.rotation.z = -0.25;
             leafGroup.add(stem, blade);
             pGroup.add(leafGroup);
@@ -11555,72 +11594,130 @@ export function EraVerse() {
           interiorGroup.add(pGroup);
         };
 
-        // Tropical office plants at the ends of cubicle rows & by the back windows
-        addTropicalOfficePlant(2.85, 4.95, 1.12);
-        addTropicalOfficePlant(-2.85, 4.95, 1.05);
-        addTropicalOfficePlant(-3.4, -10.4, 0.95);
-        addTropicalOfficePlant(3.4, -10.4, 0.95);
+        // Lush tropical plants framing the wide central avenue and corners
+        addTropicalOfficePlant(-4.8, 14.2, 1.25);
+        addTropicalOfficePlant(4.8, 14.2, 1.25);
+        addTropicalOfficePlant(-4.8, -0.9, 1.15);
+        addTropicalOfficePlant(4.8, -0.9, 1.15);
+        addTropicalOfficePlant(-5.6, -17.4, 1.2);
+        addTropicalOfficePlant(5.6, -17.4, 1.2);
+        addTropicalOfficePlant(-21.6, -18.2, 1.3);
+        addTropicalOfficePlant(21.6, -18.2, 1.3);
+        addTropicalOfficePlant(-21.6, 17.8, 1.3);
+        addTropicalOfficePlant(21.6, 17.8, 1.3);
+
+        // 5B. HIGH-DPI PROCEDURAL 3D DESK & CUBICLE NAMEPLATE TEXTURE BUILDER (Role Labels Only — e.g. "IELTS WRITING")
+        const createFacultyDeskPlaqueTexture = (
+          title: string,
+          subtitle: string,
+          accent: string,
+          isCompactDeskTent = false
+        ) => {
+          const c = document.createElement('canvas');
+          c.width = isCompactDeskTent ? 512 : 768;
+          c.height = isCompactDeskTent ? 128 : 200;
+          const ctx = c.getContext('2d')!;
+
+          // Deep executive navy-slate plaque surface
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, c.width, c.height);
+
+          // Accent top bar & crisp inner frame
+          ctx.fillStyle = accent;
+          ctx.fillRect(0, 0, c.width, isCompactDeskTent ? 14 : 20);
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = isCompactDeskTent ? 4 : 6;
+          ctx.strokeRect(10, isCompactDeskTent ? 20 : 28, c.width - 20, c.height - (isCompactDeskTent ? 30 : 38));
+
+          const upperTitle = title.toUpperCase();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          if (isCompactDeskTent) {
+            const titlePx = upperTitle.length > 16 ? 34 : upperTitle.length > 13 ? 40 : 46;
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `900 ${titlePx}px Plus Jakarta Sans, sans-serif`;
+            ctx.fillText(upperTitle, c.width / 2, 74);
+          } else {
+            // Subtle category kicker on top
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '800 22px Plus Jakarta Sans, sans-serif';
+            ctx.fillText(subtitle.toUpperCase(), c.width / 2, 62);
+
+            // Bold primary workstation role title (e.g. "IELTS WRITING")
+            const titlePx = upperTitle.length > 16 ? 50 : upperTitle.length > 13 ? 58 : 66;
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `900 ${titlePx}px Plus Jakarta Sans, sans-serif`;
+            ctx.fillText(upperTitle, c.width / 2, 134);
+          }
+
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          tex.needsUpdate = true;
+          return tex;
+        };
 
         // 6. HELPER TO BUILD MODULAR WOOD-AND-GLASS CUBICLE PARTITION WALLS
         const buildCubiclePartitionWall = (len: number, hasStickyNote = false) => {
           const wGroup = new THREE.Group();
-          const thickness = 0.11;
+          const thickness = 0.12;
 
-          // Lower Walnut Wood-Grain Panel (y = 0.06 to 1.34)
+          // Lower Walnut Wood-Grain Panel (y = 0.06 to 1.38)
           const woodPanel = new THREE.Mesh(
-            new THREE.BoxGeometry(len - 0.08, 1.28, thickness * 0.82),
+            new THREE.BoxGeometry(len - 0.08, 1.32, thickness * 0.82),
             cubicleWoodMat
           );
-          woodPanel.position.y = 0.7;
+          woodPanel.position.y = 0.72;
           woodPanel.castShadow = true;
           woodPanel.receiveShadow = true;
           wGroup.add(woodPanel);
 
-          // Upper Translucent Frosted Glass Panel (y = 1.38 to 1.98)
+          // Upper Translucent Frosted Glass Panel (y = 1.42 to 2.04)
           const glassPanel = new THREE.Mesh(
-            new THREE.BoxGeometry(len - 0.1, 0.58, thickness * 0.45),
+            new THREE.BoxGeometry(len - 0.1, 0.62, thickness * 0.45),
             cubicleGlassMat
           );
-          glassPanel.position.y = 1.68;
+          glassPanel.position.y = 1.73;
           wGroup.add(glassPanel);
 
           // Black Metal Frame Rails (Bottom, Middle Divider, Top Header) & End Posts
           const botRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, thickness), cubicleFrameMat);
           botRail.position.y = 0.035;
           const midRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, thickness), cubicleFrameMat);
-          midRail.position.y = 1.36;
+          midRail.position.y = 1.4;
           const topRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, thickness), cubicleFrameMat);
-          topRail.position.y = 2.02;
+          topRail.position.y = 2.08;
 
-          const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.06, thickness + 0.01), cubicleFrameMat);
-          leftPost.position.set(-len / 2 + 0.055, 1.03, 0);
-          const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.06, thickness + 0.01), cubicleFrameMat);
-          rightPost.position.set(len / 2 - 0.055, 1.03, 0);
+          const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, thickness + 0.01), cubicleFrameMat);
+          leftPost.position.set(-len / 2 + 0.055, 1.06, 0);
+          const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.12, thickness + 0.01), cubicleFrameMat);
+          rightPost.position.set(len / 2 - 0.055, 1.06, 0);
           wGroup.add(botRail, midRail, topRail, leftPost, rightPost);
 
           // Center vertical mullion on longer walls
           if (len >= 2.2) {
             const centerMullion = new THREE.Mesh(
-              new THREE.BoxGeometry(0.065, 2.02, thickness + 0.005),
+              new THREE.BoxGeometry(0.065, 2.08, thickness + 0.005),
               cubicleFrameMat
             );
-            centerMullion.position.set(0, 1.01, 0);
+            centerMullion.position.set(0, 1.04, 0);
             wGroup.add(centerMullion);
           }
 
           // Yellow Sticky Notes stuck to the partition frame
           if (hasStickyNote) {
-            const note1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.02), stickyNoteMat);
-            note1.position.set(len * 0.18, 1.35, thickness * 0.55);
-            const note2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.02), stickyNoteMat);
-            note2.position.set(-len * 0.22, 1.12, -thickness * 0.55);
+            const note1 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.02), stickyNoteMat);
+            note1.position.set(len * 0.22, 1.38, thickness * 0.55);
+            const note2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.02), stickyNoteMat);
+            note2.position.set(-len * 0.24, 1.15, -thickness * 0.55);
             wGroup.add(note1, note2);
           }
 
           return wGroup;
         };
 
-        // 7. BUILD LEFT & RIGHT CUBICLE BAYS ALONG THE OPEN CENTRAL AISLE (x = -2.4 to +2.4 is open carpet aisle)
+        // 7. BUILD SPACIOUS LEFT & RIGHT CUBICLE BAYS ALONG THE 12.2m GRAND CENTRAL BOULEVARD
         const chairBackColors = [0xeab308, 0x06b6d4, 0xef4444, 0x22c55e, 0x8b5cf6];
         const wireBinMat = new THREE.MeshStandardMaterial({
           color: 0x334155,
@@ -11629,73 +11726,126 @@ export function EraVerse() {
           wireframe: true
         });
         const crumpledPaperMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+        const plaqueFrameMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.3,
+          metalness: 0.72
+        });
 
-        // Separate the 22 employees into 16 seated cubicle specialists (facing the door +Z) + 6 roaming office employees walking naturally around the room
+        // Exactly 6 roaming specialists (matching real employee IDs) + 16 seated workstations = 22 specialists with ZERO overlap!
         const walkingIds = new Set([
           'emp_coordinator',
-          'emp_pet',
-          'emp_lesson_planner',
-          'emp_game_designer',
+          'emp_planner',
+          'emp_ppt',
+          'emp_gamedesigner',
           'emp_student_affairs',
-          'emp_creative_director'
+          'emp_creative'
         ]);
-        const seatedEmployees = INITIAL_FACULTY_EMPLOYEES.filter((e) => !walkingIds.has(e.id));
+        const seatedOrderIds = [
+          // Row 0 (Back near windows): Curriculum & Assessment Labs
+          'emp_grammar',
+          'emp_vocab',
+          'emp_quiz',
+          'emp_worksheet',
+          // Row 1: Cambridge Young Learners & Head Admin
+          'emp_starters',
+          'emp_movers',
+          'emp_flyers',
+          'emp_teacher_jan',
+          // Row 2: IELTS Academic, Cambridge KET/PET & Academic Reports
+          'emp_ket',
+          'emp_ielts',
+          'emp_pet',
+          'emp_academic_report',
+          // Row 3 (Front Row at Entrance): All 4 IELTS Skill Examiners (Reading, Writing, Speaking, Listening)
+          'emp_reading',
+          'emp_writing',
+          'emp_speaking',
+          'emp_listening'
+        ];
+        const empById = new Map(INITIAL_FACULTY_EMPLOYEES.map((e) => [e.id, e]));
+        const seatedEmployees: FacultyEmployeeProfile[] = seatedOrderIds
+          .map((id) => empById.get(id))
+          .filter((e): e is FacultyEmployeeProfile => Boolean(e));
         const walkingEmployees = INITIAL_FACULTY_EMPLOYEES.filter((e) => walkingIds.has(e.id));
 
-        // 4 Spacious Cubicle Rows from Back to Front, 4 Cubicles per Row = 16 Cubicles (Redesigned so ALL desks, chairs & employees face the Front Door at +Z!)
-        const rowZPositions = [-6.8, -2.4, 2.0, 6.4];
-        const colXPositions = [-9.6, -4.6, 4.6, 9.6];
+        // 4 Ultra-Spacious Rows (7.8m Z pitch -> 4.9m walkways between rows) × 4 Columns (12.2m grand central boulevard + 3.8m wing aisles!)
+        const rowZPositions = [-12.6, -4.8, 3.0, 10.8];
+        const colXPositions = [-16.2, -8.2, 8.2, 16.2];
 
-        addInteriorCollider(-2.2, -0.5, -10.8, -9.5); // Flip-chart stand collider
+        addInteriorCollider(-3.5, -0.9, -18.0, -16.4); // Flip-chart stand collider
 
         seatedEmployees.forEach((emp, idx) => {
+          const station = getFacultyStationMeta(emp);
           const rowIdx = Math.floor(idx / 4);
           const colIdx = idx % 4;
           const cx = colXPositions[colIdx];
-          const cz = rowZPositions[rowIdx] ?? 6.4;
+          const cz = rowZPositions[rowIdx] ?? 10.8;
           const isLeftWing = cx < 0;
-          const isInnerAisleCubicle = Math.abs(cx) < 6.0;
+          const isInnerAisleCubicle = Math.abs(cx) < 10.0;
 
           const cubicleGroup = new THREE.Group();
           cubicleGroup.position.set(cx, 0, cz);
 
-          // Back Cubicle Partition Wall behind the employee's chair (at -Z so the employee faces +Z toward the Front Door!)
-          const backPart = buildCubiclePartitionWall(3.5, idx % 2 === 0);
-          backPart.position.set(0, 0, -1.25);
+          // Back Cubicle Partition Wall behind the chair (4.2m wide, generous depth)
+          const backPart = buildCubiclePartitionWall(4.2, idx % 2 === 0);
+          backPart.position.set(0, 0, -1.5);
           cubicleGroup.add(backPart);
 
-          // Low Half-Height Front Modesty Partition in front of the desk (+Z) so employees have a clear view facing the Door (+Z)
+          // Low Half-Height Front Modesty Partition in front of the desk (+Z) with Crisp 3D Station Plaque
           const frontLowWall = new THREE.Group();
-          frontLowWall.position.set(0, 0, 1.05);
-          const lowWood = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.86, 0.09), cubicleWoodMat);
-          lowWood.position.y = 0.46;
+          frontLowWall.position.set(0, 0, 1.32);
+          const lowWood = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.9, 0.1), cubicleWoodMat);
+          lowWood.position.y = 0.48;
           lowWood.castShadow = true;
-          const lowGlass = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, 0.05), cubicleGlassMat);
-          lowGlass.position.y = 1.04;
-          const lowTopRail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.06, 0.11), cubicleFrameMat);
-          lowTopRail.position.y = 1.2;
-          const lowMidRail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.05, 0.11), cubicleFrameMat);
-          lowMidRail.position.y = 0.89;
+          const lowGlass = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.3, 0.05), cubicleGlassMat);
+          lowGlass.position.y = 1.09;
+          const lowTopRail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.065, 0.12), cubicleFrameMat);
+          lowTopRail.position.y = 1.26;
+          const lowMidRail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.055, 0.12), cubicleFrameMat);
+          lowMidRail.position.y = 0.93;
           frontLowWall.add(lowWood, lowGlass, lowTopRail, lowMidRail);
+
+          // FRONT CUBICLE STATION PLAQUE (e.g. "IELTS WRITING" • "WRITING EXAMINER") facing +Z toward the aisle & entrance
+          const frontPlaqueTex = createFacultyDeskPlaqueTexture(
+            station.title,
+            station.subtitle,
+            station.accent,
+            false
+          );
+          const frontPlaqueBacking = new THREE.Mesh(
+            new THREE.BoxGeometry(2.35, 0.62, 0.055),
+            plaqueFrameMat
+          );
+          frontPlaqueBacking.position.set(0, 0.5, 0.075);
+          frontPlaqueBacking.userData = { isFacultyEmployee: true, employeeProfile: emp };
+          const frontPlaqueFace = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.26, 0.54),
+            new THREE.MeshBasicMaterial({ map: frontPlaqueTex })
+          );
+          frontPlaqueFace.position.set(0, 0.5, 0.106);
+          frontPlaqueFace.userData = { isFacultyEmployee: true, employeeProfile: emp };
+          frontLowWall.add(frontPlaqueBacking, frontPlaqueFace);
+          clickableBoardMeshes.push(frontPlaqueBacking, frontPlaqueFace);
           cubicleGroup.add(frontLowWall);
 
-          // Side Cubicle Partition Wall (separating cubicle from central aisle or outer wall, leaving an entry gap on the chair side)
-          const aisleSideX = isLeftWing ? 1.72 : -1.72;
-          const sidePart = buildCubiclePartitionWall(1.65, idx % 3 === 0);
+          // Side Cubicle Partition Wall (separating cubicle from central boulevard or outer aisle, leaving wide chair entry)
+          const aisleSideX = isLeftWing ? 2.06 : -2.06;
+          const sidePart = buildCubiclePartitionWall(1.95, idx % 3 === 0);
           sidePart.rotation.y = Math.PI / 2;
-          sidePart.position.set(aisleSideX, 0, 0.22);
+          sidePart.position.set(aisleSideX, 0, 0.35);
           cubicleGroup.add(sidePart);
 
           if (!isInnerAisleCubicle) {
-            const outerPart = buildCubiclePartitionWall(2.3, false);
+            const outerPart = buildCubiclePartitionWall(2.8, false);
             outerPart.rotation.y = Math.PI / 2;
-            outerPart.position.set(isLeftWing ? -1.72 : 1.72, 0, -0.1);
+            outerPart.position.set(isLeftWing ? -2.06 : 2.06, 0, -0.08);
             cubicleGroup.add(outerPart);
           }
 
-          // WHITE OFFICE DESK placed in front of the employee (+Z side of cubicle so employee sits at -Z and faces +Z toward the Door)
-          const deskZOffset = 0.42;
-          const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.08, 1.05), whiteDeskMat);
+          // SPACIOUS WHITE EXECUTIVE OFFICE DESK (3.0m wide × 1.2m deep)
+          const deskZOffset = 0.55;
+          const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.085, 1.2), whiteDeskMat);
           deskTop.position.set(0, 0.78, deskZOffset);
           deskTop.castShadow = true;
           deskTop.receiveShadow = true;
@@ -11703,56 +11853,81 @@ export function EraVerse() {
           cubicleGroup.add(deskTop);
           clickableBoardMeshes.push(deskTop);
 
+          // ANGLED 3D EXECUTIVE TABLE NAMEPLATE TENT RIGHT ON THE DESK SURFACE (e.g. "IELTS WRITING")
+          const deskTentTex = createFacultyDeskPlaqueTexture(
+            station.title,
+            station.subtitle,
+            station.accent,
+            true
+          );
+          const deskTentGroup = new THREE.Group();
+          deskTentGroup.position.set(isLeftWing ? -0.78 : 0.78, 0.83, deskZOffset + 0.36);
+          const tentBase = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.025, 0.22), plaqueFrameMat);
+          tentBase.position.y = 0.012;
+          const tentPanel = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.28, 0.03), plaqueFrameMat);
+          tentPanel.position.set(0, 0.14, 0);
+          tentPanel.rotation.x = -0.32;
+          const tentFace = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.14, 0.25),
+            new THREE.MeshBasicMaterial({ map: deskTentTex })
+          );
+          tentFace.position.set(0, 0.145, 0.018);
+          tentFace.rotation.x = -0.32;
+          tentFace.userData = { isFacultyEmployee: true, employeeProfile: emp };
+          deskTentGroup.add(tentBase, tentPanel, tentFace);
+          cubicleGroup.add(deskTentGroup);
+          clickableBoardMeshes.push(tentFace);
+
           // 4 Dark Metal Cylindrical Desk Legs
           [
-            [-1.12, deskZOffset - 0.42],
-            [1.12, deskZOffset - 0.42],
-            [-1.12, deskZOffset + 0.42],
-            [1.12, deskZOffset + 0.42]
+            [-1.38, deskZOffset - 0.48],
+            [1.38, deskZOffset - 0.48],
+            [-1.38, deskZOffset + 0.48],
+            [1.38, deskZOffset + 0.48]
           ].forEach(([lx, lz]) => {
             const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.76, 10), darkMetalMat);
             leg.position.set(lx, 0.38, lz);
             cubicleGroup.add(leg);
           });
 
-          // 3-DRAWER DARK GREY PEDESTAL FILING CABINET under one end of the desk (drawers facing -Z toward the employee)
-          const cabX = isLeftWing ? -0.76 : 0.76;
-          const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 0.88), drawerBodyMat);
+          // 3-DRAWER DARK GREY PEDESTAL FILING CABINET under one end of the desk
+          const cabX = isLeftWing ? -1.02 : 1.02;
+          const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.92), drawerBodyMat);
           cabBody.position.set(cabX, 0.36, deskZOffset);
           cubicleGroup.add(cabBody);
 
           [0.16, 0.38, 0.6].forEach((dy) => {
-            const drawerFace = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.04), drawerFrontMat);
-            drawerFace.position.set(cabX, dy, deskZOffset - 0.45);
-            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.04), darkMetalMat);
-            handle.position.set(cabX, dy, deskZOffset - 0.48);
+            const drawerFace = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.18, 0.04), drawerFrontMat);
+            drawerFace.position.set(cabX, dy, deskZOffset - 0.47);
+            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.04), darkMetalMat);
+            handle.position.set(cabX, dy, deskZOffset - 0.5);
             cubicleGroup.add(drawerFace, handle);
           });
 
-          // OPEN SILVER/DARK-GREY LAPTOP ON DESK (Oriented so the employee facing +Z looks at the screen)
+          // OPEN SILVER/DARK-GREY LAPTOP ON DESK
           const laptopGroup = new THREE.Group();
-          laptopGroup.position.set(isLeftWing ? 0.18 : -0.18, 0.82, deskZOffset - 0.04);
+          laptopGroup.position.set(isLeftWing ? 0.22 : -0.22, 0.825, deskZOffset - 0.06);
           const lapBase = new THREE.Mesh(
-            new THREE.BoxGeometry(0.56, 0.025, 0.38),
+            new THREE.BoxGeometry(0.58, 0.025, 0.4),
             new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.5 })
           );
           const lapKeys = new THREE.Mesh(
-            new THREE.BoxGeometry(0.46, 0.03, 0.22),
+            new THREE.BoxGeometry(0.48, 0.03, 0.23),
             darkMetalMat
           );
           lapKeys.position.set(0, 0.005, -0.02);
           const lapScreenFrame = new THREE.Mesh(
-            new THREE.BoxGeometry(0.56, 0.38, 0.025),
+            new THREE.BoxGeometry(0.58, 0.4, 0.025),
             darkMetalMat
           );
-          lapScreenFrame.position.set(0, 0.19, 0.18);
+          lapScreenFrame.position.set(0, 0.2, 0.19);
           lapScreenFrame.rotation.x = 0.22;
           lapScreenFrame.userData = { isFacultyEmployee: true, employeeProfile: emp };
           const lapDisplay = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.5, 0.32),
+            new THREE.PlaneGeometry(0.52, 0.34),
             new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0xbae6fd : 0xd1fae5 })
           );
-          lapDisplay.position.set(0, 0.19, 0.165);
+          lapDisplay.position.set(0, 0.2, 0.175);
           lapDisplay.rotation.y = Math.PI;
           lapDisplay.rotation.x = -0.22;
           lapDisplay.userData = { isFacultyEmployee: true, employeeProfile: emp };
@@ -11762,29 +11937,29 @@ export function EraVerse() {
 
           // Colored Mousepad & Grey Mouse
           const mousePad = new THREE.Mesh(
-            new THREE.BoxGeometry(0.28, 0.012, 0.24),
+            new THREE.BoxGeometry(0.3, 0.012, 0.26),
             new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xfacc15 : 0x38bdf8, roughness: 0.6 })
           );
-          mousePad.position.set(isLeftWing ? 0.62 : -0.62, 0.825, deskZOffset - 0.1);
+          mousePad.position.set(isLeftWing ? 0.74 : -0.74, 0.83, deskZOffset - 0.12);
           const mouse = new THREE.Mesh(
-            new THREE.BoxGeometry(0.08, 0.035, 0.12),
+            new THREE.BoxGeometry(0.085, 0.035, 0.13),
             drawerFrontMat
           );
-          mouse.position.set(isLeftWing ? 0.62 : -0.62, 0.84, deskZOffset - 0.1);
+          mouse.position.set(isLeftWing ? 0.74 : -0.74, 0.845, deskZOffset - 0.12);
           cubicleGroup.add(mousePad, mouse);
 
           // TWO-TIER WIRE PAPER INBOX TRAY WITH WHITE PAPER STACK + PEN CUP
-          const trayX = isLeftWing ? -0.68 : 0.68;
+          const trayX = isLeftWing ? -1.04 : 1.04;
           const trayFrame = new THREE.Mesh(
-            new THREE.BoxGeometry(0.46, 0.14, 0.34),
+            new THREE.BoxGeometry(0.48, 0.14, 0.34),
             wireBinMat
           );
-          trayFrame.position.set(trayX, 0.89, deskZOffset + 0.06);
+          trayFrame.position.set(trayX, 0.895, deskZOffset - 0.12);
           const paperStack = new THREE.Mesh(
-            new THREE.BoxGeometry(0.38, 0.07, 0.28),
+            new THREE.BoxGeometry(0.4, 0.07, 0.28),
             crumpledPaperMat
           );
-          paperStack.position.set(trayX, 0.87, deskZOffset + 0.06);
+          paperStack.position.set(trayX, 0.875, deskZOffset - 0.12);
           paperStack.rotation.y = 0.08;
           cubicleGroup.add(trayFrame, paperStack);
 
@@ -11793,7 +11968,7 @@ export function EraVerse() {
             new THREE.CylinderGeometry(0.055, 0.048, 0.14, 12),
             drawerFrontMat
           );
-          penCup.position.set(isLeftWing ? 0.88 : -0.88, 0.89, deskZOffset + 0.18);
+          penCup.position.set(isLeftWing ? 1.12 : -1.12, 0.895, deskZOffset + 0.24);
           cubicleGroup.add(penCup);
           [0xef4444, 0xfacc15, 0x3b82f6].forEach((pCol, pIdx) => {
             const pen = new THREE.Mesh(
@@ -11801,16 +11976,16 @@ export function EraVerse() {
               new THREE.MeshBasicMaterial({ color: pCol })
             );
             pen.position.set(
-              (isLeftWing ? 0.88 : -0.88) + (pIdx - 1) * 0.02,
-              0.96,
-              deskZOffset + 0.18
+              (isLeftWing ? 1.12 : -1.12) + (pIdx - 1) * 0.02,
+              0.965,
+              deskZOffset + 0.24
             );
             pen.rotation.z = (pIdx - 1) * 0.18;
             cubicleGroup.add(pen);
           });
 
           // WIRE-MESH WASTEBASKET WITH CRUMPLED WHITE PAPER BALLS BESIDE THE DESK
-          const binX = isLeftWing ? 1.28 : -1.28;
+          const binX = isLeftWing ? 1.56 : -1.56;
           const binZ = deskZOffset - 0.28;
           const wasteBin = new THREE.Mesh(
             new THREE.CylinderGeometry(0.22, 0.16, 0.44, 12, 2, true),
@@ -11832,7 +12007,7 @@ export function EraVerse() {
 
           // COLORFUL ERGONOMIC SWIVEL OFFICE CHAIR (Positioned at -Z facing +Z toward the desk and Front Door!)
           const chairGroup = new THREE.Group();
-          const chairZ = -0.38;
+          const chairZ = -0.44;
           chairGroup.position.set(0, 0, chairZ);
 
           const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 10), darkMetalMat);
@@ -11852,51 +12027,51 @@ export function EraVerse() {
           }
 
           // White Padded Seat Cushion
-          const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.54), whiteDeskMat);
+          const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.09, 0.56), whiteDeskMat);
           seatPad.position.y = 0.47;
           chairGroup.add(seatPad);
 
           // Loop Armrests
-          [-0.29, 0.29].forEach((ax) => {
-            const armRest = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.36), drawerBodyMat);
+          [-0.3, 0.3].forEach((ax) => {
+            const armRest = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.38), drawerBodyMat);
             armRest.position.set(ax, 0.6, 0.02);
             chairGroup.add(armRest);
           });
 
-          // Colorful Curved Backrest at -Z (behind the employee so the chair faces +Z toward the Door!)
+          // Colorful Curved Backrest at -Z
           const backCol = chairBackColors[idx % chairBackColors.length];
           const chairBack = new THREE.Mesh(
-            new THREE.BoxGeometry(0.52, 0.58, 0.09),
+            new THREE.BoxGeometry(0.54, 0.6, 0.09),
             new THREE.MeshStandardMaterial({ color: backCol, roughness: 0.35 })
           );
-          chairBack.position.set(0, 0.82, -0.24);
+          chairBack.position.set(0, 0.82, -0.25);
           chairBack.rotation.x = -0.1;
           chairGroup.add(chairBack);
 
           cubicleGroup.add(chairGroup);
           interiorGroup.add(cubicleGroup);
 
-          // Register cubicle obstacle collider so characters never walk through cubicle walls or desks
-          addInteriorCollider(cx - 1.75, cx + 1.75, cz - 1.3, cz + 1.12);
+          // Register cubicle obstacle collider matching exact enlarged cubicle footprint (4.2m × 2.85m)
+          addInteriorCollider(cx - 2.12, cx + 2.12, cz - 1.56, cz + 1.42);
 
-          // SPAWN SEATED AI EMPLOYEE ON THEIR OFFICE CHAIR FACING THE FRONT DOOR (+Z, rotY = 0)
+          // SPAWN SEATED AI SPECIALIST WITH ROLE-ONLY STATION LABEL (No Personal Names — e.g. "IELTS WRITING")
           const empRig = buildCharacterAvatar({
             shirtColor: emp.shirtColor,
             hairColor: emp.hairColor,
             skinColor: emp.skinColor,
             hatType: emp.hatType,
             accessoryType: emp.accessoryType,
-            name: `${emp.name} (${emp.jobTitle})`,
-            cohort: emp.department === 'head_admin' ? 'TEACHER (SUPER ADMIN)' : 'IELTS 1',
+            name: station.title.toUpperCase(),
+            cohort: station.subtitle,
             gender: emp.gender,
             hairStyle: emp.hairStyle,
             clothingType: emp.clothingType,
             pantsColor: emp.pantsColor
           });
           const empWorldX = cx;
-          const empWorldZ = cz - 0.36;
-          const empRotY = 0; // Facing +Z toward their desk and the Front Entrance/Exit Door!
-          empRig.root.scale.setScalar(0.82);
+          const empWorldZ = cz - 0.42;
+          const empRotY = 0; // Facing +Z toward their desk and the Front Entrance/Exit Door
+          empRig.root.scale.setScalar(0.84);
           empRig.root.position.set(empWorldX, 0, empWorldZ);
           empRig.root.rotation.y = empRotY;
           empRig.hipsGroup.position.y = 0.46;
@@ -11907,19 +12082,19 @@ export function EraVerse() {
           empRig.rightArm.rotation.x = -0.68;
           empRig.root.children.forEach((child) => {
             if ((child as THREE.Sprite).isSprite) {
-              child.scale.multiplyScalar(0.52);
-              child.position.y = 3.1;
+              child.scale.multiplyScalar(0.68);
+              child.position.y = 3.25;
             }
           });
           interiorGroup.add(empRig.root);
           addInteriorPerson(empWorldX, empWorldZ, 0.72);
 
-          // Invisible Click Hitbox cylinder around the AI Employee & Workstation
+          // Invisible Click Hitbox cylinder around the AI Specialist & Workstation
           const empHitbox = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.05, 1.05, 3.0, 12),
+            new THREE.CylinderGeometry(1.35, 1.35, 3.1, 12),
             new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
           );
-          empHitbox.position.set(empWorldX, 1.4, empWorldZ + 0.25);
+          empHitbox.position.set(empWorldX, 1.45, empWorldZ + 0.35);
           empHitbox.userData = { isFacultyEmployee: true, employeeProfile: emp };
           interiorGroup.add(empHitbox);
           clickableBoardMeshes.push(empHitbox);
@@ -11944,31 +12119,32 @@ export function EraVerse() {
           });
         });
 
-        // 8. SPAWN 6 NATURAL ROAMING FACULTY EMPLOYEES WALKING AROUND THE OFFICE ROOM
+        // 8. SPAWN 6 NATURAL ROAMING FACULTY SPECIALISTS WALKING AROUND THE SPACIOUS CENTRAL BOULEVARD & AISLES
         const officeWaypoints = [
-          { x: -1.1, z: -8.6 },
-          { x: 1.1, z: -8.6 },
-          { x: -1.2, z: -4.6 },
-          { x: 1.2, z: -4.6 },
-          { x: -1.1, z: -0.2 },
-          { x: 1.1, z: -0.2 },
-          { x: -1.2, z: 4.2 },
-          { x: 1.2, z: 4.2 },
-          { x: -3.2, z: 8.4 },
-          { x: 0.0, z: 8.6 },
-          { x: 3.2, z: 8.4 },
-          { x: 2.4, z: -9.2 }
+          { x: -2.4, z: -15.5 },
+          { x: 2.4, z: -15.5 },
+          { x: -2.8, z: -8.7 },
+          { x: 2.8, z: -8.7 },
+          { x: -2.6, z: -0.9 },
+          { x: 2.6, z: -0.9 },
+          { x: -2.8, z: 6.9 },
+          { x: 2.8, z: 6.9 },
+          { x: -4.2, z: 14.8 },
+          { x: 0.0, z: 15.2 },
+          { x: 4.2, z: 14.8 },
+          { x: 3.4, z: -16.2 }
         ];
 
         walkingEmployees.forEach((emp, wIdx) => {
+          const station = getFacultyStationMeta(emp);
           const empRig = buildCharacterAvatar({
             shirtColor: emp.shirtColor,
             hairColor: emp.hairColor,
             skinColor: emp.skinColor,
             hatType: emp.hatType,
             accessoryType: emp.accessoryType,
-            name: `${emp.name} (${emp.jobTitle})`,
-            cohort: emp.department === 'head_admin' ? 'TEACHER (SUPER ADMIN)' : 'IELTS 1',
+            name: station.title.toUpperCase(),
+            cohort: station.subtitle,
             gender: emp.gender,
             hairStyle: emp.hairStyle,
             clothingType: emp.clothingType,
@@ -11981,14 +12157,14 @@ export function EraVerse() {
           empRig.root.rotation.y = 0; // Initially facing +Z toward the door
           empRig.root.children.forEach((child) => {
             if ((child as THREE.Sprite).isSprite) {
-              child.scale.multiplyScalar(0.55);
-              child.position.y = 3.5;
+              child.scale.multiplyScalar(0.68);
+              child.position.y = 3.55;
             }
           });
           interiorGroup.add(empRig.root);
 
           const empHitbox = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.0, 1.0, 3.0, 12),
+            new THREE.CylinderGeometry(1.1, 1.1, 3.0, 12),
             new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
           );
           empHitbox.position.set(0, 1.5, 0);
@@ -12051,6 +12227,12 @@ export function EraVerse() {
           hvRig.root.rotation.y = Math.PI;
           interiorGroup.add(hvRig.root);
 
+          const hvHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
+          hvHitbox.position.y = 1.65;
+          hvHitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
+          hvRig.root.add(hvHitbox);
+          clickableInteriorNpcMeshes.push(hvHitbox);
+
           interiorNpcActors.push({
             profile: prof,
             rig: hvRig,
@@ -12062,7 +12244,12 @@ export function EraVerse() {
             spotZ: hv.z,
             timer: 4.5 + hIdx * 3.0,
             walkPhase: hIdx * 1.4,
-            handRaiseTimer: 0
+            handRaiseTimer: 0,
+            smoothRotY: Math.PI,
+            greetWaveTimer: 0,
+            greetCooldown: 3 + hIdx * 2.0,
+            emoteType: 'none',
+            emoteTimer: 0
           });
         });
       }
@@ -12087,7 +12274,15 @@ export function EraVerse() {
       walkCycle: 0,
       waveTimer: 0,
       kickTimer: 0,
-      hitTimer: 0
+      hitTimer: 0,
+      turnVel: 0,
+      emoteType: 'none' as 'none' | 'wave' | 'cheer' | 'dance' | 'sit' | 'highfive',
+      emoteTimer: 0,
+      highFivePartnerId: '',
+      headYaw: 0,
+      headPitch: 0,
+      bodyLeanX: 0,
+      bodyBankZ: 0
     };
 
     let lastDetectedSportsZone: 'football' | 'tennis' | 'pickleball' | null = null;
@@ -12174,15 +12369,15 @@ export function EraVerse() {
       interiorGroup.visible = true;
       playerState.x = INTERIOR_ORIGIN.x;
       playerState.y = 0;
-      playerState.z = INTERIOR_ORIGIN.z + (b.id === 'faculty_hq' ? 8.2 : 6.4);
+      playerState.z = INTERIOR_ORIGIN.z + (b.id === 'faculty_hq' ? 16.2 : 6.4);
       playerState.vx = 0;
       playerState.vz = 0;
       playerState.vy = 0;
       playerState.rotY = Math.PI;
       camState.yaw = 0;
-      camState.pitch = b.id === 'faculty_hq' ? 0.08 : b.id === 'dashboard' ? 0.3 : 0.34;
-      camState.distance = b.id === 'faculty_hq' ? 9.0 : b.id === 'dashboard' ? 10.2 : 8.6;
-      setZoomSliderValue(b.id === 'faculty_hq' ? 9 : b.id === 'dashboard' ? 10 : 9);
+      camState.pitch = b.id === 'faculty_hq' ? 0.14 : b.id === 'dashboard' ? 0.3 : 0.34;
+      camState.distance = b.id === 'faculty_hq' ? 10.2 : b.id === 'dashboard' ? 10.2 : 8.6;
+      setZoomSliderValue(b.id === 'faculty_hq' ? 10 : b.id === 'dashboard' ? 10 : 9);
       setInsideBuilding(b);
       setNearBuildingPrompt(null);
 
@@ -12290,7 +12485,7 @@ export function EraVerse() {
         const oldRot = playerRig.root.rotation.y;
         const wasPoleVisible = playerFishingPole.group.visible;
         scene.remove(playerRig.root);
-        playerRig = buildCharacterAvatar(prof);
+        playerRig = buildCharacterAvatar({ ...prof, hideNameplate: true });
         playerRig.root.position.copy(oldPos);
         playerRig.root.rotation.y = oldRot;
         playerFishingPole = createPlayerFishingPoleMesh();
@@ -12323,7 +12518,7 @@ export function EraVerse() {
         const oldRot = playerRig.root.rotation.y;
         const wasPoleVisible = playerFishingPole.group.visible;
         scene.remove(playerRig.root);
-        playerRig = buildCharacterAvatar(playerProfile);
+        playerRig = buildCharacterAvatar({ ...playerProfileRef.current, hideNameplate: true });
         playerRig.root.position.copy(oldPos);
         playerRig.root.rotation.y = oldRot;
         playerFishingPole = createPlayerFishingPoleMesh();
@@ -12421,8 +12616,159 @@ export function EraVerse() {
         }
       },
       triggerWave: () => {
-        playerState.waveTimer = 1.8;
+        playerState.waveTimer = 2.1;
+        playerState.emoteType = 'wave';
+        playerState.emoteTimer = 2.1;
+        setActiveEmote('wave');
         soundEngine.playUiClick();
+      },
+      triggerEmote: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => {
+        soundEngine.playUiClick();
+        if (emote === 'sit') {
+          if (playerState.emoteType === 'sit' || playerState.isSitting) {
+            playerState.isSitting = false;
+            playerState.emoteType = 'none';
+            playerState.emoteTimer = 0;
+            setIsSittingAtDesk(false);
+            setActiveEmote('none');
+            playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
+            playerRig.vehicleGroup.visible = true;
+            return;
+          }
+          playerState.isCrouching = false;
+          setIsCrouching(false);
+          playerState.isSitting = true;
+          playerState.emoteType = 'sit';
+          playerState.emoteTimer = 9999;
+          setActiveEmote('sit');
+          playerState.vx = 0;
+          playerState.vz = 0;
+          return;
+        }
+
+        if (playerState.isSitting) {
+          playerState.isSitting = false;
+          setIsSittingAtDesk(false);
+          playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
+          playerRig.vehicleGroup.visible = true;
+        }
+
+        if (emote === 'dance' && playerState.emoteType === 'dance') {
+          playerState.emoteType = 'none';
+          playerState.emoteTimer = 0;
+          setActiveEmote('none');
+          return;
+        }
+
+        playerState.isCrouching = false;
+        setIsCrouching(false);
+        playerState.emoteType = emote;
+        playerState.emoteTimer = emote === 'wave' ? 2.1 : emote === 'cheer' ? 2.5 : 9999;
+        if (emote === 'wave') playerState.waveTimer = 2.1;
+        setActiveEmote(emote);
+
+        if (emote === 'cheer') {
+          soundEngine.playGoalCheer();
+        }
+
+        // Nearby visible NPCs react warmly to player's wave, cheer, or dance!
+        const reactPool = activeInteriorBuilding ? interiorNpcActors : npcActors;
+        reactPool.forEach((actor) => {
+          if (!actor.rig.root.visible) return;
+          const ax = activeInteriorBuilding ? INTERIOR_ORIGIN.x + actor.rig.root.position.x : actor.rig.root.position.x;
+          const az = activeInteriorBuilding ? INTERIOR_ORIGIN.z + actor.rig.root.position.z : actor.rig.root.position.z;
+          const d = Math.hypot(playerState.x - ax, playerState.z - az);
+          if (d < 7.0) {
+            actor.emoteType = emote === 'wave' ? 'wave' : 'cheer';
+            actor.emoteTimer = 2.2;
+            actor.greetWaveTimer = 2.0;
+          }
+        });
+      },
+      interactWithCharacter: (actorId: string, action: 'wave' | 'highfive' | 'face') => {
+        const foundNpc = activeInteriorBuilding
+          ? interiorNpcActors.find((n) => n.profile.id === actorId)
+          : npcActors.find((n) => n.profile.id === actorId);
+        if (!foundNpc) return;
+
+        const targetX = activeInteriorBuilding
+          ? INTERIOR_ORIGIN.x + foundNpc.rig.root.position.x
+          : foundNpc.rig.root.position.x;
+        const targetZ = activeInteriorBuilding
+          ? INTERIOR_ORIGIN.z + foundNpc.rig.root.position.z
+          : foundNpc.rig.root.position.z;
+
+        const angleToNpc = Math.atan2(targetX - playerState.x, targetZ - playerState.z);
+        const angleToPlayer = Math.atan2(playerState.x - targetX, playerState.z - targetZ);
+
+        if (action === 'face') {
+          foundNpc.greetWaveTimer = 1.6;
+          foundNpc.emoteType = 'wave';
+          foundNpc.emoteTimer = 1.6;
+          return;
+        }
+
+        if (playerState.isSitting) {
+          playerState.isSitting = false;
+          setIsSittingAtDesk(false);
+          playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
+          playerRig.vehicleGroup.visible = true;
+        }
+
+        playerState.rotY = angleToNpc;
+        foundNpc.smoothRotY = angleToPlayer;
+
+        if (action === 'wave') {
+          soundEngine.playUiClick();
+          playerState.emoteType = 'wave';
+          playerState.emoteTimer = 2.0;
+          playerState.waveTimer = 2.0;
+          setActiveEmote('wave');
+          foundNpc.emoteType = 'wave';
+          foundNpc.emoteTimer = 2.2;
+          foundNpc.greetWaveTimer = 2.2;
+          const waveReplies = [
+            `Hey ${playerProfileRef.current.name.split(' ')[0]}! Nice to see you!`,
+            `Hi there! How is your English practice today?`,
+            `Hello! Ready for some campus fun?`,
+            `Hey! Great to see you in EraVerse!`
+          ];
+          const reply = waveReplies[Math.floor(Math.random() * waveReplies.length)];
+          attachSpeechBubble(playerRig.root, playerProfileRef.current.name, `Hey ${foundNpc.profile.name.split(' ')[0]}! 👋`, false);
+          window.setTimeout(() => {
+            attachSpeechBubble(foundNpc.rig.root, foundNpc.profile.name, reply, false);
+          }, 320);
+        } else if (action === 'highfive') {
+          soundEngine.playGoalCheer();
+          playerState.emoteType = 'highfive';
+          playerState.emoteTimer = 1.45;
+          playerState.highFivePartnerId = actorId;
+          setActiveEmote('highfive');
+          foundNpc.emoteType = 'highfive';
+          foundNpc.emoteTimer = 1.45;
+          foundNpc.greetWaveTimer = 0;
+          setXp((prev) => prev + 10);
+          const hfReplies = [
+            `Awesome high-five! Keep it up! 🙌`,
+            `Yeah! Band 8 energy today! 🙌`,
+            `Great teamwork! See you in class! ✨`,
+            `High-five! You are doing amazing! 🎉`
+          ];
+          attachSpeechBubble(playerRig.root, playerProfileRef.current.name, `High-five, ${foundNpc.profile.name.split(' ')[0]}! 🙌`, false);
+          window.setTimeout(() => {
+            attachSpeechBubble(
+              foundNpc.rig.root,
+              foundNpc.profile.name,
+              hfReplies[Math.floor(Math.random() * hfReplies.length)],
+              false
+            );
+          }, 260);
+          showToast(
+            `High-Five with ${foundNpc.profile.name}! 🙌 +10 XP`,
+            'Great campus spirit! Click Chat anytime to practice English together.',
+            '#10B981'
+          );
+        }
       },
       setZoomDistance: (dist: number) => {
         camState.distance = Math.max(6.5, Math.min(26, dist));
@@ -12855,6 +13201,18 @@ export function EraVerse() {
       } else if (code === 'KeyG') {
         e.preventDefault();
         gameActionsRef.current?.triggerHit();
+      } else if (code === 'Digit1') {
+        e.preventDefault();
+        gameActionsRef.current?.triggerEmote('wave');
+      } else if (code === 'Digit2') {
+        e.preventDefault();
+        gameActionsRef.current?.triggerEmote('cheer');
+      } else if (code === 'Digit3') {
+        e.preventDefault();
+        gameActionsRef.current?.triggerEmote('dance');
+      } else if (code === 'Digit4') {
+        e.preventDefault();
+        gameActionsRef.current?.triggerEmote('sit');
       } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
         playerState.sprinting = true;
       } else if (code === 'KeyE') {
@@ -13079,6 +13437,19 @@ export function EraVerse() {
         raycaster.setFromCamera(mouseVec, camera);
 
         if (activeInteriorBuilding) {
+          // Check clickable interior characters first
+          const intNpcHits = raycaster.intersectObjects(clickableInteriorNpcMeshes, false);
+          if (intNpcHits.length > 0 && intNpcHits[0].distance < 22) {
+            const prof = intNpcHits[0].object.userData?.clickableNpcProfile as IeltsCharacterProfile | undefined;
+            if (prof) {
+              soundEngine.playUiClick();
+              setClickedCharacter(prof);
+              setNearCharacterPrompt(prof);
+              gameActionsRef.current?.interactWithCharacter(prof.id, 'face');
+              return;
+            }
+          }
+
           const hits = raycaster.intersectObjects(clickableBoardMeshes, false);
           if (hits.length > 0) {
             const hitData = hits[0].object.userData;
@@ -13121,8 +13492,23 @@ export function EraVerse() {
             } else if (hitData.boardSpec) {
               handleBoardActionRef.current(hitData.boardSpec);
             }
+          } else if (clickedCharacterRef.current) {
+            setClickedCharacter(null);
           }
         } else {
+          // Check clickable campus NPCs first
+          const npcHits = raycaster.intersectObjects(clickableNpcMeshes, false);
+          if (npcHits.length > 0 && npcHits[0].distance < 24) {
+            const prof = npcHits[0].object.userData?.clickableNpcProfile as IeltsCharacterProfile | undefined;
+            if (prof) {
+              soundEngine.playUiClick();
+              setClickedCharacter(prof);
+              setNearCharacterPrompt(prof);
+              gameActionsRef.current?.interactWithCharacter(prof.id, 'face');
+              return;
+            }
+          }
+
           const bHits = raycaster.intersectObjects(clickableBuildingMeshes, false);
           if (bHits.length > 0) {
             const hitUserData = bHits[0].object.userData;
@@ -13141,6 +13527,8 @@ export function EraVerse() {
             if (foundB) {
               enterBuildingInterior(foundB);
             }
+          } else if (clickedCharacterRef.current) {
+            setClickedCharacter(null);
           }
         }
       }
@@ -13376,7 +13764,7 @@ export function EraVerse() {
           }
         });
       } else if (interiorExitLeftDoor && interiorExitRightDoor) {
-        const exitDoorLocalZ = activeInteriorBuilding.id === 'faculty_hq' ? 12.2 : 13.2;
+        const exitDoorLocalZ = activeInteriorBuilding.id === 'faculty_hq' ? 20.2 : 13.2;
         const distToExit = Math.hypot(
           playerState.x - INTERIOR_ORIGIN.x,
           playerState.z - (INTERIOR_ORIGIN.z + exitDoorLocalZ)
@@ -13411,6 +13799,15 @@ export function EraVerse() {
 
       if (playerState.isSitting && isMoving) {
         standUpFromDesk();
+        if (playerState.emoteType === 'sit') {
+          playerState.emoteType = 'none';
+          playerState.emoteTimer = 0;
+          setActiveEmote('none');
+        }
+      } else if (isMoving && (playerState.emoteType === 'dance' || playerState.emoteType === 'cheer')) {
+        playerState.emoteType = 'none';
+        playerState.emoteTimer = 0;
+        setActiveEmote('none');
       }
 
       const vehicleBoost =
@@ -13435,17 +13832,20 @@ export function EraVerse() {
 
         const targetVx = dirX * baseSpeed * inputMag;
         const targetVz = dirZ * baseSpeed * inputMag;
-        playerState.vx = THREE.MathUtils.damp(playerState.vx, targetVx, 15, dt);
-        playerState.vz = THREE.MathUtils.damp(playerState.vz, targetVz, 15, dt);
+        playerState.vx = THREE.MathUtils.damp(playerState.vx, targetVx, 13, dt);
+        playerState.vz = THREE.MathUtils.damp(playerState.vz, targetVz, 13, dt);
 
         const targetRotY = Math.atan2(dirX, dirZ);
         let diff = targetRotY - playerState.rotY;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        playerState.rotY += diff * Math.min(1, dt * 16);
+        const rotStep = diff * Math.min(1, dt * 13);
+        playerState.rotY += rotStep;
+        playerState.turnVel = THREE.MathUtils.damp(playerState.turnVel, THREE.MathUtils.clamp(diff, -1.2, 1.2), 10, dt);
       } else {
-        playerState.vx = THREE.MathUtils.damp(playerState.vx, 0, 13, dt);
-        playerState.vz = THREE.MathUtils.damp(playerState.vz, 0, 13, dt);
+        playerState.vx = THREE.MathUtils.damp(playerState.vx, 0, 12, dt);
+        playerState.vz = THREE.MathUtils.damp(playerState.vz, 0, 12, dt);
+        playerState.turnVel = THREE.MathUtils.damp(playerState.turnVel, 0, 10, dt);
       }
 
       const speedNow = Math.hypot(playerState.vx, playerState.vz);
@@ -13507,9 +13907,9 @@ export function EraVerse() {
           if (!blockedZ && checkInteriorPersonHit(playerState.x, nextZ, 999)) blockedZ = true;
 
           const isFacRoom = activeInteriorBuilding.id === 'faculty_hq';
-          const maxWalkX = isFacRoom ? 13.8 : 14.8;
-          const minWalkZ = isFacRoom ? -11.8 : -12.8;
-          const maxWalkZ = isFacRoom ? 12.2 : 13.2;
+          const maxWalkX = isFacRoom ? 22.8 : 14.8;
+          const minWalkZ = isFacRoom ? -19.8 : -12.8;
+          const maxWalkZ = isFacRoom ? 20.2 : 13.2;
 
           if (!blockedX) {
             playerState.x = Math.max(INTERIOR_ORIGIN.x - maxWalkX, Math.min(INTERIOR_ORIGIN.x + maxWalkX, nextX));
@@ -13521,7 +13921,7 @@ export function EraVerse() {
           if (
             doorCooldownTimer <= 0 &&
             Math.abs(playerState.x - INTERIOR_ORIGIN.x) < 2.4 &&
-            playerState.z > INTERIOR_ORIGIN.z + (isFacRoom ? 10.4 : 11.8)
+            playerState.z > INTERIOR_ORIGIN.z + (isFacRoom ? 18.6 : 11.8)
           ) {
             exitBuildingInterior();
           }
@@ -13591,47 +13991,173 @@ export function EraVerse() {
           if (!blockedZ) playerState.z = Math.max(-106, Math.min(170, nextZ));
         }
 
-        playerState.walkCycle += dt * (speedNow * 1.15);
-        const swing = Math.sin(playerState.walkCycle) * Math.min(0.62, speedNow * 0.062);
-        playerRig.leftLeg.rotation.x = swing;
-        playerRig.rightLeg.rotation.x = -swing;
-        playerRig.leftArm.rotation.x = -swing * 0.75;
-        playerRig.rightArm.rotation.x = swing * 0.75;
+        playerState.walkCycle += dt * (speedNow * 1.12);
+        const speedRatio = Math.min(1, speedNow / 11.5);
+        const swing = Math.sin(playerState.walkCycle) * Math.min(0.64, speedNow * 0.062);
+        const strideBob = Math.abs(Math.sin(playerState.walkCycle)) * 0.065 * speedRatio;
+        playerRig.hipsGroup.position.y = THREE.MathUtils.damp(
+          playerRig.hipsGroup.position.y,
+          playerRig.defaultHipsY + strideBob,
+          16,
+          dt
+        );
+        playerRig.vehicleGroup.visible = true;
+        playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, swing, 16, dt);
+        playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -swing, 16, dt);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -swing * 0.78, 16, dt);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + speedRatio * 0.04, 10, dt);
+        if (playerState.waveTimer <= 0 && playerState.hitTimer <= 0 && playerState.emoteType === 'none') {
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, swing * 0.78, 16, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - speedRatio * 0.04, 10, dt);
+        }
+        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0.05 + speedRatio * 0.11, 10, dt);
+        playerState.bodyBankZ = THREE.MathUtils.damp(playerState.bodyBankZ, -playerState.turnVel * 0.14 * speedRatio, 10, dt);
+        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, swing * 0.14, 12, dt);
 
         if (playerState.isGrounded) {
           soundEngine.playFootstep(playerState.sprinting, Boolean(activeInteriorBuilding));
         }
       } else if (playerState.isSitting) {
-        // Seated directly on the classroom chair seat facing front chalkboard
-        playerRig.hipsGroup.position.y = 0.56;
+        // Seated smoothly on classroom chair, summit bench, or ground Sit emote
+        const sitBreath = Math.sin(elapsed * 2.2) * 0.014;
+        playerRig.hipsGroup.position.y = THREE.MathUtils.damp(playerRig.hipsGroup.position.y, 0.56 + sitBreath, 12, dt);
         playerRig.vehicleGroup.visible = false;
         playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, -1.12, 12, dt);
         playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -1.12, 12, dt);
-        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -0.65, 12, dt);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -0.58, 12, dt);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.08, 10, dt);
         if (playerState.waveTimer <= 0) {
-          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -0.65, 12, dt);
-          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, 0, 12, dt);
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -0.58, 12, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.08, 12, dt);
         }
+        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0.04, 10, dt);
+        playerState.bodyBankZ = THREE.MathUtils.damp(playerState.bodyBankZ, 0, 10, dt);
+        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, 0, 10, dt);
       } else {
-        playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
+        // Lifelike idle breathing & relaxed arms
+        const idleBreath = Math.sin(elapsed * 2.3) * 0.022;
+        const idleArmSway = Math.sin(elapsed * 1.65) * 0.045;
+        playerRig.hipsGroup.position.y = THREE.MathUtils.damp(
+          playerRig.hipsGroup.position.y,
+          playerRig.defaultHipsY + idleBreath,
+          10,
+          dt
+        );
         playerRig.vehicleGroup.visible = true;
-        playerRig.leftLeg.rotation.x *= 0.85;
-        playerRig.rightLeg.rotation.x *= 0.85;
-        playerRig.leftArm.rotation.x *= 0.85;
-        if (playerState.waveTimer <= 0 && playerState.hitTimer <= 0) {
-          playerRig.rightArm.rotation.x *= 0.85;
-          playerRig.rightArm.rotation.z *= 0.85;
+        playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, 0, 10, dt);
+        playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, 0, 10, dt);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, idleArmSway, 10, dt);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + Math.sin(elapsed * 2.3) * 0.015, 10, dt);
+        if (playerState.waveTimer <= 0 && playerState.hitTimer <= 0 && playerState.emoteType === 'none') {
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -idleArmSway, 10, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - Math.sin(elapsed * 2.3) * 0.015, 10, dt);
         }
+        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0, 10, dt);
+        playerState.bodyBankZ = THREE.MathUtils.damp(playerState.bodyBankZ, 0, 10, dt);
+        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, Math.sin(elapsed * 1.1) * 0.03, 8, dt);
       }
 
-      // Crouch animation (smooth torso drop + athletic knee bend)
+      // Natural idle/social head turns (gently looks toward closest nearby character or casually scans campus)
+      let desiredHeadYaw = Math.sin(elapsed * 0.72) * 0.22;
+      let desiredHeadPitch = Math.sin(elapsed * 1.15) * 0.04;
+      if (speedNow > 1.2) {
+        desiredHeadYaw = THREE.MathUtils.clamp(-playerState.turnVel * 0.35, -0.35, 0.35);
+        desiredHeadPitch = 0.03;
+      } else {
+        const glancePool = activeInteriorBuilding ? interiorNpcActors : npcActors;
+        let bestGlanceDist = 7.2;
+        let glanceTargetX = 0;
+        let glanceTargetZ = 0;
+        let foundGlance = false;
+        for (const actor of glancePool) {
+          if (!actor.rig.root.visible) continue;
+          const ax = activeInteriorBuilding ? INTERIOR_ORIGIN.x + actor.rig.root.position.x : actor.rig.root.position.x;
+          const az = activeInteriorBuilding ? INTERIOR_ORIGIN.z + actor.rig.root.position.z : actor.rig.root.position.z;
+          const d = Math.hypot(ax - playerState.x, az - playerState.z);
+          if (d < bestGlanceDist) {
+            bestGlanceDist = d;
+            glanceTargetX = ax;
+            glanceTargetZ = az;
+            foundGlance = true;
+          }
+        }
+        if (foundGlance) {
+          let relYaw = Math.atan2(glanceTargetX - playerState.x, glanceTargetZ - playerState.z) - playerState.rotY;
+          while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+          while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+          if (Math.abs(relYaw) < 1.35) {
+            desiredHeadYaw = THREE.MathUtils.clamp(relYaw * 0.68, -0.58, 0.58);
+            desiredHeadPitch = -0.03;
+          }
+        }
+      }
+      playerState.headYaw = THREE.MathUtils.damp(playerState.headYaw, desiredHeadYaw, 6, dt);
+      playerState.headPitch = THREE.MathUtils.damp(playerState.headPitch, desiredHeadPitch, 6, dt);
+      if (playerRig.headGroup) {
+        playerRig.headGroup.rotation.y = playerState.headYaw;
+        playerRig.headGroup.rotation.x = playerState.headPitch;
+      }
+
+      // Crouch + Lean + Turn Banking on torso
       const targetCrouch = playerState.isCrouching ? 1 : 0;
       playerState.crouchLerp = THREE.MathUtils.damp(playerState.crouchLerp, targetCrouch, 14, dt);
       playerRig.bodyGroup.position.y = -playerState.crouchLerp * 0.42;
-      playerRig.bodyGroup.rotation.x = playerState.crouchLerp * 0.24;
+      playerRig.bodyGroup.rotation.x = playerState.crouchLerp * 0.24 + playerState.bodyLeanX;
+      playerRig.bodyGroup.rotation.z = playerState.bodyBankZ;
       if (playerState.crouchLerp > 0.05 && speedNow <= 0.2) {
         playerRig.leftLeg.rotation.x = -playerState.crouchLerp * 0.48;
         playerRig.rightLeg.rotation.x = playerState.crouchLerp * 0.48;
+      }
+
+      // Active Emote Animations (Wave, Cheer, Dance, High-Five)
+      if (playerState.emoteType !== 'none' && playerState.emoteType !== 'sit') {
+        playerState.emoteTimer -= dt;
+        if (playerState.emoteType === 'wave') {
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.45, 14, dt);
+          playerRig.rightArm.rotation.z = Math.sin(elapsed * 13) * 0.34 - 0.28;
+          if (playerRig.headGroup) {
+            playerRig.headGroup.rotation.z = Math.sin(elapsed * 6.5) * 0.08;
+          }
+        } else if (playerState.emoteType === 'cheer') {
+          const bounce = Math.abs(Math.sin(elapsed * 9.5));
+          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + bounce * 0.22;
+          playerRig.leftArm.rotation.x = -2.65 + Math.sin(elapsed * 11) * 0.28;
+          playerRig.rightArm.rotation.x = -2.65 + Math.cos(elapsed * 11) * 0.28;
+          playerRig.leftArm.rotation.z = 0.28;
+          playerRig.rightArm.rotation.z = -0.28;
+          if (playerRig.headGroup) {
+            playerRig.headGroup.rotation.x = -0.14;
+          }
+        } else if (playerState.emoteType === 'dance') {
+          const groove = Math.sin(elapsed * 8.2);
+          const doubleBeat = Math.abs(Math.sin(elapsed * 8.2));
+          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + doubleBeat * 0.14;
+          playerRig.bodyGroup.rotation.z = groove * 0.16;
+          playerRig.bodyGroup.rotation.y = Math.cos(elapsed * 4.1) * 0.24;
+          playerRig.leftArm.rotation.x = -1.35 + groove * 0.72;
+          playerRig.rightArm.rotation.x = -1.35 - groove * 0.72;
+          playerRig.leftArm.rotation.z = 0.38 + groove * 0.22;
+          playerRig.rightArm.rotation.z = -0.38 + groove * 0.22;
+          playerRig.leftLeg.rotation.x = groove * 0.28;
+          playerRig.rightLeg.rotation.x = -groove * 0.28;
+          if (playerRig.headGroup) {
+            playerRig.headGroup.rotation.z = -groove * 0.12;
+          }
+        } else if (playerState.emoteType === 'highfive') {
+          const p = 1 - Math.max(0, playerState.emoteTimer) / 1.45;
+          const slapArc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + slapArc * 0.18;
+          playerRig.rightArm.rotation.x = -2.35 * slapArc;
+          playerRig.rightArm.rotation.z = -0.18 * slapArc;
+          playerRig.bodyGroup.rotation.x = 0.14 * slapArc;
+        }
+        if (playerState.emoteTimer <= 0) {
+          playerState.emoteType = 'none';
+          setActiveEmote('none');
+          if (playerRig.headGroup) playerRig.headGroup.rotation.z = 0;
+        }
+      } else if (playerRig.headGroup) {
+        playerRig.headGroup.rotation.z = THREE.MathUtils.damp(playerRig.headGroup.rotation.z, 0, 10, dt);
       }
 
       // Kick leg swing animation
@@ -13652,8 +14178,10 @@ export function EraVerse() {
 
       if (playerState.waveTimer > 0) {
         playerState.waveTimer -= dt;
-        playerRig.rightArm.rotation.x = -2.5;
-        playerRig.rightArm.rotation.z = Math.sin(elapsed * 14) * 0.35 - 0.3;
+        if (playerState.emoteType === 'none') {
+          playerRig.rightArm.rotation.x = -2.5;
+          playerRig.rightArm.rotation.z = Math.sin(elapsed * 14) * 0.35 - 0.3;
+        }
       }
 
       // ============================================================================
@@ -14681,51 +15209,6 @@ export function EraVerse() {
         }
       }
 
-      // Dynamic Pop-Up Era Gems (💎) & Era Dollars (💵) Collection & Respawn Loop
-      if (!activeInteriorBuilding) {
-        crystalObjs.forEach((co, idx) => {
-          if (co.collected) {
-            co.respawnTimer -= dt;
-            if (co.respawnTimer <= 0) {
-              co.collected = false;
-              co.popScale = 0.05;
-              co.group.visible = true;
-              // Slightly randomize position around its spawn zone so pop-ups feel dynamic
-              const baseLoc = spawnLocations[idx % spawnLocations.length];
-              co.group.position.x = baseLoc.x + (Math.random() - 0.5) * 6;
-              co.group.position.z = baseLoc.z + (Math.random() - 0.5) * 6;
-            }
-            return;
-          }
-
-          co.popScale = THREE.MathUtils.damp(co.popScale, 1.0, 9, dt);
-          co.group.scale.setScalar(co.popScale);
-          co.mesh.rotation.y = elapsed * 2.2;
-          co.ring.scale.setScalar(0.9 + Math.sin(elapsed * 4 + idx) * 0.12);
-          co.group.position.y = co.baseY + Math.sin(elapsed * 3.2 + idx) * 0.22;
-
-          const dist = Math.hypot(
-            playerState.x - co.group.position.x,
-            playerState.z - co.group.position.z
-          );
-          if (dist < 2.35) {
-            co.collected = true;
-            co.group.visible = false;
-            co.respawnTimer = 6.5 + Math.random() * 5.5;
-            soundEngine.playCrystalCollect();
-            setCrystalsCollected((c) => c + 1);
-
-            if (co.kind === 'gem') {
-              awardPlayerCurrencyRef.current(0, co.amount, 30);
-              showToast(`💎 +${co.amount} Era Gems Collected!`, 'Walk around campus to collect more popping Era Gems!', '#EC4899');
-            } else {
-              awardPlayerCurrencyRef.current(co.amount, 0, 30);
-              showToast(`💵 +$${co.amount} Era Dollars Collected!`, 'Spend your Era Dollars & Era Gems in EraSHOP!', '#10B981');
-            }
-          }
-        });
-      }
-
       // Autonomous IELTS 1, IELTS 2 & Teacher Jan Natural Campus & Classroom Activities
       let closestNpc: IeltsCharacterProfile | null = null;
       let closestNpcDist = 5.4;
@@ -15022,13 +15505,65 @@ export function EraVerse() {
           }
         }
 
-        //Locomotion & Limb Animation for Exterior NPCs
-        if (npc.pauseTimer > 0) {
+        // Locomotion, Smooth Turning, Idle Breathing & Friendly Approach Greetings for Exterior NPCs
+        if (npc.greetCooldown > 0) npc.greetCooldown -= dt;
+        if (npc.greetWaveTimer > 0) npc.greetWaveTimer -= dt;
+        if (npc.emoteTimer > 0) {
+          npc.emoteTimer -= dt;
+          if (npc.emoteTimer <= 0) npc.emoteType = 'none';
+        }
+
+        const distToPlayerNpc = !activeInteriorBuilding
+          ? Math.hypot(playerState.x - npc.rig.root.position.x, playerState.z - npc.rig.root.position.z)
+          : 999;
+
+        const isBusyInSport =
+          npc.activity === 'football' ||
+          npc.activity === 'tennis' ||
+          npc.activity === 'entering_door' ||
+          npc.activity === 'exiting_door';
+
+        const isGreetingPlayer =
+          !activeInteriorBuilding &&
+          !isBusyInSport &&
+          playerState.y < 10 &&
+          (distToPlayerNpc < 5.4 || npc.emoteTimer > 0 || npc.greetWaveTimer > 0);
+
+        if (isGreetingPlayer && distToPlayerNpc < 5.2 && npc.greetCooldown <= 0 && npc.emoteType === 'none') {
+          npc.greetWaveTimer = 2.1;
+          npc.greetCooldown = 28 + (idx % 5) * 4;
+          if (npc.chatCooldown <= 0 && distToPlayerNpc < 4.8) {
+            const greetLines = [
+              `Hi ${playerProfileRef.current.name.split(' ')[0]}! Nice to see you! 👋`,
+              `Hello! How is your English practice going? 😊`,
+              `Hey there! Want to chat in English?`,
+              `Hi! Great day on the EraVerse campus! ☀️`
+            ];
+            attachSpeechBubble(npc.rig.root, npc.profile.name, greetLines[idx % greetLines.length], false);
+            npc.chatCooldown = 22 + (idx % 4) * 5;
+          }
+        }
+
+        let desiredNpcRotY = npc.smoothRotY;
+        let isNpcWalking = false;
+
+        if (isGreetingPlayer) {
+          desiredNpcRotY = Math.atan2(
+            playerState.x - npc.rig.root.position.x,
+            playerState.z - npc.rig.root.position.z
+          );
+          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
+          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, dt);
+          if (npc.emoteType === 'none' && npc.greetWaveTimer <= 0) {
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, dt);
+          }
+        } else if (npc.pauseTimer > 0) {
           npc.pauseTimer -= dt;
-          npc.rig.leftLeg.rotation.x *= 0.85;
-          npc.rig.rightLeg.rotation.x *= 0.85;
-          npc.rig.leftArm.rotation.x *= 0.85;
-          npc.rig.rightArm.rotation.x *= 0.85;
+          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
+          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, dt);
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, dt);
         } else {
           const dx = npc.targetX - npc.rig.root.position.x;
           const dz = npc.targetZ - npc.rig.root.position.z;
@@ -15072,25 +15607,78 @@ export function EraVerse() {
 
             if (!blockedNpcX) npc.rig.root.position.x = nextX;
             if (!blockedNpcZ) npc.rig.root.position.z = nextZ;
-            npc.rig.root.rotation.y = npc.activity === 'tennis' ? Math.PI : ang;
-            npc.walkPhase += dt * (npc.activity === 'football' ? 10.2 : 7.8);
-            const sw = Math.sin(npc.walkPhase) * (npc.activity === 'football' ? 0.58 : 0.45);
-            npc.rig.leftLeg.rotation.x = sw;
-            npc.rig.rightLeg.rotation.x = -sw;
-            npc.rig.leftArm.rotation.x = -sw * 0.65;
-            npc.rig.rightArm.rotation.x = sw * 0.65;
+            desiredNpcRotY = npc.activity === 'tennis' ? Math.PI : ang;
+            isNpcWalking = !blockedNpcX || !blockedNpcZ;
+            npc.walkPhase += dt * (npc.activity === 'football' ? 10.2 : 7.6);
+            const sw = Math.sin(npc.walkPhase) * (npc.activity === 'football' ? 0.58 : 0.44);
+            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, sw, 14, dt);
+            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, -sw, 14, dt);
+            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, -sw * 0.68, 14, dt);
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, sw * 0.68, 14, dt);
+            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, sw * 0.14, 10, dt);
           } else {
-            npc.rig.leftLeg.rotation.x *= 0.82;
-            npc.rig.rightLeg.rotation.x *= 0.82;
-            npc.rig.leftArm.rotation.x *= 0.82;
-            npc.rig.rightArm.rotation.x *= 0.82;
+            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
+            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
+            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, dt);
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, dt);
+            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, 0, 8, dt);
             if (npc.activity === 'tennis') {
-              npc.rig.root.rotation.y = Math.PI; // Face the tennis net
+              desiredNpcRotY = Math.PI;
             }
           }
         }
 
-        // Apply Football Kick / Goal Celebration or Tennis Forehand Swing overrides
+        // Smooth shortest-angle NPC rotation (zero robotic snapping)
+        let rotDelta = desiredNpcRotY - npc.smoothRotY;
+        while (rotDelta > Math.PI) rotDelta -= Math.PI * 2;
+        while (rotDelta < -Math.PI) rotDelta += Math.PI * 2;
+        npc.smoothRotY += rotDelta * Math.min(1, dt * 8.5);
+        npc.rig.root.rotation.y = npc.smoothRotY;
+
+        // Subtle idle breathing, stride bob & natural head turns
+        const npcBreath = Math.sin(elapsed * 2.1 + npc.breathPhase) * 0.018;
+        const npcStrideBob = isNpcWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.045 : npcBreath;
+        npc.rig.hipsGroup.position.y = THREE.MathUtils.damp(
+          npc.rig.hipsGroup.position.y,
+          npc.rig.defaultHipsY + npcStrideBob,
+          12,
+          dt
+        );
+        if (npc.rig.headGroup) {
+          let targetHeadY = isNpcWalking ? 0 : Math.sin(elapsed * 0.85 + npc.breathPhase) * 0.24;
+          if (distToPlayerNpc < 7.5 && !isBusyInSport) {
+            let relHead = Math.atan2(playerState.x - npc.rig.root.position.x, playerState.z - npc.rig.root.position.z) - npc.smoothRotY;
+            while (relHead > Math.PI) relHead -= Math.PI * 2;
+            while (relHead < -Math.PI) relHead += Math.PI * 2;
+            targetHeadY = THREE.MathUtils.clamp(relHead * 0.7, -0.55, 0.55);
+          }
+          npc.rig.headGroup.rotation.y = THREE.MathUtils.damp(npc.rig.headGroup.rotation.y, targetHeadY, 7, dt);
+        }
+
+        // Apply Social Emotes (Wave, Cheer, High-Five) & Sports Action Overrides
+        if (npc.emoteType === 'highfive' && npc.emoteTimer > 0) {
+          const p = 1 - Math.max(0, npc.emoteTimer) / 1.45;
+          const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+          npc.rig.hipsGroup.position.y = npc.rig.defaultHipsY + arc * 0.18;
+          npc.rig.rightArm.rotation.x = -2.35 * arc;
+          npc.rig.rightArm.rotation.z = -0.18 * arc;
+        } else if (npc.emoteType === 'cheer' && npc.emoteTimer > 0) {
+          npc.rig.hipsGroup.position.y = npc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.2;
+          npc.rig.leftArm.rotation.x = -2.55 + Math.sin(elapsed * 11 + idx) * 0.25;
+          npc.rig.rightArm.rotation.x = -2.55 + Math.cos(elapsed * 11 + idx) * 0.25;
+          npc.rig.leftArm.rotation.z = 0.24;
+          npc.rig.rightArm.rotation.z = -0.24;
+        } else if ((npc.greetWaveTimer > 0 || npc.emoteType === 'wave') && npc.swingTimer <= 0) {
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.4, 12, dt);
+          npc.rig.rightArm.rotation.z = Math.sin(elapsed * 12.5 + idx) * 0.34 - 0.28;
+          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, dt);
+        } else {
+          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, dt);
+          if (npc.swingTimer <= 0) {
+            npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, -0.05, 8, dt);
+          }
+        }
+
         if (npc.kickTimer > 0) {
           npc.rig.rightLeg.rotation.x = -1.25 * Math.sin((npc.kickTimer / 0.55) * Math.PI);
           npc.rig.leftArm.rotation.x = -0.65;
@@ -15098,8 +15686,6 @@ export function EraVerse() {
         if (npc.swingTimer > 0) {
           npc.rig.rightArm.rotation.x = -1.85 * Math.sin((npc.swingTimer / 0.42) * Math.PI);
           npc.rig.rightArm.rotation.z = 0.35;
-        } else {
-          npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, 0, 8, dt);
         }
 
         if (npc.activity === 'football' && keeperGoalCooldown > 1.1) {
@@ -15109,13 +15695,12 @@ export function EraVerse() {
         }
 
         if (!activeInteriorBuilding && npc.rig.root.visible) {
-          const dToPlayer = Math.hypot(
-            playerState.x - npc.rig.root.position.x,
-            playerState.z - npc.rig.root.position.z
-          );
-          if (dToPlayer < closestNpcDist) {
-            closestNpcDist = dToPlayer;
+          if (distToPlayerNpc < closestNpcDist) {
+            closestNpcDist = distToPlayerNpc;
             closestNpc = npc.profile;
+          }
+          if (clickedCharacterRef.current && clickedCharacterRef.current.id === npc.profile.id && distToPlayerNpc > 18) {
+            setClickedCharacter(null);
           }
         }
       });
@@ -15124,21 +15709,52 @@ export function EraVerse() {
       if (activeInteriorBuilding) {
         interiorNpcActors.forEach((inpc, idx) => {
           inpc.timer -= dt;
+          if (inpc.greetCooldown > 0) inpc.greetCooldown -= dt;
+          if (inpc.greetWaveTimer > 0) inpc.greetWaveTimer -= dt;
+          if (inpc.emoteTimer > 0) {
+            inpc.emoteTimer -= dt;
+            if (inpc.emoteTimer <= 0) inpc.emoteType = 'none';
+          }
+          const worldNpcX = INTERIOR_ORIGIN.x + inpc.rig.root.position.x;
+          const worldNpcZ = INTERIOR_ORIGIN.z + inpc.rig.root.position.z;
+          const dToPlayer = Math.hypot(playerState.x - worldNpcX, playerState.z - worldNpcZ);
+
           if (inpc.role === 'seated_student') {
-            // Seated students sit directly on their chair facing the chalkboard, take notes, and raise their hand
+            // Seated students sit directly on their chair facing the chalkboard, take notes, and wave/raise hand
             inpc.rig.root.position.y = 0;
-            inpc.rig.hipsGroup.position.y = 0.56;
+            inpc.rig.hipsGroup.position.y = 0.56 + Math.sin(elapsed * 2.2 + idx) * 0.012;
             inpc.rig.vehicleGroup.visible = false;
             inpc.rig.leftLeg.rotation.x = -1.12;
             inpc.rig.rightLeg.rotation.x = -1.12;
-            inpc.rig.root.rotation.y = Math.PI + Math.sin(elapsed * 1.2 + idx) * 0.08;
-            if (inpc.handRaiseTimer > 0) {
+            inpc.rig.root.rotation.y = Math.PI + Math.sin(elapsed * 1.2 + idx) * 0.06;
+            if (inpc.rig.headGroup && dToPlayer < 5.0) {
+              let relHead = Math.atan2(playerState.x - worldNpcX, playerState.z - worldNpcZ) - inpc.rig.root.rotation.y;
+              while (relHead > Math.PI) relHead -= Math.PI * 2;
+              while (relHead < -Math.PI) relHead += Math.PI * 2;
+              inpc.rig.headGroup.rotation.y = THREE.MathUtils.damp(
+                inpc.rig.headGroup.rotation.y,
+                THREE.MathUtils.clamp(relHead * 0.55, -0.5, 0.5),
+                6,
+                dt
+              );
+            } else if (inpc.rig.headGroup) {
+              inpc.rig.headGroup.rotation.y = THREE.MathUtils.damp(inpc.rig.headGroup.rotation.y, 0, 5, dt);
+            }
+            if (inpc.emoteType === 'highfive' && inpc.emoteTimer > 0) {
+              const p = 1 - Math.max(0, inpc.emoteTimer) / 1.45;
+              const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+              inpc.rig.rightArm.rotation.x = -2.2 * arc;
+              inpc.rig.rightArm.rotation.z = -0.2 * arc;
+            } else if (inpc.greetWaveTimer > 0 || inpc.emoteType === 'wave') {
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.35, 10, dt);
+              inpc.rig.rightArm.rotation.z = Math.sin(elapsed * 12 + idx) * 0.3 - 0.25;
+            } else if (inpc.handRaiseTimer > 0) {
               inpc.handRaiseTimer -= dt;
               inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 2.65, 8, dt);
               inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -0.25, 8, dt);
             } else {
               inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 0, 6, dt);
-              inpc.rig.rightArm.rotation.x = Math.sin(elapsed * 4.5 + idx) * 0.15 - 0.35; // Note-taking motion
+              inpc.rig.rightArm.rotation.x = Math.sin(elapsed * 4.5 + idx) * 0.15 - 0.35;
               if (inpc.timer <= 0) {
                 inpc.timer = 7 + Math.random() * 9;
                 if (Math.random() < 0.45) {
@@ -15154,7 +15770,7 @@ export function EraVerse() {
               }
             }
           } else {
-            // Roaming classmates walking IN through the room door, moving around the room, and walking OUT the door
+            // Roaming classmates walking IN through the room door, greeting player smoothly, and walking OUT
             if (inpc.state === 'outside_wait') {
               inpc.rig.root.visible = false;
               if (inpc.timer <= 0) {
@@ -15169,69 +15785,102 @@ export function EraVerse() {
             }
 
             inpc.rig.root.visible = true;
-            const dx = inpc.targetX - inpc.rig.root.position.x;
-            const dz = inpc.targetZ - inpc.rig.root.position.z;
-            const dist = Math.hypot(dx, dz);
+            const isInteriorGreeting = dToPlayer < 4.5 || inpc.emoteTimer > 0 || inpc.greetWaveTimer > 0;
+            if (isInteriorGreeting && dToPlayer < 4.4 && inpc.greetCooldown <= 0 && inpc.emoteType === 'none') {
+              inpc.greetWaveTimer = 2.0;
+              inpc.greetCooldown = 26 + idx * 4;
+            }
 
-            if (dist > 0.35) {
-              const ang = Math.atan2(dx, dz);
-              const nextLocalX = inpc.rig.root.position.x + Math.sin(ang) * 3.2 * dt;
-              const nextLocalZ = inpc.rig.root.position.z + Math.cos(ang) * 3.2 * dt;
-              const nextWorldX = INTERIOR_ORIGIN.x + nextLocalX;
-              const nextWorldZ = INTERIOR_ORIGIN.z + nextLocalZ;
-              const curWorldX = INTERIOR_ORIGIN.x + inpc.rig.root.position.x;
-              const curWorldZ = INTERIOR_ORIGIN.z + inpc.rig.root.position.z;
-
-              const dPlayerNext = (nextWorldX - playerState.x) * (nextWorldX - playerState.x) + (nextWorldZ - playerState.z) * (nextWorldZ - playerState.z);
-              const dPlayerCur = (curWorldX - playerState.x) * (curWorldX - playerState.x) + (curWorldZ - playerState.z) * (curWorldZ - playerState.z);
-
-              if (!(dPlayerNext < 0.92 * 0.92 && dPlayerNext < dPlayerCur)) {
-                inpc.rig.root.position.x = nextLocalX;
-                inpc.rig.root.position.z = nextLocalZ;
-              }
-              inpc.rig.root.rotation.y = ang;
-              inpc.walkPhase += dt * 7.2;
-              const sw = Math.sin(inpc.walkPhase) * 0.42;
-              inpc.rig.leftLeg.rotation.x = sw;
-              inpc.rig.rightLeg.rotation.x = -sw;
-              inpc.rig.leftArm.rotation.x = -sw * 0.55;
-              inpc.rig.rightArm.rotation.x = sw * 0.55;
+            let desiredIntRotY = inpc.smoothRotY;
+            if (isInteriorGreeting) {
+              desiredIntRotY = Math.atan2(playerState.x - worldNpcX, playerState.z - worldNpcZ);
+              inpc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.leftLeg.rotation.x, 0, 10, dt);
+              inpc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.rightLeg.rotation.x, 0, 10, dt);
+              inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, 0, 10, dt);
             } else {
-              inpc.rig.leftLeg.rotation.x *= 0.8;
-              inpc.rig.rightLeg.rotation.x *= 0.8;
-              inpc.rig.leftArm.rotation.x *= 0.8;
-              inpc.rig.rightArm.rotation.x *= 0.8;
+              const dx = inpc.targetX - inpc.rig.root.position.x;
+              const dz = inpc.targetZ - inpc.rig.root.position.z;
+              const dist = Math.hypot(dx, dz);
 
-              if (inpc.state === 'walking_in') {
-                inpc.state = 'at_spot';
-                inpc.timer = 6.5 + Math.random() * 6.0;
-                inpc.rig.root.rotation.y = Math.PI;
-              } else if (inpc.state === 'at_spot') {
-                if (inpc.timer <= 0) {
-                  if (Math.random() < 0.48) {
-                    inpc.targetX = (Math.random() - 0.5) * 8.5;
-                    inpc.targetZ = 4.2 + Math.random() * 4.2;
-                    inpc.timer = 5.5 + Math.random() * 4.5;
-                  } else {
-                    // Head out the exit door
-                    inpc.state = 'walking_out';
-                    inpc.targetX = (Math.random() - 0.5) * 0.8;
-                    inpc.targetZ = 12.8;
-                    inpc.timer = 6.5;
-                  }
+              if (dist > 0.35) {
+                const ang = Math.atan2(dx, dz);
+                const nextLocalX = inpc.rig.root.position.x + Math.sin(ang) * 3.2 * dt;
+                const nextLocalZ = inpc.rig.root.position.z + Math.cos(ang) * 3.2 * dt;
+                const nextWorldX = INTERIOR_ORIGIN.x + nextLocalX;
+                const nextWorldZ = INTERIOR_ORIGIN.z + nextLocalZ;
+
+                const dPlayerNext = (nextWorldX - playerState.x) * (nextWorldX - playerState.x) + (nextWorldZ - playerState.z) * (nextWorldZ - playerState.z);
+                const dPlayerCur = (worldNpcX - playerState.x) * (worldNpcX - playerState.x) + (worldNpcZ - playerState.z) * (worldNpcZ - playerState.z);
+
+                if (!(dPlayerNext < 0.92 * 0.92 && dPlayerNext < dPlayerCur)) {
+                  inpc.rig.root.position.x = nextLocalX;
+                  inpc.rig.root.position.z = nextLocalZ;
                 }
-              } else if (inpc.state === 'walking_out') {
-                inpc.state = 'outside_wait';
-                inpc.rig.root.visible = false;
-                inpc.timer = 3.5 + Math.random() * 4.5;
+                desiredIntRotY = ang;
+                inpc.walkPhase += dt * 7.2;
+                const sw = Math.sin(inpc.walkPhase) * 0.42;
+                inpc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.leftLeg.rotation.x, sw, 14, dt);
+                inpc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.rightLeg.rotation.x, -sw, 14, dt);
+                inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, -sw * 0.58, 14, dt);
+                inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, sw * 0.58, 14, dt);
+                inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.abs(Math.sin(inpc.walkPhase)) * 0.04;
+              } else {
+                inpc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.leftLeg.rotation.x, 0, 10, dt);
+                inpc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.rightLeg.rotation.x, 0, 10, dt);
+                inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, 0, 10, dt);
+                inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, 0, 10, dt);
+                inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.sin(elapsed * 2.1 + idx) * 0.015;
+
+                if (inpc.state === 'walking_in') {
+                  inpc.state = 'at_spot';
+                  inpc.timer = 6.5 + Math.random() * 6.0;
+                  desiredIntRotY = Math.PI;
+                } else if (inpc.state === 'at_spot') {
+                  if (inpc.timer <= 0) {
+                    if (Math.random() < 0.48) {
+                      inpc.targetX = (Math.random() - 0.5) * 8.5;
+                      inpc.targetZ = 4.2 + Math.random() * 4.2;
+                      inpc.timer = 5.5 + Math.random() * 4.5;
+                    } else {
+                      inpc.state = 'walking_out';
+                      inpc.targetX = (Math.random() - 0.5) * 0.8;
+                      inpc.targetZ = 12.8;
+                      inpc.timer = 6.5;
+                    }
+                  }
+                } else if (inpc.state === 'walking_out') {
+                  inpc.state = 'outside_wait';
+                  inpc.rig.root.visible = false;
+                  inpc.timer = 3.5 + Math.random() * 4.5;
+                }
               }
+            }
+
+            let intRotDiff = desiredIntRotY - inpc.smoothRotY;
+            while (intRotDiff > Math.PI) intRotDiff -= Math.PI * 2;
+            while (intRotDiff < -Math.PI) intRotDiff += Math.PI * 2;
+            inpc.smoothRotY += intRotDiff * Math.min(1, dt * 8.5);
+            inpc.rig.root.rotation.y = inpc.smoothRotY;
+
+            if (inpc.emoteType === 'highfive' && inpc.emoteTimer > 0) {
+              const p = 1 - Math.max(0, inpc.emoteTimer) / 1.45;
+              const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+              inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + arc * 0.16;
+              inpc.rig.rightArm.rotation.x = -2.35 * arc;
+              inpc.rig.rightArm.rotation.z = -0.18 * arc;
+            } else if (inpc.emoteType === 'cheer' && inpc.emoteTimer > 0) {
+              inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.18;
+              inpc.rig.leftArm.rotation.x = -2.5;
+              inpc.rig.rightArm.rotation.x = -2.5;
+            } else if (inpc.greetWaveTimer > 0 || inpc.emoteType === 'wave') {
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.4, 12, dt);
+              inpc.rig.rightArm.rotation.z = Math.sin(elapsed * 12 + idx) * 0.34 - 0.28;
+            } else {
+              inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 0, 8, dt);
             }
           }
 
           if (inpc.rig.root.visible) {
-            const worldNpcX = INTERIOR_ORIGIN.x + inpc.rig.root.position.x;
-            const worldNpcZ = INTERIOR_ORIGIN.z + inpc.rig.root.position.z;
-            const dToPlayer = Math.hypot(playerState.x - worldNpcX, playerState.z - worldNpcZ);
             if (dToPlayer < closestNpcDist) {
               closestNpcDist = dToPlayer;
               closestNpc = inpc.profile;
@@ -15243,20 +15892,20 @@ export function EraVerse() {
       let closestFacEmp: FacultyEmployeeProfile | null = null;
       if (activeInteriorBuilding && activeInteriorBuilding.id === 'faculty_hq') {
         const facultyWaypoints = [
-          { x: -1.15, z: -6.8 },
-          { x: 1.15, z: -6.8 },
-          { x: -1.15, z: -2.4 },
-          { x: 1.15, z: -2.4 },
-          { x: -1.15, z: 2.2 },
-          { x: 1.15, z: 2.2 },
-          { x: -1.15, z: 7.4 },
-          { x: 1.15, z: 7.4 },
-          { x: -4.8, z: 8.6 },
-          { x: 4.8, z: 8.6 },
-          { x: -7.8, z: 8.8 },
-          { x: 7.8, z: 8.8 }
+          { x: -2.4, z: -15.5 },
+          { x: 2.4, z: -15.5 },
+          { x: -2.8, z: -8.7 },
+          { x: 2.8, z: -8.7 },
+          { x: -2.6, z: -0.9 },
+          { x: 2.6, z: -0.9 },
+          { x: -2.8, z: 6.9 },
+          { x: 2.8, z: 6.9 },
+          { x: -4.2, z: 14.8 },
+          { x: 4.2, z: 14.8 },
+          { x: -12.2, z: -0.9 },
+          { x: 12.2, z: -0.9 }
         ];
-        let minFacDist = 3.8;
+        let minFacDist = 4.4;
         facultyNpcActors.forEach((fa, fIdx) => {
           if (fa.isWalker) {
             // Natural office roaming around the room: walking along the central avenue, front door concourse & back analytics wall
@@ -15351,7 +16000,8 @@ export function EraVerse() {
             if (Math.random() < 0.35 && fa.employee.speechBubbles.length > 0) {
               const line = fa.employee.speechBubbles[fa.bubbleIndex % fa.employee.speechBubbles.length];
               fa.bubbleIndex++;
-              attachSpeechBubble(fa.rig.root, fa.employee.name, line, false);
+              const stationTitle = getFacultyStationMeta(fa.employee).title;
+              attachSpeechBubble(fa.rig.root, stationTitle, line, false);
             }
           }
 
@@ -15614,7 +16264,7 @@ export function EraVerse() {
 
         const maxInteriorCamY =
           activeInteriorBuilding?.id === 'faculty_hq'
-            ? 6.65
+            ? 8.85
             : activeInteriorBuilding
             ? 10.1
             : 125.0;
@@ -15655,8 +16305,8 @@ export function EraVerse() {
             }
           }
         } else if (activeInteriorBuilding) {
-          const maxWallX = activeInteriorBuilding.id === 'faculty_hq' ? 14.2 : 15.2;
-          const maxWallZ = activeInteriorBuilding.id === 'faculty_hq' ? 12.2 : 13.45;
+          const maxWallX = activeInteriorBuilding.id === 'faculty_hq' ? 23.0 : 15.2;
+          const maxWallZ = activeInteriorBuilding.id === 'faculty_hq' ? 20.0 : 13.45;
           _desiredCamPos.x = Math.max(INTERIOR_ORIGIN.x - maxWallX, Math.min(INTERIOR_ORIGIN.x + maxWallX, _desiredCamPos.x));
           _desiredCamPos.z = Math.max(INTERIOR_ORIGIN.z - maxWallZ, Math.min(INTERIOR_ORIGIN.z + maxWallZ, _desiredCamPos.z));
         }
@@ -15853,21 +16503,9 @@ export function EraVerse() {
       <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         {/* Left Scrollable Action & Wallet Strip */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-[calc(100vw-6.5rem)] sm:max-w-none pointer-events-auto">
-          {/* Compact Wallet: Era Gems & Era Dollar (Shows ∞ for Admin Teacher Jan) */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 bg-slate-950/95 border border-white/15 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-xl shrink-0">
-            <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-xl bg-pink-500/15 border border-pink-400/35">
-              <span className="text-sm sm:text-base leading-none">💎</span>
-              <div className="flex flex-col">
-                <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-pink-300 leading-none">
-                  Era Gems
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white leading-tight tabular-nums whitespace-nowrap">
-                  {isSuperAdminTeacherJan || eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35">
+          {/* Compact Wallet: Era Dollar (Shows $∞ for Admin Teacher Jan) */}
+          <div className="flex items-center bg-slate-950/95 border border-white/15 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2 text-white shadow-xl shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35">
               <span className="text-sm sm:text-base leading-none">💵</span>
               <div className="flex flex-col">
                 <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-emerald-300 leading-none">
@@ -16071,7 +16709,7 @@ export function EraVerse() {
         </div>
       </div>
 
-      {/* 2B. SPORTS PARK SIDE ACTIONS HUD (KICK, JUMP, HIT, CROUCH + LIVE MATCH SCOREBOARD) */}
+      {/* 2B. SPORTS PARK SIDE ACTIONS HUD (EMOTES, KICK, JUMP, HIT, CROUCH + LIVE MATCH SCOREBOARD) */}
       <SportsSideActionsHud
         inSportsZone={inSportsZone}
         footballGoals={footballGoals}
@@ -16079,6 +16717,7 @@ export function EraVerse() {
         pickleballScore={pickleballScore}
         aiPickleballScore={aiPickleballScore}
         isCrouching={isCrouching}
+        activeEmote={activeEmote}
         zoomSliderValue={zoomSliderValue}
         onZoomChange={(val) => {
           setZoomSliderValue(val);
@@ -16088,19 +16727,40 @@ export function EraVerse() {
         onJump={() => gameActionsRef.current?.triggerJump()}
         onHit={() => gameActionsRef.current?.triggerHit()}
         onToggleCrouch={() => gameActionsRef.current?.toggleCrouch()}
+        onTriggerEmote={(emote) => gameActionsRef.current?.triggerEmote(emote)}
       />
 
-      {/* 2C. PROXIMITY ENGLISH-ONLY CHAT (OPENED ON-DEMAND VIA TOP CHAT ICON) */}
+      {/* 2B-2. CLICKED CHARACTER INTERACTION CARD (CHAT, WAVE, HIGH-FIVE) */}
+      {clickedCharacter && !showChatModal && !activeBuildingModal && !showFacultyModal && (
+        <CharacterInteractionCard
+          character={clickedCharacter}
+          onChat={() => {
+            soundEngine.playUiClick();
+            setNearCharacterPrompt(clickedCharacter);
+            setShowChatModal(true);
+          }}
+          onWave={() => {
+            gameActionsRef.current?.interactWithCharacter(clickedCharacter.id, 'wave');
+          }}
+          onHighFive={() => {
+            gameActionsRef.current?.interactWithCharacter(clickedCharacter.id, 'highfive');
+          }}
+          onClose={() => setClickedCharacter(null)}
+        />
+      )}
+
+      {/* 2C. PROXIMITY ENGLISH-ONLY CHAT (OPENED ON-DEMAND VIA TOP CHAT ICON OR CHARACTER CARD) */}
       {showChatModal && (
         <ProximityEnglishChat
-          nearbyPartner={nearCharacterPrompt}
+          nearbyPartner={clickedCharacter || nearCharacterPrompt}
           playerName={playerProfile.name}
           messages={chatMessages}
           englishWarning={englishWarning}
           canSwitchCharacter={canSwitchCharacter}
           onSendMessage={handleSendProximityChat}
           onSelectPartnerCharacter={() => {
-            if (nearCharacterPrompt) handleSelectCharacter(nearCharacterPrompt);
+            const target = clickedCharacter || nearCharacterPrompt;
+            if (target) handleSelectCharacter(target);
           }}
           onClose={() => setShowChatModal(false)}
         />
@@ -17054,32 +17714,35 @@ export function EraVerse() {
           </div>
         )}
 
-      {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && (
-        <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
-          <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
-            <div className="min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
-                ERA FACULTY • {nearFacultyEmployee.departmentLabel}
+      {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && (() => {
+        const station = getFacultyStationMeta(nearFacultyEmployee);
+        return (
+          <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+            <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
+                  ERA FACULTY • {station.subtitle}
+                </div>
+                <div className="text-sm sm:text-base font-extrabold truncate">
+                  {station.title} Workstation
+                </div>
               </div>
-              <div className="text-sm sm:text-base font-extrabold truncate">
-                {nearFacultyEmployee.name} — {nearFacultyEmployee.jobTitle}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setSelectedFacultyEmployee(nearFacultyEmployee);
+                  setShowFacultyModal(true);
+                }}
+                className="min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Open (E)</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setSelectedFacultyEmployee(nearFacultyEmployee);
-                setShowFacultyModal(true);
-              }}
-              className="min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span>Open (E)</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {isSittingAtDesk && insideBuilding && (
         <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
