@@ -79,6 +79,63 @@ import {
   pickRandomCaughtFish,
   type FishSpeciesSpec
 } from '../components/EraFishingClubModal';
+import {
+  checkTodayRealExamSubmission,
+  COMPANION_PETS,
+  DailyQuestItem,
+  DailyQuestState,
+  DEFAULT_DORM_STATE,
+  DEFAULT_LIFE_PROFILE,
+  DORM_FURNITURE_CATALOG,
+  DormFurnitureType,
+  DormThemeId,
+  generateDailyQuests,
+  getClassroomBuildingForLevel,
+  getLocalDateKey,
+  getYesterdayDateKey,
+  inferCourseLevel,
+  loadDailyQuestState,
+  loadStudentDormState,
+  loadStudentLifeProfile,
+  PetSpeciesId,
+  saveDailyQuestState,
+  saveStudentDormState,
+  saveStudentLifeProfile,
+  StudentDormState,
+  StudentLifeProfile
+} from '../utils/eraverseQuestsAndLife';
+import { EraVerseSpatialAudio } from '../utils/eraverseSpatialAudio';
+import {
+  EraVerseMultiplayerClient,
+  LivePeerSummary,
+  RemotePeerSceneManager
+} from '../utils/eraverseMultiplayer';
+import {
+  buildCompanionPet3D,
+  CompanionPetRig,
+  createDynamicSkyAndAtmosphere,
+  createQuestBeacon3D,
+  DORM_THEME_PALETTES,
+  populateStudentDormItems,
+  SkyPresetMode,
+  updateCompanionPet
+} from '../utils/eraverseWorldUpgrades';
+import {
+  CAMPUS_FAST_TRAVEL_LANDMARKS,
+  ClassroomSprintModal,
+  CompanionPetModal,
+  DailyQuestsPanel,
+  EraVerseBottomDock,
+  EraVerseMinimapWidget,
+  FootballWordGoalModal,
+  StudyDormDecoratorPanel
+} from '../components/EraVerseUpgradesHud';
+import {
+  buildCampusMegaStadiumLandmark,
+  CAMPUS_MEGA_STADIUM_CENTER,
+  CAMPUS_MEGA_STADIUM_ENTRANCE
+} from '../utils/eraverseMegaStadium3D';
+import { EraVerseMegaStadiumModal } from '../components/EraVerseMegaStadiumModal';
 
 // ============================================================================
 // PROCEDURAL WEB AUDIO ENGINE + ROOM SONG SYNTHESIZER
@@ -587,8 +644,8 @@ const BUILDINGS: BuildingZone[] = [
   },
   {
     id: 'dashboard',
-    name: 'IELTS Academy',
-    shortSign: 'DASHBOARD HALL',
+    name: 'My Dashboard',
+    shortSign: 'MY DASHBOARD',
     x: 0,
     z: -50,
     w: 22,
@@ -1335,6 +1392,12 @@ export function EraVerse() {
     }) => void;
     setGraphicsQuality: (q: GraphicsQuality) => void;
     setSkyPreset: (mode: 'day' | 'sunset' | 'night') => void;
+    setDynamicSkyPreset: (mode: SkyPresetMode) => void;
+    fastTravelToLandmark: (landmarkId: string) => void;
+    setQuestBeaconTarget: (landmarkId: string | null) => void;
+    equipCompanionPet: (petId: PetSpeciesId | null, petName: string) => void;
+    refreshMyDormRoom: () => void;
+    broadcastMultiplayerChat: (text: string) => void;
     triggerJump: () => void;
     triggerWave: () => void;
     triggerEmote: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
@@ -1383,6 +1446,49 @@ export function EraVerse() {
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
   const [englishWarning, setEnglishWarning] = useState<string | null>(null);
   const [skyMode, setSkyMode] = useState<'day' | 'sunset' | 'night'>('day');
+  const [dynamicSkyPreset, setDynamicSkyPreset] = useState<SkyPresetMode>('noon');
+  const [ambientAudioOn, setAmbientAudioOn] = useState<boolean>(true);
+  const [showMinimapExpanded, setShowMinimapExpanded] = useState<boolean>(false);
+  const [showQuestsModal, setShowQuestsModal] = useState<boolean>(false);
+  const [showPetsModal, setShowPetsModal] = useState<boolean>(false);
+  const [showSprintModal, setShowSprintModal] = useState<boolean>(false);
+  const [showWordGoalModal, setShowWordGoalModal] = useState<boolean>(false);
+  const [showMegaStadiumModal, setShowMegaStadiumModal] = useState<boolean>(false);
+  const showMegaStadiumModalRef = useRef<boolean>(false);
+  showMegaStadiumModalRef.current = showMegaStadiumModal;
+  const megaStadiumExitCooldownRef = useRef<number>(0);
+  const [nearMegaStadium, setNearMegaStadium] = useState<boolean>(false);
+  const [webglContextLost, setWebglContextLost] = useState<boolean>(false);
+  const [livePeers, setLivePeers] = useState<LivePeerSummary[]>([]);
+  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [trackedQuestId, setTrackedQuestId] = useState<string | null>(null);
+
+  const studentCourseLevel = useMemo(
+    () => inferCourseLevel(userCourse || user?.displayName || ''),
+    [userCourse, user?.displayName]
+  );
+
+  const [lifeProfile, setLifeProfile] = useState<StudentLifeProfile>(DEFAULT_LIFE_PROFILE);
+  const lifeProfileRef = useRef<StudentLifeProfile>(lifeProfile);
+  lifeProfileRef.current = lifeProfile;
+
+  const [questState, setQuestState] = useState<DailyQuestState>(() =>
+    generateDailyQuests(getLocalDateKey(), 'IELTS')
+  );
+  const questStateRef = useRef<DailyQuestState>(questState);
+  questStateRef.current = questState;
+
+  const [dormState, setDormState] = useState<StudentDormState>(DEFAULT_DORM_STATE);
+  const dormStateRef = useRef<StudentDormState>(dormState);
+  dormStateRef.current = dormState;
+
+  const playerPosForMinimapRef = useRef<{ x: number; z: number; rotY: number }>({
+    x: 0,
+    z: 14,
+    rotY: Math.PI
+  });
+  const spatialAudioRef = useRef<EraVerseSpatialAudio | null>(null);
+
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
@@ -1834,6 +1940,348 @@ export function EraVerse() {
     };
   }, []);
 
+  // Load Persistent Daily Quests, Companion Pets & Study Room State (Firestore + Local Fallback)
+  useEffect(() => {
+    let active = true;
+    const uid = user?.uid;
+    (async () => {
+      const [loadedLife, loadedDorm] = await Promise.all([
+        loadStudentLifeProfile(uid),
+        loadStudentDormState(uid)
+      ]);
+      if (!active) return;
+      setLifeProfile(loadedLife);
+      setXp(loadedLife.campusXp);
+      setDormState(loadedDorm);
+      if (loadedLife.equippedPet) {
+        gameActionsRef.current?.equipCompanionPet(loadedLife.equippedPet, loadedLife.petName);
+      }
+
+      const loadedQuests = await loadDailyQuestState(
+        uid,
+        studentCourseLevel,
+        loadedLife.questStreak,
+        loadedLife.lastCompletedDate
+      );
+      if (!active) return;
+
+      // Sync real IELTS/Cambridge submissions for today automatically
+      const submittedToday = await checkTodayRealExamSubmission(uid);
+      if (!active) return;
+
+      let nextQuests = loadedQuests;
+      if (submittedToday) {
+        nextQuests = {
+          ...loadedQuests,
+          quests: loadedQuests.quests.map((q) =>
+            q.kind === 'academic_sync'
+              ? { ...q, progress: q.target, completed: true }
+              : q
+          )
+        };
+        saveDailyQuestState(uid, nextQuests);
+      }
+      setQuestState(nextQuests);
+      const firstUnfinished = nextQuests.quests.find((q) => !q.completed);
+      if (firstUnfinished) {
+        setTrackedQuestId(firstUnfinished.id);
+        gameActionsRef.current?.setQuestBeaconTarget(firstUnfinished.targetBuildingId);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, studentCourseLevel]);
+
+  const updateQuestProgressByKind = (
+    kind: 'academic_sync' | 'classroom_sprint' | 'campus_life',
+    incrementBy: number,
+    campusActivityMatch?: 'sky_cafe' | 'word_goal' | 'fishing_quiz'
+  ) => {
+    const current = questStateRef.current;
+    let changed = false;
+    const nextQuests = current.quests.map((q) => {
+      if (q.kind !== kind) return q;
+      if (campusActivityMatch && q.campusActivity && q.campusActivity !== campusActivityMatch) {
+        return q;
+      }
+      if (q.completed) return q;
+      changed = true;
+      const nextProg = Math.min(q.target, q.progress + incrementBy);
+      return {
+        ...q,
+        progress: nextProg,
+        completed: nextProg >= q.target
+      };
+    });
+    if (!changed) return;
+    const nextState: DailyQuestState = { ...current, quests: nextQuests };
+    setQuestState(nextState);
+    saveDailyQuestState(user?.uid, nextState);
+    const newlyCompleted = nextQuests.find(
+      (q, i) => q.completed && !current.quests[i]?.completed
+    );
+    if (newlyCompleted) {
+      spatialAudioRef.current?.playQuestFanfare();
+      showToast(
+        `Daily Quest Complete: ${newlyCompleted.title}`,
+        `Open Quests to claim +$${newlyCompleted.dollarReward} Era Dollars & +${newlyCompleted.xpReward} XP!`,
+        '#F59E0B'
+      );
+    }
+  };
+
+  const handleClaimDailyQuest = (questId: string) => {
+    const current = questStateRef.current;
+    const target = current.quests.find((q) => q.id === questId);
+    if (!target || !target.completed || target.claimed) return;
+
+    const nextQuests = current.quests.map((q) =>
+      q.id === questId ? { ...q, claimed: true } : q
+    );
+    const allDone = nextQuests.every((q) => q.claimed);
+    const todayKey = getLocalDateKey();
+    const yesterdayKey = getYesterdayDateKey();
+
+    let nextStreak = lifeProfileRef.current.questStreak;
+    let nextLastDate = lifeProfileRef.current.lastCompletedDate;
+    let streakBonusDollars = 0;
+    let streakBonusXp = 0;
+
+    if (allDone && !current.allClaimedBonusAwarded) {
+      nextStreak = nextLastDate === yesterdayKey ? nextStreak + 1 : nextLastDate === todayKey ? nextStreak : 1;
+      nextLastDate = todayKey;
+      streakBonusDollars = 15;
+      streakBonusXp = 40;
+    }
+
+    const totalDollars = target.dollarReward + streakBonusDollars;
+    const totalXp = target.xpReward + streakBonusXp;
+
+    const nextState: DailyQuestState = {
+      ...current,
+      quests: nextQuests,
+      allClaimedBonusAwarded: current.allClaimedBonusAwarded || allDone,
+      streak: nextStreak,
+      lastCompletedDate: nextLastDate
+    };
+    setQuestState(nextState);
+    saveDailyQuestState(user?.uid, nextState);
+
+    const nextLife: StudentLifeProfile = {
+      ...lifeProfileRef.current,
+      campusXp: lifeProfileRef.current.campusXp + totalXp,
+      questStreak: nextStreak,
+      lastCompletedDate: nextLastDate
+    };
+    setLifeProfile(nextLife);
+    saveStudentLifeProfile(user?.uid, nextLife);
+
+    awardPlayerCurrency(totalDollars, 0, totalXp);
+    spatialAudioRef.current?.playQuestFanfare();
+    showToast(
+      allDone
+        ? `All 3 Daily Quests Complete! (${nextStreak}-Day Streak)`
+        : `Quest Claimed: +$${totalDollars} & +${totalXp} XP`,
+      allDone
+        ? `Bonus +$${streakBonusDollars} Era Dollars & +${streakBonusXp} XP awarded!`
+        : target.title,
+      '#10B981'
+    );
+
+    const nextOpen = nextQuests.find((q) => !q.completed);
+    setTrackedQuestId(nextOpen ? nextOpen.id : null);
+    gameActionsRef.current?.setQuestBeaconTarget(nextOpen ? nextOpen.targetBuildingId : null);
+  };
+
+  const handleTrackQuest = (quest: DailyQuestItem) => {
+    setTrackedQuestId(quest.id);
+    gameActionsRef.current?.setQuestBeaconTarget(quest.targetBuildingId);
+    spatialAudioRef.current?.playFastTravelWhoosh();
+    setShowQuestsModal(false);
+    showToast(
+      `Golden Beacon Set: ${quest.targetLabel}`,
+      'Follow the golden light beam across campus or click Fast Travel on your minimap.',
+      '#F59E0B'
+    );
+  };
+
+  const handleLaunchQuestAction = (quest: DailyQuestItem) => {
+    setShowQuestsModal(false);
+    if (quest.kind === 'classroom_sprint') {
+      gameActionsRef.current?.fastTravelToLandmark(quest.targetBuildingId);
+      setShowSprintModal(true);
+    } else if (quest.kind === 'academic_sync') {
+      const cls = getClassroomBuildingForLevel(quest.courseLevel);
+      navigate(cls.route);
+    } else if (quest.campusActivity === 'word_goal') {
+      gameActionsRef.current?.fastTravelToLandmark('sports_football');
+      setShowWordGoalModal(true);
+    } else if (quest.campusActivity === 'sky_cafe') {
+      gameActionsRef.current?.fastTravelToLandmark('cable_car');
+      showToast('Ride the Cable Car', 'Visit Barista Elena at the Summit Skywalk Cafe to order in English!', '#F59E0B');
+    } else {
+      gameActionsRef.current?.fastTravelToLandmark('fishing_lagoon');
+      setShowFishingModal(true);
+    }
+  };
+
+  const handleRefreshRealSubmissions = async () => {
+    const found = await checkTodayRealExamSubmission(user?.uid);
+    if (found) {
+      updateQuestProgressByKind('academic_sync', 1);
+      showToast('Practice Work Synced', 'Found your completed English submission from today!', '#10B981');
+    } else {
+      showToast(
+        'No Submission Found Yet Today',
+        'Complete any Reading, Listening, Writing, or Speaking task to auto-complete this quest.',
+        '#0EA5E9'
+      );
+    }
+  };
+
+  const handleAdoptPet = (petId: PetSpeciesId) => {
+    const spec = COMPANION_PETS.find((p) => p.id === petId);
+    if (!spec) return;
+    if (!isSuperAdminTeacherJan && eraDollars < spec.priceDollars) {
+      showToast('Not Enough Era Dollars', `Earn $${spec.priceDollars - eraDollars} more from Daily Quests or Fishing!`, '#F59E0B');
+      return;
+    }
+    if (!isSuperAdminTeacherJan) {
+      awardPlayerCurrency(-spec.priceDollars, 0, 20);
+    }
+    const owned = Array.from(new Set([...lifeProfileRef.current.ownedPets, petId]));
+    const nextName = lifeProfileRef.current.petName || spec.name.split(' ')[1] || spec.name;
+    const nextLife: StudentLifeProfile = {
+      ...lifeProfileRef.current,
+      ownedPets: owned,
+      equippedPet: petId,
+      petName: nextName
+    };
+    setLifeProfile(nextLife);
+    saveStudentLifeProfile(user?.uid, nextLife);
+    gameActionsRef.current?.equipCompanionPet(petId, nextName);
+    spatialAudioRef.current?.playPetChirp();
+    showToast(`Adopted ${spec.name}!`, `${nextName} is now trotting beside you across EraVerse.`, '#10B981');
+  };
+
+  const handleEquipPet = (petId: PetSpeciesId | null, customName: string) => {
+    const cleanName = customName.trim().slice(0, 18);
+    const nextLife: StudentLifeProfile = {
+      ...lifeProfileRef.current,
+      equippedPet: petId,
+      petName: cleanName
+    };
+    setLifeProfile(nextLife);
+    saveStudentLifeProfile(user?.uid, nextLife);
+    gameActionsRef.current?.equipCompanionPet(petId, cleanName);
+    if (petId) {
+      spatialAudioRef.current?.playPetChirp();
+    }
+  };
+
+  const handlePlaceDormFurniture = (type: DormFurnitureType) => {
+    const item = DORM_FURNITURE_CATALOG.find((c) => c.type === type);
+    if (!item) return;
+    const current = dormStateRef.current;
+    if (current.placedItems.length >= 14) {
+      showToast('Room Full (14/14)', 'Remove an item first before placing new furniture.', '#F59E0B');
+      return;
+    }
+    const alreadyOwned =
+      isSuperAdminTeacherJan || item.defaultOwned || current.ownedFurniture.includes(type);
+    if (!alreadyOwned) {
+      if (eraDollars < item.priceDollars) {
+        showToast('Not Enough Era Dollars', `Earn $${item.priceDollars - eraDollars} more to unlock ${item.name}.`, '#F59E0B');
+        return;
+      }
+      awardPlayerCurrency(-item.priceDollars, 0, 10);
+    }
+
+    // Pick next open grid slot cleanly
+    const occupied = new Set(current.placedItems.map((p) => `${p.gridX}:${p.gridZ}`));
+    let gx = 0;
+    let gz = 0;
+    outer: for (let z = -2; z <= 2; z++) {
+      for (let x = -3; x <= 3; x++) {
+        if (!occupied.has(`${x}:${z}`)) {
+          gx = x;
+          gz = z;
+          break outer;
+        }
+      }
+    }
+
+    const nextDorm: StudentDormState = {
+      ...current,
+      ownedFurniture: alreadyOwned
+        ? current.ownedFurniture
+        : Array.from(new Set([...current.ownedFurniture, type])),
+      placedItems: [
+        ...current.placedItems,
+        {
+          instanceId: `item_${Date.now().toString(36)}`,
+          type,
+          gridX: gx,
+          gridZ: gz,
+          rotSteps: 0
+        }
+      ]
+    };
+    setDormState(nextDorm);
+    dormStateRef.current = nextDorm;
+    saveStudentDormState(user?.uid, nextDorm);
+    gameActionsRef.current?.refreshMyDormRoom();
+    soundEngine.playUiClick();
+  };
+
+  const handleRotateLastDormItem = () => {
+    const current = dormStateRef.current;
+    if (current.placedItems.length === 0) return;
+    const nextItems = current.placedItems.map((item, idx) =>
+      idx === current.placedItems.length - 1
+        ? { ...item, rotSteps: (item.rotSteps + 1) % 4 }
+        : item
+    );
+    const nextDorm: StudentDormState = { ...current, placedItems: nextItems };
+    setDormState(nextDorm);
+    dormStateRef.current = nextDorm;
+    saveStudentDormState(user?.uid, nextDorm);
+    gameActionsRef.current?.refreshMyDormRoom();
+    soundEngine.playUiClick();
+  };
+
+  const handleRemoveLastDormItem = () => {
+    const current = dormStateRef.current;
+    if (current.placedItems.length === 0) return;
+    const nextDorm: StudentDormState = {
+      ...current,
+      placedItems: current.placedItems.slice(0, -1)
+    };
+    setDormState(nextDorm);
+    dormStateRef.current = nextDorm;
+    saveStudentDormState(user?.uid, nextDorm);
+    gameActionsRef.current?.refreshMyDormRoom();
+    soundEngine.playUiClick();
+  };
+
+  const handleChangeDormTheme = (theme: DormThemeId) => {
+    const nextDorm: StudentDormState = { ...dormStateRef.current, theme };
+    setDormState(nextDorm);
+    dormStateRef.current = nextDorm;
+    saveStudentDormState(user?.uid, nextDorm);
+    gameActionsRef.current?.refreshMyDormRoom();
+    soundEngine.playUiClick();
+  };
+
+  const handleCycleDynamicSky = () => {
+    const order: SkyPresetMode[] = ['morning', 'noon', 'golden', 'twilight', 'auto'];
+    const next = order[(order.indexOf(dynamicSkyPreset) + 1) % order.length];
+    setDynamicSkyPreset(next);
+    gameActionsRef.current?.setDynamicSkyPreset(next);
+    soundEngine.playUiClick();
+  };
+
   useEffect(() => {
     const unsubFolders = onSnapshot(
       collection(db, 'folders'),
@@ -2221,6 +2669,7 @@ export function EraVerse() {
     };
     setChatMessages((prev) => [...prev, userMsg]);
     gameActionsRef.current?.showSpeechBubbleOnActor('player-self', playerProfile.name, cleanText, false);
+    gameActionsRef.current?.broadcastMultiplayerChat(cleanText);
 
     // Partner replies in English after a brief natural pause
     const partner = activePartner;
@@ -2320,41 +2769,8 @@ export function EraVerse() {
     const height = container.clientHeight || window.innerHeight;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x38bdf8);
-    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0022);
-
-    // Tropical Island Gradient Sky Dome (Deep Azure Zenith -> Bright Island Cyan -> Warm Sunlit Horizon)
-    const createTropicalSkyDome = () => {
-      const skyCanvas = document.createElement('canvas');
-      skyCanvas.width = 32;
-      skyCanvas.height = 512;
-      const sCtx = skyCanvas.getContext('2d')!;
-      const grad = sCtx.createLinearGradient(0, 0, 0, 512);
-      grad.addColorStop(0.0, '#0284c7');
-      grad.addColorStop(0.28, '#0ea5e9');
-      grad.addColorStop(0.52, '#38bdf8');
-      grad.addColorStop(0.72, '#bae6fd');
-      grad.addColorStop(0.86, '#fef9c3');
-      grad.addColorStop(1.0, '#bae6fd');
-      sCtx.fillStyle = grad;
-      sCtx.fillRect(0, 0, 32, 512);
-      const skyTex = new THREE.CanvasTexture(skyCanvas);
-      skyTex.colorSpace = THREE.SRGBColorSpace;
-      const skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(490, 32, 24),
-        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false })
-      );
-      scene.add(skyDome);
-
-      // Warm Tropical Sun Disc & Soft Halo in the Southern/Eastern Sky
-      const sunDisc = new THREE.Mesh(
-        new THREE.SphereGeometry(18, 24, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfffbeb, fog: false })
-      );
-      sunDisc.position.set(130, 175, 290);
-      scene.add(sunDisc);
-    };
-    createTropicalSkyDome();
+    scene.background = new THREE.Color(0xa5dff9);
+    scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
 
     const camera = new THREE.PerspectiveCamera(55, width / height, 0.2, 600);
 
@@ -2363,12 +2779,22 @@ export function EraVerse() {
       powerPreference: 'high-performance'
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+      setWebglContextLost(true);
+    };
+    const onContextRestored = () => {
+      setWebglContextLost(false);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
 
     container.innerHTML = '';
     renderer.domElement.style.touchAction = 'none';
@@ -2381,30 +2807,136 @@ export function EraVerse() {
     const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     let currentQuality: GraphicsQuality = 'high';
 
-    // 1. Tropical Daytime Lighting Rig (Soft global illumination, warm tropical sunlight & dynamic palm shadows)
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x22c55e, 0.82);
+    // 1. Bright Stylized Campus Lighting Rig + Dynamic Sky Dome, Clouds, Petals & Soft Shadows
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x22c55e, 0.92);
     hemiLight.position.set(0, 95, 0);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.28);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.48);
     sunLight.position.set(75, 115, 75);
     sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
-    sunLight.shadow.camera.near = 1;
-    sunLight.shadow.camera.far = 310;
-    const shadowBound = 118;
+    sunLight.shadow.mapSize.width = isSoftwareGl ? 512 : 1024;
+    sunLight.shadow.mapSize.height = isSoftwareGl ? 512 : 1024;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 260;
+    const shadowBound = 105;
     sunLight.shadow.camera.left = -shadowBound;
     sunLight.shadow.camera.right = shadowBound;
     sunLight.shadow.camera.top = shadowBound;
     sunLight.shadow.camera.bottom = -shadowBound;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.03;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.5);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.52);
     rimLight.position.set(-75, 55, -65);
     scene.add(rimLight);
+
+    const dynamicSky = createDynamicSkyAndAtmosphere(
+      scene,
+      renderer,
+      sunLight,
+      hemiLight,
+      rimLight,
+      isSoftwareGl
+    );
+    const questBeacon = createQuestBeacon3D(scene);
+
+    // Spatial 3D Procedural Audio Engine
+    const spatialAudio = new EraVerseSpatialAudio();
+    spatialAudioRef.current = spatialAudio;
+
+    // Companion Pet Rig + Real-Time Multiplayer Classmates Manager
+    let localPetRig: CompanionPetRig | null = null;
+    const _petOwnerPos = new THREE.Vector3();
+    const peerManager = new RemotePeerSceneManager(scene);
+    const mpClient = new EraVerseMultiplayerClient();
+
+    const syncLivePeerHud = () => {
+      const summaries = peerManager.getLiveSummaries();
+      setLivePeers(summaries);
+      setOnlineCount(summaries.length + 1);
+    };
+
+    mpClient.onSnapshot = (_selfId, peers) => {
+      peerManager.setSnapshot(peers);
+      syncLivePeerHud();
+    };
+    mpClient.onPeerJoin = (peer) => {
+      peerManager.upsertPeer(peer);
+      syncLivePeerHud();
+    };
+    mpClient.onPeerUpdate = (peer) => {
+      peerManager.upsertPeer(peer);
+    };
+    mpClient.onPeerLeave = (peerId) => {
+      peerManager.removePeer(peerId);
+      syncLivePeerHud();
+    };
+    mpClient.onPeerEmote = (peerId, emote) => {
+      peerManager.triggerPeerEmote(peerId, emote);
+    };
+    mpClient.onPeerChat = (peerId, senderName, text) => {
+      peerManager.showPeerSpeech(peerId, senderName, text);
+      setChatMessages((prev) => [
+        ...prev.slice(-40),
+        {
+          id: `mp_${Date.now()}_${peerId}`,
+          senderId: peerId,
+          senderName,
+          senderCohort: 'Live Classmate',
+          recipientName: 'Campus',
+          text,
+          timestamp: Date.now()
+        }
+      ]);
+    };
+    mpClient.onConnectionChange = (_connected, count) => {
+      setOnlineCount(Math.max(1, count));
+    };
+
+    const initialProf = playerProfileRef.current;
+    mpClient.connect({
+      userId: user?.uid || initialProf.id,
+      name: initialProf.name,
+      role: initialProf.role,
+      cohort: initialProf.cohort,
+      zone: 'campus',
+      x: 0,
+      y: 0,
+      z: 14,
+      rotY: Math.PI,
+      moving: false,
+      sprinting: false,
+      sitting: false,
+      emote: 'none',
+      pet: lifeProfileRef.current.equippedPet,
+      petName: lifeProfileRef.current.petName,
+      avatar: {
+        gender: initialProf.gender,
+        shirtColor: initialProf.shirtColor,
+        skinTone: initialProf.skinTone,
+        hairColor: initialProf.hairColor,
+        hairStyle: initialProf.hairStyle,
+        accessory: initialProf.accessory,
+        bodyType: initialProf.bodyType,
+        clothingType: initialProf.clothingType,
+        pantsColor: initialProf.pantsColor,
+        beltType: initialProf.beltType,
+        vehicleType: initialProf.vehicleType,
+        cohort: initialProf.cohort,
+        role: initialProf.role
+      }
+    });
+
+    if (lifeProfileRef.current.equippedPet) {
+      localPetRig = buildCompanionPet3D(
+        lifeProfileRef.current.equippedPet,
+        lifeProfileRef.current.petName
+      );
+      localPetRig.root.position.set(1.5, 0, 12.5);
+      scene.add(localPetRig.root);
+    }
 
     // 2. High-Resolution Stylized Tropical Grass & Pavement Textures
     const createRichGrassTexture = () => {
@@ -2832,14 +3364,41 @@ export function EraVerse() {
       });
       buildingWallMaterials.push(mainWallMat);
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mainWallMat);
-      body.position.y = b.h / 2 + 0.7;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      body.userData = { buildingId: b.id };
-      bGroup.add(body);
-      clickableBuildingMeshes.push(body);
-      allBuildingOccluderMeshes.push(body);
+      // Carve a 3D See-Through Interior Foyer Alcove (4.4m wide x 4.85m high x 3.6m deep) behind the front sliding doors
+      const foyerW = 4.4;
+      const foyerH = 4.85;
+      const foyerD = 3.6;
+      const rearD = Math.max(2.0, b.d - foyerD);
+      const wingW = Math.max(1.0, (b.w - foyerW) / 2);
+      const lintelH = Math.max(0.8, b.h - foyerH);
+
+      const rearBody = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, rearD), mainWallMat);
+      rearBody.position.set(0, b.h / 2 + 0.7, (-foyerD / 2) * b.frontDir);
+      rearBody.castShadow = true;
+      rearBody.receiveShadow = true;
+      rearBody.userData = { buildingId: b.id };
+
+      const frontLeftWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, b.h, foyerD), mainWallMat);
+      frontLeftWing.position.set(-b.w / 2 + wingW / 2, b.h / 2 + 0.7, ((b.d - foyerD) / 2) * b.frontDir);
+      frontLeftWing.castShadow = true;
+      frontLeftWing.receiveShadow = true;
+      frontLeftWing.userData = { buildingId: b.id };
+
+      const frontRightWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, b.h, foyerD), mainWallMat);
+      frontRightWing.position.set(b.w / 2 - wingW / 2, b.h / 2 + 0.7, ((b.d - foyerD) / 2) * b.frontDir);
+      frontRightWing.castShadow = true;
+      frontRightWing.receiveShadow = true;
+      frontRightWing.userData = { buildingId: b.id };
+
+      const frontTopLintel = new THREE.Mesh(new THREE.BoxGeometry(foyerW, lintelH, foyerD), mainWallMat);
+      frontTopLintel.position.set(0, 0.7 + foyerH + lintelH / 2, ((b.d - foyerD) / 2) * b.frontDir);
+      frontTopLintel.castShadow = true;
+      frontTopLintel.receiveShadow = true;
+      frontTopLintel.userData = { buildingId: b.id };
+
+      bGroup.add(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
+      clickableBuildingMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
+      allBuildingOccluderMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
 
       const roofMat = new THREE.MeshStandardMaterial({
         color: b.roofColor,
@@ -2955,15 +3514,110 @@ export function EraVerse() {
         });
       }
 
-      // Warm Lit Lobby Recess behind Sliding Doors
-      const lobbyRecess = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 4.8, 0.18),
-        new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+      // ============================================================================
+      // 3D SEE-THROUGH INTERIOR FOYER PREVIEW BEHIND SLIDING GLASS DOORS
+      // When the doors slide open, students see straight into a warm lit 3D interior
+      // foyer with flooring, carpet runner, chandelier, plants, desk & room board!
+      // ============================================================================
+      const foyerGroup = new THREE.Group();
+      const foyerCenterZ = (b.d / 2 - foyerD / 2) * b.frontDir;
+      foyerGroup.position.set(0, 0.7, foyerCenterZ);
+      if (b.frontDir === -1) {
+        foyerGroup.rotation.y = Math.PI;
+      }
+
+      const foyerWallColor = new THREE.Color(b.interiorWallColor).lerp(new THREE.Color(0xfffbeb), 0.35);
+      const foyerWallMat = new THREE.MeshBasicMaterial({ color: foyerWallColor });
+      const foyerFloorMat = new THREE.MeshBasicMaterial({
+        color: b.id === 'speaking' ? 0x242058 : b.id === 'faculty_hq' ? 0xb46924 : 0xe5c08d
+      });
+
+      // Foyer Floor + Welcome Carpet Runner leading into the room
+      const foyerFloor = new THREE.Mesh(new THREE.BoxGeometry(foyerW - 0.06, 0.08, foyerD - 0.04), foyerFloorMat);
+      foyerFloor.position.set(0, 0.04, 0);
+      const foyerRunnerGold = new THREE.Mesh(
+        new THREE.BoxGeometry(2.35, 0.09, foyerD - 0.16),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
       );
-      lobbyRecess.position.set(0, 3.1, frontZ - 0.02 * b.frontDir);
-      lobbyRecess.userData = { buildingId: b.id };
-      bGroup.add(lobbyRecess);
-      clickableBuildingMeshes.push(lobbyRecess);
+      foyerRunnerGold.position.set(0, 0.05, 0);
+      const foyerRunnerCore = new THREE.Mesh(
+        new THREE.BoxGeometry(2.05, 0.1, foyerD - 0.24),
+        new THREE.MeshBasicMaterial({ color: b.accentColor })
+      );
+      foyerRunnerCore.position.set(0, 0.055, 0);
+      foyerGroup.add(foyerFloor, foyerRunnerGold, foyerRunnerCore);
+
+      // Foyer Left, Right & Back Interior Walls + Wainscoting
+      const foyerBackWall = new THREE.Mesh(new THREE.BoxGeometry(foyerW - 0.04, foyerH, 0.12), foyerWallMat);
+      foyerBackWall.position.set(0, foyerH / 2, -foyerD / 2 + 0.06);
+      foyerBackWall.userData = { buildingId: b.id };
+      clickableBuildingMeshes.push(foyerBackWall);
+
+      const foyerSideL = new THREE.Mesh(new THREE.BoxGeometry(0.12, foyerH, foyerD), foyerWallMat);
+      foyerSideL.position.set(-foyerW / 2 + 0.06, foyerH / 2, 0);
+      const foyerSideR = new THREE.Mesh(new THREE.BoxGeometry(0.12, foyerH, foyerD), foyerWallMat);
+      foyerSideR.position.set(foyerW / 2 - 0.06, foyerH / 2, 0);
+
+      const foyerCeiling = new THREE.Mesh(
+        new THREE.BoxGeometry(foyerW - 0.06, 0.1, foyerD - 0.06),
+        new THREE.MeshBasicMaterial({ color: 0xfffef5 })
+      );
+      foyerCeiling.position.set(0, foyerH - 0.05, 0);
+
+      // Glowing Ceiling Chandelier Ring inside Foyer
+      const foyerChandelier = new THREE.Mesh(
+        new THREE.TorusGeometry(0.78, 0.06, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      foyerChandelier.rotation.x = Math.PI / 2;
+      foyerChandelier.position.set(0, foyerH - 0.42, 0.1);
+
+      // Interior Preview Feature Board on Foyer Back Wall (visible from outside when doors open!)
+      const foyerBoardBacking = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.55, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      foyerBoardBacking.position.set(0, 2.75, -foyerD / 2 + 0.15);
+      foyerBoardBacking.userData = { buildingId: b.id };
+      const foyerBoardFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.0, 1.35),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      foyerBoardFace.position.set(0, 2.75, -foyerD / 2 + 0.22);
+      foyerBoardFace.userData = { buildingId: b.id };
+      clickableBuildingMeshes.push(foyerBoardBacking, foyerBoardFace);
+
+      // Preview Study Desk / Reception Podium & Potted Plants inside the Foyer
+      const previewDesk = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.85, 0.72),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55 })
+      );
+      previewDesk.position.set(0, 0.43, -foyerD / 2 + 0.85);
+      [-1.55, 1.55].forEach((px) => {
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.22, 0.52, 10),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+        );
+        pot.position.set(px, 0.26, -foyerD / 2 + 0.65);
+        const foliage = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.42, 0),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e })
+        );
+        foliage.position.set(px, 0.78, -foyerD / 2 + 0.65);
+        foyerGroup.add(pot, foliage);
+      });
+
+      foyerGroup.add(
+        foyerBackWall,
+        foyerSideL,
+        foyerSideR,
+        foyerCeiling,
+        foyerChandelier,
+        foyerBoardBacking,
+        foyerBoardFace,
+        previewDesk
+      );
+      bGroup.add(foyerGroup);
 
       const canopy = new THREE.Mesh(
         new THREE.BoxGeometry(6.4, 0.4, 2.0),
@@ -2980,21 +3634,31 @@ export function EraVerse() {
         bGroup.add(col);
       });
 
-      // Automatic Sliding Double Doors
+      // Automatic See-Through Glass Sliding Double Doors
       const createDoorLeaf = (isLeft: boolean) => {
         const leafGroup = new THREE.Group();
-        const leafFrame = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 4.6, 0.22),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.5 })
-        );
+        const frameColorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.5 });
+        // Outer hollow frame bars so the glass center is truly see-through!
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.22), frameColorMat);
+        topRail.position.y = 2.18;
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.28, 0.22), frameColorMat);
+        botRail.position.y = -2.16;
+        const leftStile = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 0.22), frameColorMat);
+        leftStile.position.x = -0.49;
+        const rightStile = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 0.22), frameColorMat);
+        rightStile.position.x = 0.49;
+
         const leafGlass = new THREE.Mesh(
-          new THREE.BoxGeometry(0.88, 4.1, 0.25),
+          new THREE.BoxGeometry(0.86, 4.1, 0.1),
           new THREE.MeshStandardMaterial({
-            color: b.accentColor,
+            color: 0xe0f2fe,
             emissive: b.accentColor,
-            emissiveIntensity: 0.35,
-            roughness: 0.1,
-            metalness: 0.75
+            emissiveIntensity: 0.18,
+            transparent: true,
+            opacity: 0.34,
+            roughness: 0.08,
+            metalness: 0.25,
+            depthWrite: false
           })
         );
         leafGlass.userData = { buildingId: b.id };
@@ -3003,8 +3667,8 @@ export function EraVerse() {
           new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.9 })
         );
         handle.position.set(isLeft ? 0.38 : -0.38, 0, 0);
-        leafGroup.add(leafFrame, leafGlass, handle);
-        clickableBuildingMeshes.push(leafGlass, leafFrame);
+        leafGroup.add(topRail, botRail, leftStile, rightStile, leafGlass, handle);
+        clickableBuildingMeshes.push(leafGlass, topRail, botRail, leftStile, rightStile);
         return leafGroup;
       };
 
@@ -3029,12 +3693,51 @@ export function EraVerse() {
 
       scene.add(bGroup);
 
-      colliders.push({
-        minX: b.x - b.w / 2 - 0.5,
-        maxX: b.x + b.w / 2 + 0.5,
-        minZ: b.z - b.d / 2 - 0.5,
-        maxZ: b.z + b.d / 2 + 0.5
-      });
+      // Split collider around the front doorway opening so the player can walk smoothly through the open sliding doors
+      const doorOpeningHalfW = 2.0;
+      if (b.frontDir === 1) {
+        // Rear portion of building
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z - b.d / 2 - 0.5,
+          maxZ: b.z + b.d / 2 - 1.6
+        });
+        // Front-left & front-right wings flanking the open doorway
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x - doorOpeningHalfW,
+          minZ: b.z + b.d / 2 - 1.6,
+          maxZ: b.z + b.d / 2 + 0.45
+        });
+        colliders.push({
+          minX: b.x + doorOpeningHalfW,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z + b.d / 2 - 1.6,
+          maxZ: b.z + b.d / 2 + 0.45
+        });
+      } else {
+        // Rear portion of building (frontDir === -1)
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z - b.d / 2 + 1.6,
+          maxZ: b.z + b.d / 2 + 0.5
+        });
+        // Front-left & front-right wings flanking the open doorway
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x - doorOpeningHalfW,
+          minZ: b.z - b.d / 2 - 0.45,
+          maxZ: b.z - b.d / 2 + 1.6
+        });
+        colliders.push({
+          minX: b.x + doorOpeningHalfW,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z - b.d / 2 - 0.45,
+          maxZ: b.z - b.d / 2 + 1.6
+        });
+      }
     });
 
     // ============================================================================
@@ -4127,6 +4830,12 @@ export function EraVerse() {
         maxZ: PITCH_CENTER.z + 14.5
       }
     );
+
+    // 5B. MEGA BATTLE STADIUM ARENA (Hamster Paintball Champions Colosseum — right next to Era Tennis Court!)
+    const campusMegaStadium = buildCampusMegaStadiumLandmark();
+    scene.add(campusMegaStadium.group);
+    colliders.push(...campusMegaStadium.colliders);
+    let lastNearMegaStadium = false;
 
     // 6. Four-Horizon World Architecture:
     //    NORTH (-Z): Modern Downtown City Skyline
@@ -8454,6 +9163,28 @@ export function EraVerse() {
     let interiorExitRightDoor: THREE.Group | null = null;
     let interiorExitOpenAmount = 0;
 
+    const staticBoardTexCache = new Map<string, THREE.CanvasTexture>();
+    const floorTexCache = new Map<string, THREE.CanvasTexture>();
+    let cachedFacultyCarpetTex: THREE.CanvasTexture | null = null;
+    const ceilingTexCache = new Map<string, THREE.CanvasTexture>();
+    let cachedScenicWinTex: THREE.CanvasTexture | null = null;
+    let cachedClockTex: THREE.CanvasTexture | null = null;
+    let cachedExitSignTex: THREE.CanvasTexture | null = null;
+
+    interface CachedInteriorRoom {
+      roomRoot: THREE.Group;
+      clickableBoardMeshes: THREE.Object3D[];
+      clickableInteriorNpcMeshes: THREE.Object3D[];
+      currentInteriorBoards: Array<{ spec: WallBoardSpec; x: number; z: number; mesh: THREE.Mesh }>;
+      interiorNpcActors: InteriorNpcActor[];
+      facultyNpcActors: FacultyNpcActor[];
+      interiorColliders: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+      interiorPersonBlockers: Array<{ x: number; z: number; radius: number }>;
+      exitLeftDoor: THREE.Group | null;
+      exitRightDoor: THREE.Group | null;
+    }
+    const cachedRoomsByBuildingId = new Map<string, CachedInteriorRoom>();
+
     // Bright High-Clarity Interactive Wall Board Texture
     const makeBrightInteriorBoardTexture = (spec: WallBoardSpec) => {
       if (spec.dashboardType === 'personal') {
@@ -8479,6 +9210,10 @@ export function EraVerse() {
           maxAnisotropy
         );
       }
+
+      const cacheKey = `${spec.category}|${spec.title}|${spec.subtitle}|${spec.badge}|${spec.accentHex}`;
+      const existingTex = staticBoardTexCache.get(cacheKey);
+      if (existingTex) return existingTex;
 
       const c = document.createElement('canvas');
       c.width = 768;
@@ -8527,6 +9262,7 @@ export function EraVerse() {
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = maxAnisotropy;
+      staticBoardTexCache.set(cacheKey, tex);
       return tex;
     };
 
@@ -8589,10 +9325,53 @@ export function EraVerse() {
       return tex;
     };
 
-    const buildInteriorRoom = (building: BuildingZone) => {
-      while (interiorGroup.children.length > 0) {
-        interiorGroup.remove(interiorGroup.children[0]);
+    const buildInteriorRoom = (building: BuildingZone, forceRebuild = false) => {
+      currentFacultyFloor = 1;
+      setFacultyInteriorFloor(1);
+      setNearClassroomDesk(null);
+      setClickedCharacter(null);
+
+      for (let i = 0; i < interiorGroup.children.length; i++) {
+        interiorGroup.children[i].visible = false;
       }
+
+      if (forceRebuild && cachedRoomsByBuildingId.has(building.id)) {
+        const prev = cachedRoomsByBuildingId.get(building.id)!;
+        interiorGroup.remove(prev.roomRoot);
+        cachedRoomsByBuildingId.delete(building.id);
+      }
+
+      if (!forceRebuild && cachedRoomsByBuildingId.has(building.id)) {
+        const cached = cachedRoomsByBuildingId.get(building.id)!;
+        cached.roomRoot.visible = true;
+        clickableBoardMeshes = cached.clickableBoardMeshes;
+        clickableInteriorNpcMeshes = cached.clickableInteriorNpcMeshes;
+        currentInteriorBoards = cached.currentInteriorBoards;
+        interiorNpcActors = cached.interiorNpcActors;
+        facultyNpcActors = cached.facultyNpcActors;
+        interiorColliders = cached.interiorColliders;
+        interiorPersonBlockers = cached.interiorPersonBlockers;
+        interiorExitLeftDoor = cached.exitLeftDoor;
+        interiorExitRightDoor = cached.exitRightDoor;
+        interiorExitOpenAmount = 0.85;
+        if (interiorExitLeftDoor && interiorExitRightDoor) {
+          interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
+          interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.85;
+        }
+        return;
+      }
+
+      const roomRoot = new THREE.Group();
+      roomRoot.name = `room_${building.id}`;
+      interiorGroup.add(roomRoot);
+
+      const origInteriorAdd = interiorGroup.add.bind(interiorGroup);
+      interiorGroup.add = (...objs: THREE.Object3D[]) => {
+        roomRoot.add(...objs);
+        return interiorGroup;
+      };
+
+      try {
       clickableBoardMeshes = [];
       clickableInteriorNpcMeshes = [];
       currentInteriorBoards = [];
@@ -8600,10 +9379,6 @@ export function EraVerse() {
       facultyNpcActors = [];
       interiorColliders = [];
       interiorPersonBlockers = [];
-      currentFacultyFloor = 1;
-      setFacultyInteriorFloor(1);
-      setNearClassroomDesk(null);
-      setClickedCharacter(null);
 
       const addInteriorCollider = (minX: number, maxX: number, minZ: number, maxZ: number) => {
         interiorColliders.push({
@@ -8627,8 +9402,9 @@ export function EraVerse() {
       const roomD = isFacultyOffice ? 42 : 28;
       const roomH = isFacultyOffice ? 9.6 : 10.8;
 
-      // Helper for ERA FACULTY geometric amber/ochre office carpet texture
+      // Helper for ERA FACULTY geometric amber/ochre office carpet texture (cached)
       const createFacultyOfficeCarpetTexture = () => {
+        if (cachedFacultyCarpetTex) return cachedFacultyCarpetTex;
         const c = document.createElement('canvas');
         c.width = 512;
         c.height = 512;
@@ -8706,11 +9482,24 @@ export function EraVerse() {
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
         tex.repeat.set(8, 7);
         tex.needsUpdate = true;
+        cachedFacultyCarpetTex = tex;
         return tex;
       };
 
-      // Domain-specific architectural floor textures (Herringbone Oak Parquet, Luxury Marble Terrazzo, Esports Arena Court)
+      // Domain-specific architectural floor textures (cached by style category)
       const createArchitecturalInteriorFloorTexture = () => {
+        const floorTypeKey =
+          building.id === 'speaking'
+            ? 'esports'
+            : building.id === 'reading' ||
+              building.id === 'listening' ||
+              building.id === 'dashboard' ||
+              building.id === 'practice_tests'
+            ? 'marble'
+            : 'parquet';
+        const cachedFloor = floorTexCache.get(floorTypeKey);
+        if (cachedFloor) return cachedFloor;
+
         const c = document.createElement('canvas');
         c.width = 512;
         c.height = 512;
@@ -8804,23 +9593,36 @@ export function EraVerse() {
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
         tex.repeat.set(building.id === 'speaking' ? 6 : 7, building.id === 'speaking' ? 6 : 7);
         tex.needsUpdate = true;
+        floorTexCache.set(floorTypeKey, tex);
         return tex;
       };
 
       // Floor
+      const isMyDashboard = building.id === 'dashboard';
+      const dormPalette = DORM_THEME_PALETTES[dormStateRef.current.theme];
       const floor = new THREE.Mesh(
         new THREE.BoxGeometry(roomW, 0.4, roomD),
         new THREE.MeshStandardMaterial({
-          map: isFacultyOffice
+          color: isMyDashboard ? dormPalette.floor : 0xffffff,
+          map: isMyDashboard
+            ? null
+            : isFacultyOffice
             ? createFacultyOfficeCarpetTexture()
             : createArchitecturalInteriorFloorTexture(),
-          roughness: isFacultyOffice ? 0.78 : building.id === 'speaking' ? 0.34 : 0.32,
+          roughness: isMyDashboard ? 0.52 : isFacultyOffice ? 0.78 : building.id === 'speaking' ? 0.34 : 0.32,
           metalness: isFacultyOffice ? 0.02 : building.id === 'speaking' ? 0.14 : 0.08
         })
       );
       floor.position.set(0, -0.2, 0);
       floor.receiveShadow = true;
       interiorGroup.add(floor);
+
+      if (isMyDashboard) {
+        const dormItemsGroup = new THREE.Group();
+        dormItemsGroup.name = '__my_dashboard_furniture__';
+        populateStudentDormItems(dormItemsGroup, dormStateRef.current.placedItems, 0, 1.5);
+        interiorGroup.add(dormItemsGroup);
+      }
 
       // Tailored Welcome Aisle Carpet Runner with Gold Border Trim
       if (isFacultyOffice) {
@@ -8855,7 +9657,9 @@ export function EraVerse() {
 
       // Warm Architectural Wall Colors (calibrated for crisp contrast against furniture & boards)
       const isDarkLounge = building.id === 'speaking';
-      const adjustedWallColor = isDarkLounge
+      const adjustedWallColor = isMyDashboard
+        ? new THREE.Color(dormPalette.wall)
+        : isDarkLounge
         ? new THREE.Color(0xf1effa)
         : new THREE.Color(building.interiorWallColor).lerp(new THREE.Color(building.accentColor), 0.12);
       const wallMat = new THREE.MeshStandardMaterial({
@@ -8881,30 +9685,35 @@ export function EraVerse() {
       rightWall.position.set(roomW / 2, roomH / 2, 0);
       interiorGroup.add(rightWall);
 
-      // Bright Architectural Coffered Ceiling (replaces dark grey checkerboard grid)
-      const cc = document.createElement('canvas');
-      cc.width = 256;
-      cc.height = 256;
-      const cctx = cc.getContext('2d')!;
-      cctx.fillStyle = '#f8fafc';
-      cctx.fillRect(0, 0, 256, 256);
-      cctx.fillStyle = '#f1f5f9';
-      cctx.fillRect(14, 14, 100, 100);
-      cctx.fillRect(142, 14, 100, 100);
-      cctx.fillRect(14, 142, 100, 100);
-      cctx.fillRect(142, 142, 100, 100);
-      cctx.strokeStyle = '#cbd5e1';
-      cctx.lineWidth = 3;
-      cctx.strokeRect(14, 14, 100, 100);
-      cctx.strokeRect(142, 14, 100, 100);
-      cctx.strokeRect(14, 142, 100, 100);
-      cctx.strokeRect(142, 142, 100, 100);
+      // Bright Architectural Coffered Ceiling (cached)
+      const ceilKey = isFacultyOffice ? 'faculty' : 'standard';
+      let ceilTex = ceilingTexCache.get(ceilKey);
+      if (!ceilTex) {
+        const cc = document.createElement('canvas');
+        cc.width = 256;
+        cc.height = 256;
+        const cctx = cc.getContext('2d')!;
+        cctx.fillStyle = '#f8fafc';
+        cctx.fillRect(0, 0, 256, 256);
+        cctx.fillStyle = '#f1f5f9';
+        cctx.fillRect(14, 14, 100, 100);
+        cctx.fillRect(142, 14, 100, 100);
+        cctx.fillRect(14, 142, 100, 100);
+        cctx.fillRect(142, 142, 100, 100);
+        cctx.strokeStyle = '#cbd5e1';
+        cctx.lineWidth = 3;
+        cctx.strokeRect(14, 14, 100, 100);
+        cctx.strokeRect(142, 14, 100, 100);
+        cctx.strokeRect(14, 142, 100, 100);
+        cctx.strokeRect(142, 142, 100, 100);
 
-      const ceilTex = new THREE.CanvasTexture(cc);
-      ceilTex.colorSpace = THREE.SRGBColorSpace;
-      ceilTex.wrapS = THREE.RepeatWrapping;
-      ceilTex.wrapT = THREE.RepeatWrapping;
-      ceilTex.repeat.set(isFacultyOffice ? 12 : 8, isFacultyOffice ? 11 : 7);
+        ceilTex = new THREE.CanvasTexture(cc);
+        ceilTex.colorSpace = THREE.SRGBColorSpace;
+        ceilTex.wrapS = THREE.RepeatWrapping;
+        ceilTex.wrapT = THREE.RepeatWrapping;
+        ceilTex.repeat.set(isFacultyOffice ? 12 : 8, isFacultyOffice ? 11 : 7);
+        ceilingTexCache.set(ceilKey, ceilTex);
+      }
       const ceilingMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 0.78 });
 
       const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.4, roomD), ceilingMat);
@@ -9068,41 +9877,41 @@ export function EraVerse() {
           rightChairRail
         );
 
-        // Sunlit Scenic Campus View Windows flanking the Front Entrance Wall
-        const winCanvas = document.createElement('canvas');
-        winCanvas.width = 256;
-        winCanvas.height = 320;
-        const wctx = winCanvas.getContext('2d')!;
-        const skyG = wctx.createLinearGradient(0, 0, 0, 220);
-        skyG.addColorStop(0, '#38bdf8');
-        skyG.addColorStop(1, '#e0f2fe');
-        wctx.fillStyle = skyG;
-        wctx.fillRect(0, 0, 256, 220);
-        // Soft sunlit clouds
-        wctx.fillStyle = 'rgba(255,255,255,0.88)';
-        wctx.beginPath();
-        wctx.arc(76, 68, 28, 0, Math.PI * 2);
-        wctx.arc(108, 62, 34, 0, Math.PI * 2);
-        wctx.arc(142, 70, 24, 0, Math.PI * 2);
-        wctx.fill();
-        // Distant green campus lawn & tree crowns
-        wctx.fillStyle = '#4ade80';
-        wctx.fillRect(0, 215, 256, 105);
-        wctx.fillStyle = '#16a34a';
-        wctx.beginPath();
-        wctx.arc(58, 212, 46, 0, Math.PI * 2);
-        wctx.arc(198, 206, 52, 0, Math.PI * 2);
-        wctx.fill();
-        wctx.fillStyle = '#22c55e';
-        wctx.beginPath();
-        wctx.arc(128, 222, 42, 0, Math.PI * 2);
-        wctx.fill();
+        // Sunlit Scenic Campus View Windows flanking the Front Entrance Wall (cached)
+        if (!cachedScenicWinTex) {
+          const winCanvas = document.createElement('canvas');
+          winCanvas.width = 256;
+          winCanvas.height = 320;
+          const wctx = winCanvas.getContext('2d')!;
+          const skyG = wctx.createLinearGradient(0, 0, 0, 220);
+          skyG.addColorStop(0, '#38bdf8');
+          skyG.addColorStop(1, '#e0f2fe');
+          wctx.fillStyle = skyG;
+          wctx.fillRect(0, 0, 256, 220);
+          wctx.fillStyle = 'rgba(255,255,255,0.88)';
+          wctx.beginPath();
+          wctx.arc(76, 68, 28, 0, Math.PI * 2);
+          wctx.arc(108, 62, 34, 0, Math.PI * 2);
+          wctx.arc(142, 70, 24, 0, Math.PI * 2);
+          wctx.fill();
+          wctx.fillStyle = '#4ade80';
+          wctx.fillRect(0, 215, 256, 105);
+          wctx.fillStyle = '#16a34a';
+          wctx.beginPath();
+          wctx.arc(58, 212, 46, 0, Math.PI * 2);
+          wctx.arc(198, 206, 52, 0, Math.PI * 2);
+          wctx.fill();
+          wctx.fillStyle = '#22c55e';
+          wctx.beginPath();
+          wctx.arc(128, 222, 42, 0, Math.PI * 2);
+          wctx.fill();
 
-        const scenicWinTex = new THREE.CanvasTexture(winCanvas);
-        scenicWinTex.colorSpace = THREE.SRGBColorSpace;
+          cachedScenicWinTex = new THREE.CanvasTexture(winCanvas);
+          cachedScenicWinTex.colorSpace = THREE.SRGBColorSpace;
+        }
 
         const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.35 });
-        const winGlassMat = new THREE.MeshBasicMaterial({ map: scenicWinTex });
+        const winGlassMat = new THREE.MeshBasicMaterial({ map: cachedScenicWinTex });
         [-9.4, 9.4].forEach((wx) => {
           const winGroup = new THREE.Group();
           winGroup.position.set(wx, 4.5, roomD / 2 - 0.28);
@@ -9120,46 +9929,48 @@ export function EraVerse() {
           interiorGroup.add(winGroup);
         });
 
-        // Analog Classroom / Hall Wall Clock mounted above the back center board
-        const clkCanvas = document.createElement('canvas');
-        clkCanvas.width = 256;
-        clkCanvas.height = 256;
-        const clkCtx = clkCanvas.getContext('2d')!;
-        clkCtx.fillStyle = '#1e293b';
-        clkCtx.beginPath();
-        clkCtx.arc(128, 128, 120, 0, Math.PI * 2);
-        clkCtx.fill();
-        clkCtx.fillStyle = '#ffffff';
-        clkCtx.beginPath();
-        clkCtx.arc(128, 128, 104, 0, Math.PI * 2);
-        clkCtx.fill();
-        clkCtx.strokeStyle = '#0f172a';
-        clkCtx.lineCap = 'round';
-        for (let h = 0; h < 12; h++) {
-          const a = (h * Math.PI) / 6;
-          clkCtx.lineWidth = h % 3 === 0 ? 7 : 4;
+        // Analog Classroom / Hall Wall Clock mounted above the back center board (cached)
+        if (!cachedClockTex) {
+          const clkCanvas = document.createElement('canvas');
+          clkCanvas.width = 256;
+          clkCanvas.height = 256;
+          const clkCtx = clkCanvas.getContext('2d')!;
+          clkCtx.fillStyle = '#1e293b';
           clkCtx.beginPath();
-          clkCtx.moveTo(128 + Math.cos(a) * 78, 128 + Math.sin(a) * 78);
-          clkCtx.lineTo(128 + Math.cos(a) * 95, 128 + Math.sin(a) * 95);
+          clkCtx.arc(128, 128, 120, 0, Math.PI * 2);
+          clkCtx.fill();
+          clkCtx.fillStyle = '#ffffff';
+          clkCtx.beginPath();
+          clkCtx.arc(128, 128, 104, 0, Math.PI * 2);
+          clkCtx.fill();
+          clkCtx.strokeStyle = '#0f172a';
+          clkCtx.lineCap = 'round';
+          for (let h = 0; h < 12; h++) {
+            const a = (h * Math.PI) / 6;
+            clkCtx.lineWidth = h % 3 === 0 ? 7 : 4;
+            clkCtx.beginPath();
+            clkCtx.moveTo(128 + Math.cos(a) * 78, 128 + Math.sin(a) * 78);
+            clkCtx.lineTo(128 + Math.cos(a) * 95, 128 + Math.sin(a) * 95);
+            clkCtx.stroke();
+          }
+          clkCtx.lineWidth = 8;
+          clkCtx.beginPath();
+          clkCtx.moveTo(128, 128);
+          clkCtx.lineTo(84, 96);
           clkCtx.stroke();
+          clkCtx.lineWidth = 6;
+          clkCtx.beginPath();
+          clkCtx.moveTo(128, 128);
+          clkCtx.lineTo(175, 92);
+          clkCtx.stroke();
+          cachedClockTex = new THREE.CanvasTexture(clkCanvas);
+          cachedClockTex.colorSpace = THREE.SRGBColorSpace;
         }
-        clkCtx.lineWidth = 8;
-        clkCtx.beginPath();
-        clkCtx.moveTo(128, 128);
-        clkCtx.lineTo(84, 96);
-        clkCtx.stroke();
-        clkCtx.lineWidth = 6;
-        clkCtx.beginPath();
-        clkCtx.moveTo(128, 128);
-        clkCtx.lineTo(175, 92);
-        clkCtx.stroke();
-        const clkTex = new THREE.CanvasTexture(clkCanvas);
-        clkTex.colorSpace = THREE.SRGBColorSpace;
         const wallClock = new THREE.Mesh(
           new THREE.CylinderGeometry(0.75, 0.75, 0.14, 24),
           [
             new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 }),
-            new THREE.MeshBasicMaterial({ map: clkTex }),
+            new THREE.MeshBasicMaterial({ map: cachedClockTex }),
             new THREE.MeshStandardMaterial({ color: 0x1e293b })
           ]
         );
@@ -9227,7 +10038,7 @@ export function EraVerse() {
         });
       }
 
-      // REAL 3D ARCHITECTURAL EXIT DOOR AT FRONT (+Z)
+      // REAL 3D ARCHITECTURAL SEE-THROUGH EXIT DOOR AT FRONT (+Z) + SUNLIT 3D OUTDOOR CAMPUS VISTA
       const exitZ = roomD / 2 - 0.35;
       const exitFrameGroup = new THREE.Group();
       exitFrameGroup.position.set(0, 0, exitZ);
@@ -9241,8 +10052,10 @@ export function EraVerse() {
       headerJamb.position.set(0, 5.1, 0);
       exitFrameGroup.add(leftJamb, rightJamb, headerJamb);
 
-      // Illuminated Green "EXIT TO CAMPUS" Sign mounted cleanly above the door frame
-      const exitSignTex = makeAttachedBuildingNameTexture('EXIT DOOR', '#059669', '#34d399');
+      // Illuminated Green "EXIT DOOR" Sign mounted cleanly above the door frame (cached texture)
+      if (!cachedExitSignTex) {
+        cachedExitSignTex = makeAttachedBuildingNameTexture('EXIT DOOR', '#059669', '#34d399');
+      }
       const exitSignBacking = new THREE.Mesh(
         new THREE.BoxGeometry(4.4, 1.1, 0.2),
         new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.3 })
@@ -9252,7 +10065,7 @@ export function EraVerse() {
 
       const exitSignFront = new THREE.Mesh(
         new THREE.PlaneGeometry(4.2, 0.98),
-        new THREE.MeshBasicMaterial({ map: exitSignTex })
+        new THREE.MeshBasicMaterial({ map: cachedExitSignTex })
       );
       exitSignFront.position.set(0, 6.05, -0.12);
       exitSignFront.rotation.y = Math.PI;
@@ -9260,31 +10073,45 @@ export function EraVerse() {
       exitFrameGroup.add(exitSignFront);
       clickableBoardMeshes.push(exitSignFront);
 
-      // Sliding Glass Exit Door Panels
+      // Hollow-Framed See-Through Sliding Glass Exit Door Panels (reveals the 3D outdoor campus vista outside!)
       const createInteriorExitLeaf = (isLeft: boolean) => {
         const lGroup = new THREE.Group();
-        const border = new THREE.Mesh(
-          new THREE.BoxGeometry(2.1, 4.8, 0.18),
-          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.4 })
-        );
+        const borderMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.45 });
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 0.18), borderMat);
+        topRail.position.y = 2.29;
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.26, 0.18), borderMat);
+        botRail.position.y = -2.27;
+        const leftStile = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.8, 0.18), borderMat);
+        leftStile.position.x = -0.96;
+        const rightStile = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.8, 0.18), borderMat);
+        rightStile.position.x = 0.96;
+
         const glass = new THREE.Mesh(
-          new THREE.BoxGeometry(1.75, 4.3, 0.22),
+          new THREE.BoxGeometry(1.78, 4.34, 0.08),
           new THREE.MeshStandardMaterial({
-            color: 0x10b981,
-            emissive: 0x059669,
-            emissiveIntensity: 0.4,
-            roughness: 0.1,
-            metalness: 0.7
+            color: 0xa7f3d0,
+            emissive: 0x10b981,
+            emissiveIntensity: 0.12,
+            roughness: 0.08,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false
           })
         );
         glass.userData = { isExitDoor: true };
+        topRail.userData = { isExitDoor: true };
+        botRail.userData = { isExitDoor: true };
+        leftStile.userData = { isExitDoor: true };
+        rightStile.userData = { isExitDoor: true };
+
         const handleBar = new THREE.Mesh(
           new THREE.BoxGeometry(0.12, 0.85, 0.32),
           new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.9 })
         );
-        handleBar.position.set(isLeft ? 0.72 : -0.72, 0, 0);
-        lGroup.add(border, glass, handleBar);
-        clickableBoardMeshes.push(glass, border);
+        handleBar.position.set(isLeft ? 0.76 : -0.76, 0, 0);
+        lGroup.add(topRail, botRail, leftStile, rightStile, glass, handleBar);
+        clickableBoardMeshes.push(glass, topRail, botRail, leftStile, rightStile);
         return lGroup;
       };
 
@@ -9293,6 +10120,100 @@ export function EraVerse() {
       interiorExitLeftDoor.position.set(-1.06, 2.4, 0);
       interiorExitRightDoor.position.set(1.06, 2.4, 0);
       exitFrameGroup.add(interiorExitLeftDoor, interiorExitRightDoor);
+
+      // 3D SEE-THROUGH OUTDOOR CAMPUS COURTYARD VISTA (Visible through the glass exit doors & when doors slide open!)
+      const outdoorVistaGroup = new THREE.Group();
+      outdoorVistaGroup.position.set(0, 0, 0.32);
+
+      // Sunlit outdoor stone promenade path & green campus lawn
+      const vistaLawn = new THREE.Mesh(
+        new THREE.BoxGeometry(15.6, 0.18, 7.6),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+      );
+      vistaLawn.position.set(0, -0.1, 3.8);
+      outdoorVistaGroup.add(vistaLawn);
+
+      const vistaPath = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 0.21, 7.5),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      vistaPath.position.set(0, -0.07, 3.75);
+      outdoorVistaGroup.add(vistaPath);
+
+      const vistaCurbL = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.25, 7.5),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+      );
+      vistaCurbL.position.set(-2.5, -0.04, 3.75);
+      const vistaCurbR = vistaCurbL.clone();
+      vistaCurbR.position.x = 2.5;
+      outdoorVistaGroup.add(vistaCurbL, vistaCurbR);
+
+      // Sunlit campus sky backdrop & side enclosure behind the exit doorway
+      const vistaSkyBack = new THREE.Mesh(
+        new THREE.PlaneGeometry(15.6, 9.2),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      vistaSkyBack.position.set(0, 4.4, 7.5);
+      vistaSkyBack.rotation.y = Math.PI;
+      outdoorVistaGroup.add(vistaSkyBack);
+
+      const vistaHorizonLawn = new THREE.Mesh(
+        new THREE.PlaneGeometry(15.6, 2.4),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e })
+      );
+      vistaHorizonLawn.position.set(0, 1.1, 7.45);
+      vistaHorizonLawn.rotation.y = Math.PI;
+      outdoorVistaGroup.add(vistaHorizonLawn);
+
+      // Distant stylized campus pavilion roof & clouds on the outdoor vista backdrop
+      const distantRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(5.8, 2.8, 0.2),
+        new THREE.MeshBasicMaterial({ color: building.accentColor })
+      );
+      distantRoof.position.set(0, 2.6, 7.35);
+      outdoorVistaGroup.add(distantRoof);
+
+      // 3D Outdoor Campus Trees & Courtyard Lanterns flanking the stone walkway outside the exit door
+      [-3.85, 3.85].forEach((tx) => {
+        const treeG = new THREE.Group();
+        treeG.position.set(tx, 0, 4.2);
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.3, 1.8, 10),
+          new THREE.MeshBasicMaterial({ color: 0x78350f })
+        );
+        trunk.position.y = 0.9;
+        const crown1 = new THREE.Mesh(
+          new THREE.SphereGeometry(1.25, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e })
+        );
+        crown1.position.y = 2.35;
+        const crown2 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.95, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+        );
+        crown2.position.set(tx > 0 ? -0.35 : 0.35, 2.85, -0.2);
+        treeG.add(trunk, crown1, crown2);
+        outdoorVistaGroup.add(treeG);
+
+        // Courtyard Lamp Post
+        const lampG = new THREE.Group();
+        lampG.position.set(tx > 0 ? 2.75 : -2.75, 0, 2.3);
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.07, 0.09, 3.1, 8),
+          new THREE.MeshBasicMaterial({ color: 0x1e293b })
+        );
+        pole.position.y = 1.55;
+        const globe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        globe.position.y = 3.2;
+        lampG.add(pole, globe);
+        outdoorVistaGroup.add(lampG);
+      });
+
+      exitFrameGroup.add(outdoorVistaGroup);
 
       // Glowing Emerald Exit Floor Pad
       const exitPad = new THREE.Mesh(
@@ -12253,6 +13174,27 @@ export function EraVerse() {
           });
         });
       }
+
+      cachedRoomsByBuildingId.set(building.id, {
+        roomRoot,
+        clickableBoardMeshes: [...clickableBoardMeshes],
+        clickableInteriorNpcMeshes: [...clickableInteriorNpcMeshes],
+        currentInteriorBoards: [...currentInteriorBoards],
+        interiorNpcActors: [...interiorNpcActors],
+        facultyNpcActors: [...facultyNpcActors],
+        interiorColliders: [...interiorColliders],
+        interiorPersonBlockers: [...interiorPersonBlockers],
+        exitLeftDoor: interiorExitLeftDoor,
+        exitRightDoor: interiorExitRightDoor
+      });
+      interiorExitOpenAmount = 0.85;
+      if (interiorExitLeftDoor && interiorExitRightDoor) {
+        interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
+        interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.85;
+      }
+      } finally {
+        interiorGroup.add = origInteriorAdd;
+      }
     };
 
     // ============================================================================
@@ -12351,12 +13293,13 @@ export function EraVerse() {
         return;
       }
       soundEngine.playDoorSlide(true);
+      spatialAudio.playDoorChime(true);
       soundEngine.startRoomMusic(b.id);
-      doorCooldownTimer = 1.2;
+      doorCooldownTimer = 1.1;
       if (!activeInteriorBuilding) {
         savedExteriorPos = {
           x: b.doorX,
-          z: b.doorZ + b.frontDir * 4.5,
+          z: b.doorZ + b.frontDir * 3.6,
           rotY: b.frontDir === 1 ? 0 : Math.PI
         };
       }
@@ -12369,27 +13312,30 @@ export function EraVerse() {
       interiorGroup.visible = true;
       playerState.x = INTERIOR_ORIGIN.x;
       playerState.y = 0;
-      playerState.z = INTERIOR_ORIGIN.z + (b.id === 'faculty_hq' ? 16.2 : 6.4);
+      playerState.z = INTERIOR_ORIGIN.z + (b.id === 'faculty_hq' ? 16.2 : 8.2);
       playerState.vx = 0;
-      playerState.vz = 0;
+      playerState.vz = -4.2; // Gentle forward walk-in momentum across threshold
       playerState.vy = 0;
       playerState.rotY = Math.PI;
       camState.yaw = 0;
-      camState.pitch = b.id === 'faculty_hq' ? 0.14 : b.id === 'dashboard' ? 0.3 : 0.34;
+      camState.pitch = b.id === 'faculty_hq' ? 0.14 : b.id === 'dashboard' ? 0.28 : 0.32;
       camState.distance = b.id === 'faculty_hq' ? 10.2 : b.id === 'dashboard' ? 10.2 : 8.6;
       setZoomSliderValue(b.id === 'faculty_hq' ? 10 : b.id === 'dashboard' ? 10 : 9);
       setInsideBuilding(b);
       setNearBuildingPrompt(null);
 
-      // Snap camera instantly to interior room with elevated over-the-shoulder framing
-      const initHoriz = camState.distance * Math.cos(camState.pitch);
-      const initVert = camState.distance * Math.sin(camState.pitch);
+      // Start camera right at the open doorway threshold so the main loop glides smoothly into the room!
+      const entryGlideDist = camState.distance * 0.62;
+      const initHoriz = entryGlideDist * Math.cos(camState.pitch);
+      const initVert = entryGlideDist * Math.sin(camState.pitch);
       camera.position.set(
         playerState.x + Math.sin(camState.yaw) * initHoriz,
-        playerState.y + 2.32 + initVert,
-        playerState.z + Math.cos(camState.yaw) * initHoriz
+        playerState.y + 2.15 + initVert,
+        playerState.z + Math.cos(camState.yaw) * initHoriz + 1.8
       );
-      camera.lookAt(playerState.x, playerState.y + 2.25, playerState.z);
+      camera.fov = 59.5;
+      camera.updateProjectionMatrix();
+      camera.lookAt(playerState.x, playerState.y + 2.25, playerState.z - 2.5);
       if (lastDetectedSportsZone !== null) {
         lastDetectedSportsZone = null;
         setInSportsZone('none');
@@ -12423,9 +13369,11 @@ export function EraVerse() {
 
     const exitBuildingInterior = () => {
       if (!activeInteriorBuilding) return;
+      const exitedBuilding = activeInteriorBuilding;
       soundEngine.playDoorSlide(false);
+      spatialAudio.playDoorChime(false);
       soundEngine.startRoomMusic('campus');
-      doorCooldownTimer = 1.2;
+      doorCooldownTimer = 1.15;
       activeInteriorBuilding = null;
       playerState.isSitting = false;
       setIsSittingAtDesk(false);
@@ -12433,28 +13381,42 @@ export function EraVerse() {
       playerRig.vehicleGroup.visible = true;
       setNearClassroomDesk(null);
       interiorGroup.visible = false;
+
+      // Pre-open the exterior building's sliding glass doors so the student walks smoothly out of the open doorway!
+      const extDoorCtrl = doorControllers.find((d) => d.building.id === exitedBuilding.id);
+      if (extDoorCtrl) {
+        extDoorCtrl.isOpen = true;
+        extDoorCtrl.openAmount = 1.0;
+        const slideOffset = 1.65;
+        extDoorCtrl.leftDoor.position.x = extDoorCtrl.leftClosedX - slideOffset;
+        extDoorCtrl.rightDoor.position.x = extDoorCtrl.rightClosedX + slideOffset;
+      }
+
       playerState.x = savedExteriorPos.x;
       playerState.y = 0;
       playerState.z = savedExteriorPos.z;
       playerState.rotY = savedExteriorPos.rotY;
       playerState.vx = 0;
-      playerState.vz = 0;
+      playerState.vz = exitedBuilding.frontDir * 3.8; // Gentle walk-out momentum onto the campus promenade
       playerState.vy = 0;
       camState.yaw = savedExteriorPos.rotY === 0 ? Math.PI : 0;
-      camState.distance = 14.0;
+      camState.distance = 13.5;
       setZoomSliderValue(14);
       setInsideBuilding(null);
       setNearBoardPrompt(null);
 
-      // Snap camera instantly back to exterior door position
-      const exitHoriz = camState.distance * Math.cos(camState.pitch);
-      const exitVert = camState.distance * Math.sin(camState.pitch);
+      // Start camera slightly closer to the porch doorway so it glides smoothly back to campus framing!
+      const exitGlideDist = camState.distance * 0.65;
+      const exitHoriz = exitGlideDist * Math.cos(camState.pitch);
+      const exitVert = exitGlideDist * Math.sin(camState.pitch);
       camera.position.set(
         playerState.x + Math.sin(camState.yaw) * exitHoriz,
-        playerState.y + 1.8 + exitVert,
+        playerState.y + 1.85 + exitVert,
         playerState.z + Math.cos(camState.yaw) * exitHoriz
       );
-      camera.lookAt(playerState.x, playerState.y + 1.8, playerState.z);
+      camera.fov = 59.5;
+      camera.updateProjectionMatrix();
+      camera.lookAt(playerState.x, playerState.y + 1.85, playerState.z + exitedBuilding.frontDir * 3.0);
 
       showToast('Back on EraVerse Campus', 'Visit the Football Field & Era Tennis Court in the Sports Park!', '#2563EB');
     };
@@ -12493,7 +13455,7 @@ export function EraVerse() {
         playerRig.rightArm.add(playerFishingPole.group);
         scene.add(playerRig.root);
         if (activeInteriorBuilding?.id === 'dashboard') {
-          buildInteriorRoom(activeInteriorBuilding);
+          buildInteriorRoom(activeInteriorBuilding, true);
         }
       },
       setGraphicsQuality: (q: GraphicsQuality) => {
@@ -12528,25 +13490,96 @@ export function EraVerse() {
       },
       setSkyPreset: (mode) => {
         soundEngine.playUiClick();
-        if (mode === 'day') {
-          scene.background = new THREE.Color(0x38bdf8);
-          scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0032);
-          sunLight.color.setHex(0xfffbeb);
-          sunLight.intensity = 1.5;
-          hemiLight.intensity = 0.9;
-        } else if (mode === 'sunset') {
-          scene.background = new THREE.Color(0xfb923c);
-          scene.fog = new THREE.FogExp2(0xfdba74, 0.0042);
-          sunLight.color.setHex(0xfed7aa);
-          sunLight.intensity = 1.25;
-          hemiLight.intensity = 0.7;
-        } else {
-          scene.background = new THREE.Color(0x0f172a);
-          scene.fog = new THREE.FogExp2(0x0f172a, 0.005);
-          sunLight.color.setHex(0x60a5fa);
-          sunLight.intensity = 0.65;
-          hemiLight.intensity = 0.45;
+        const mapped: SkyPresetMode =
+          mode === 'day' ? 'noon' : mode === 'sunset' ? 'golden' : 'twilight';
+        setDynamicSkyPreset(mapped);
+        dynamicSky.setPreset(mapped);
+      },
+      setDynamicSkyPreset: (mode: SkyPresetMode) => {
+        dynamicSky.setPreset(mode);
+      },
+      fastTravelToLandmark: (landmarkId: string) => {
+        spatialAudio.playFastTravelWhoosh();
+        if (activeInteriorBuilding) {
+          exitBuildingInterior();
         }
+        if (landmarkId === 'dashboard') {
+          const dashB = BUILDINGS.find((b) => b.id === 'dashboard');
+          if (dashB) {
+            enterBuildingInterior(dashB);
+            return;
+          }
+        }
+        if (landmarkId === 'cable_car') {
+          playerState.x = -148.5;
+          playerState.y = 0;
+          playerState.z = 52;
+          playerState.vy = 0;
+          playerState.rotY = Math.PI;
+          camState.yaw = 0;
+          return;
+        }
+        if (landmarkId === 'sports_football') {
+          playerState.x = 78;
+          playerState.y = 0;
+          playerState.z = 25;
+          playerState.vy = 0;
+          playerState.rotY = 0;
+          camState.yaw = Math.PI;
+          return;
+        }
+        if (landmarkId === 'mega_stadium') {
+          playerState.x = CAMPUS_MEGA_STADIUM_ENTRANCE.x;
+          playerState.y = 0;
+          playerState.z = CAMPUS_MEGA_STADIUM_ENTRANCE.z + 4.0;
+          playerState.vy = 0;
+          playerState.rotY = Math.PI;
+          camState.yaw = 0;
+          return;
+        }
+        if (landmarkId === 'fishing_lagoon') {
+          playerState.x = 104;
+          playerState.y = 0;
+          playerState.z = 16;
+          playerState.vy = 0;
+          playerState.rotY = Math.PI / 2;
+          camState.yaw = -Math.PI / 2;
+          return;
+        }
+        teleportToBuilding(landmarkId);
+      },
+      setQuestBeaconTarget: (landmarkId: string | null) => {
+        if (!landmarkId) {
+          questBeacon.setTarget(0, 0, false);
+          return;
+        }
+        const lm = CAMPUS_FAST_TRAVEL_LANDMARKS.find((item) => item.id === landmarkId);
+        if (lm) {
+          questBeacon.setTarget(lm.x, lm.z, true);
+        } else {
+          const b = BUILDINGS.find((item) => item.id === landmarkId);
+          if (b) questBeacon.setTarget(b.x, b.z, true);
+        }
+      },
+      equipCompanionPet: (petId: PetSpeciesId | null, petName: string) => {
+        if (localPetRig) {
+          scene.remove(localPetRig.root);
+          localPetRig = null;
+        }
+        if (petId) {
+          localPetRig = buildCompanionPet3D(petId, petName);
+          localPetRig.root.position.set(playerState.x + 1.4, playerState.y, playerState.z - 1.2);
+          scene.add(localPetRig.root);
+        }
+        mpClient.sendProfileUpdate({ pet: petId, petName });
+      },
+      refreshMyDormRoom: () => {
+        if (activeInteriorBuilding?.id === 'dashboard') {
+          buildInteriorRoom(activeInteriorBuilding, true);
+        }
+      },
+      broadcastMultiplayerChat: (text: string) => {
+        mpClient.sendChat(text);
       },
       triggerJump: () => {
         if (playerState.isSitting) {
@@ -12805,7 +13838,7 @@ export function EraVerse() {
         holoScreenMat.needsUpdate = true;
 
         if (activeInteriorBuilding && activeInteriorBuilding.id === 'dashboard') {
-          buildInteriorRoom(activeInteriorBuilding);
+          buildInteriorRoom(activeInteriorBuilding, true);
         }
       },
       switchFacultyFloor: (floor: 1 | 2) => {
@@ -13611,6 +14644,7 @@ export function EraVerse() {
     }
 
     let lastHoloSignature = '';
+    let tickFrameCount = 0;
 
     // Cache last-committed HUD proximity values so tick() never triggers redundant 60fps React re-renders
     const hudSyncCache = {
@@ -13629,6 +14663,12 @@ export function EraVerse() {
 
     function tick() {
       if (isDisposed) return;
+      if (showMegaStadiumModalRef.current) {
+        clock.getDelta();
+        frameId = window.setTimeout(tick, 120);
+        return;
+      }
+      tickFrameCount++;
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
 
@@ -13739,7 +14779,7 @@ export function EraVerse() {
             if (d < distNpc) distNpc = d;
           }
 
-          const shouldOpen = distPlayer < 6.4 || distNpc < 4.8;
+          const shouldOpen = distPlayer < 7.2 || distNpc < 4.8;
           if (shouldOpen !== dc.isOpen) {
             dc.isOpen = shouldOpen;
             if (distPlayer < 12) {
@@ -13748,9 +14788,9 @@ export function EraVerse() {
           }
 
           const targetOpen = dc.isOpen ? 1.0 : 0.0;
-          dc.openAmount = THREE.MathUtils.damp(dc.openAmount, targetOpen, 8, dt);
+          dc.openAmount = THREE.MathUtils.damp(dc.openAmount, targetOpen, 9, dt);
 
-          const slideOffset = dc.openAmount * 1.15;
+          const slideOffset = dc.openAmount * 1.65;
           dc.leftDoor.position.x = dc.leftClosedX - slideOffset;
           dc.rightDoor.position.x = dc.rightClosedX + slideOffset;
 
@@ -13775,10 +14815,10 @@ export function EraVerse() {
           const d = Math.hypot(inpc.rig.root.position.x, inpc.rig.root.position.z - (exitDoorLocalZ - 0.6));
           if (d < distInteriorNpcToDoor) distInteriorNpcToDoor = d;
         }
-        const targetExitOpen = distToExit < 5.2 || distInteriorNpcToDoor < 3.8 ? 1.0 : 0.0;
-        interiorExitOpenAmount = THREE.MathUtils.damp(interiorExitOpenAmount, targetExitOpen, 8, dt);
-        interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.4;
-        interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.4;
+        const targetExitOpen = distToExit < 6.4 || distInteriorNpcToDoor < 3.8 ? 1.0 : 0.0;
+        interiorExitOpenAmount = THREE.MathUtils.damp(interiorExitOpenAmount, targetExitOpen, 9, dt);
+        interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
+        interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.85;
       }
 
       // PLAYER MOVEMENT (Keyboard + Mobile/Tablet Touch Joystick with Smooth Acceleration, Crouch & Classroom Desk Sitting Support)
@@ -14015,7 +15055,14 @@ export function EraVerse() {
         playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, swing * 0.14, 12, dt);
 
         if (playerState.isGrounded) {
-          soundEngine.playFootstep(playerState.sprinting, Boolean(activeInteriorBuilding));
+          spatialAudio.unlockAndStartAmbient();
+          const surf = spatialAudio.detectSurface(
+            playerState.x,
+            playerState.y,
+            playerState.z,
+            Boolean(activeInteriorBuilding)
+          );
+          spatialAudio.playSurfaceFootstep(surf, playerState.sprinting);
         }
       } else if (playerState.isSitting) {
         // Seated smoothly on classroom chair, summit bench, or ground Sit emote
@@ -14956,6 +16003,35 @@ export function EraVerse() {
           lastDetectedSportsZone = nextZone;
           setInSportsZone(nextZone);
         }
+
+        // Animate Mega Battle Stadium Arena next to Era Tennis Court & trigger AI battle on walk-in
+        campusMegaStadium.update(elapsed, dt);
+        const distMegaEntrance = Math.hypot(
+          playerState.x - CAMPUS_MEGA_STADIUM_ENTRANCE.x,
+          playerState.z - CAMPUS_MEGA_STADIUM_ENTRANCE.z
+        );
+        const isNearMega = distMegaEntrance < 12.5;
+        if (isNearMega !== lastNearMegaStadium) {
+          lastNearMegaStadium = isNearMega;
+          setNearMegaStadium(isNearMega);
+        }
+        const walkedIntoMegaStadium =
+          Math.abs(playerState.x - CAMPUS_MEGA_STADIUM_CENTER.x) < 15.5 &&
+          playerState.z < -51.5 &&
+          playerState.z > -84.0 &&
+          playerState.y < 5;
+        if (
+          walkedIntoMegaStadium &&
+          !showMegaStadiumModalRef.current &&
+          performance.now() > megaStadiumExitCooldownRef.current
+        ) {
+          // Position player cleanly outside the South entrance arch for smooth return after match
+          playerState.x = CAMPUS_MEGA_STADIUM_ENTRANCE.x;
+          playerState.z = CAMPUS_MEGA_STADIUM_ENTRANCE.z + 3.2;
+          playerState.rotY = Math.PI;
+          showMegaStadiumModalRef.current = true;
+          setShowMegaStadiumModal(true);
+        }
       }
 
       // ============================================================================
@@ -15280,11 +16356,22 @@ export function EraVerse() {
         }
       }
 
+      if (!activeInteriorBuilding) {
       npcActors.forEach((npc, idx) => {
-        npc.activityTimer -= dt;
-        if (npc.kickTimer > 0) npc.kickTimer -= dt;
-        if (npc.swingTimer > 0) npc.swingTimer -= dt;
-        if (npc.chatCooldown > 0) npc.chatCooldown -= dt;
+        const distToPlayerNpc = Math.hypot(
+          playerState.x - npc.rig.root.position.x,
+          playerState.z - npc.rig.root.position.z
+        );
+        const isFarNpc = distToPlayerNpc > 55;
+        if (isFarNpc && (tickFrameCount + idx) % 3 !== 0) {
+          return;
+        }
+        const stepDt = isFarNpc ? dt * 3 : dt;
+
+        npc.activityTimer -= stepDt;
+        if (npc.kickTimer > 0) npc.kickTimer -= stepDt;
+        if (npc.swingTimer > 0) npc.swingTimer -= stepDt;
+        if (npc.chatCooldown > 0) npc.chatCooldown -= stepDt;
 
         // 1. INSIDE A CLASSROOM OR BUILDING ROOM (Hidden on exterior while studying/playing inside)
         if (npc.activity === 'inside_room') {
@@ -15506,16 +16593,12 @@ export function EraVerse() {
         }
 
         // Locomotion, Smooth Turning, Idle Breathing & Friendly Approach Greetings for Exterior NPCs
-        if (npc.greetCooldown > 0) npc.greetCooldown -= dt;
-        if (npc.greetWaveTimer > 0) npc.greetWaveTimer -= dt;
+        if (npc.greetCooldown > 0) npc.greetCooldown -= stepDt;
+        if (npc.greetWaveTimer > 0) npc.greetWaveTimer -= stepDt;
         if (npc.emoteTimer > 0) {
-          npc.emoteTimer -= dt;
+          npc.emoteTimer -= stepDt;
           if (npc.emoteTimer <= 0) npc.emoteType = 'none';
         }
-
-        const distToPlayerNpc = !activeInteriorBuilding
-          ? Math.hypot(playerState.x - npc.rig.root.position.x, playerState.z - npc.rig.root.position.z)
-          : 999;
 
         const isBusyInSport =
           npc.activity === 'football' ||
@@ -15524,7 +16607,6 @@ export function EraVerse() {
           npc.activity === 'exiting_door';
 
         const isGreetingPlayer =
-          !activeInteriorBuilding &&
           !isBusyInSport &&
           playerState.y < 10 &&
           (distToPlayerNpc < 5.4 || npc.emoteTimer > 0 || npc.greetWaveTimer > 0);
@@ -15552,18 +16634,18 @@ export function EraVerse() {
             playerState.x - npc.rig.root.position.x,
             playerState.z - npc.rig.root.position.z
           );
-          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
-          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
-          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, dt);
+          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, stepDt);
+          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, stepDt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, stepDt);
           if (npc.emoteType === 'none' && npc.greetWaveTimer <= 0) {
-            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, dt);
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, stepDt);
           }
         } else if (npc.pauseTimer > 0) {
-          npc.pauseTimer -= dt;
-          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
-          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
-          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, dt);
-          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, dt);
+          npc.pauseTimer -= stepDt;
+          npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, stepDt);
+          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, stepDt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, stepDt);
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -Math.sin(elapsed * 1.7 + npc.breathPhase) * 0.04, 8, stepDt);
         } else {
           const dx = npc.targetX - npc.rig.root.position.x;
           const dz = npc.targetZ - npc.rig.root.position.z;
@@ -15580,13 +16662,13 @@ export function EraVerse() {
             const ang = Math.atan2(dx, dz);
             const curX = npc.rig.root.position.x;
             const curZ = npc.rig.root.position.z;
-            const nextX = curX + Math.sin(ang) * moveSpeed * dt;
-            const nextZ = curZ + Math.cos(ang) * moveSpeed * dt;
+            const nextX = curX + Math.sin(ang) * moveSpeed * stepDt;
+            const nextZ = curZ + Math.cos(ang) * moveSpeed * stepDt;
             const isDoorTransit = npc.activity === 'entering_door' || npc.activity === 'exiting_door';
 
             let blockedNpcX = false;
             let blockedNpcZ = false;
-            if (!isDoorTransit) {
+            if (!isDoorTransit && !isFarNpc) {
               for (const c of colliders) {
                 if (nextX > c.minX - 0.35 && nextX < c.maxX + 0.35 && curZ > c.minZ - 0.35 && curZ < c.maxZ + 0.35) {
                   blockedNpcX = true;
@@ -15596,7 +16678,7 @@ export function EraVerse() {
                 }
               }
             }
-            if (!activeInteriorBuilding) {
+            if (!isFarNpc) {
               const dPlayerNext = (nextX - playerState.x) * (nextX - playerState.x) + (nextZ - playerState.z) * (nextZ - playerState.z);
               const dPlayerCur = (curX - playerState.x) * (curX - playerState.x) + (curZ - playerState.z) * (curZ - playerState.z);
               if (dPlayerNext < 1.05 * 1.05 && dPlayerNext < dPlayerCur) {
@@ -15609,19 +16691,19 @@ export function EraVerse() {
             if (!blockedNpcZ) npc.rig.root.position.z = nextZ;
             desiredNpcRotY = npc.activity === 'tennis' ? Math.PI : ang;
             isNpcWalking = !blockedNpcX || !blockedNpcZ;
-            npc.walkPhase += dt * (npc.activity === 'football' ? 10.2 : 7.6);
+            npc.walkPhase += stepDt * (npc.activity === 'football' ? 10.2 : 7.6);
             const sw = Math.sin(npc.walkPhase) * (npc.activity === 'football' ? 0.58 : 0.44);
-            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, sw, 14, dt);
-            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, -sw, 14, dt);
-            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, -sw * 0.68, 14, dt);
-            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, sw * 0.68, 14, dt);
-            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, sw * 0.14, 10, dt);
+            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, sw, 14, stepDt);
+            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, -sw, 14, stepDt);
+            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, -sw * 0.68, 14, stepDt);
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, sw * 0.68, 14, stepDt);
+            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, sw * 0.14, 10, stepDt);
           } else {
-            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, dt);
-            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, dt);
-            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, dt);
-            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, dt);
-            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, 0, 8, dt);
+            npc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(npc.rig.leftLeg.rotation.x, 0, 10, stepDt);
+            npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, 0, 10, stepDt);
+            npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, 0, 10, stepDt);
+            npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, 0, 10, stepDt);
+            npc.rig.bodyGroup.rotation.y = THREE.MathUtils.damp(npc.rig.bodyGroup.rotation.y, 0, 8, stepDt);
             if (npc.activity === 'tennis') {
               desiredNpcRotY = Math.PI;
             }
@@ -15632,7 +16714,7 @@ export function EraVerse() {
         let rotDelta = desiredNpcRotY - npc.smoothRotY;
         while (rotDelta > Math.PI) rotDelta -= Math.PI * 2;
         while (rotDelta < -Math.PI) rotDelta += Math.PI * 2;
-        npc.smoothRotY += rotDelta * Math.min(1, dt * 8.5);
+        npc.smoothRotY += rotDelta * Math.min(1, stepDt * 8.5);
         npc.rig.root.rotation.y = npc.smoothRotY;
 
         // Subtle idle breathing, stride bob & natural head turns
@@ -15642,9 +16724,9 @@ export function EraVerse() {
           npc.rig.hipsGroup.position.y,
           npc.rig.defaultHipsY + npcStrideBob,
           12,
-          dt
+          stepDt
         );
-        if (npc.rig.headGroup) {
+        if (npc.rig.headGroup && !isFarNpc) {
           let targetHeadY = isNpcWalking ? 0 : Math.sin(elapsed * 0.85 + npc.breathPhase) * 0.24;
           if (distToPlayerNpc < 7.5 && !isBusyInSport) {
             let relHead = Math.atan2(playerState.x - npc.rig.root.position.x, playerState.z - npc.rig.root.position.z) - npc.smoothRotY;
@@ -15652,7 +16734,7 @@ export function EraVerse() {
             while (relHead < -Math.PI) relHead += Math.PI * 2;
             targetHeadY = THREE.MathUtils.clamp(relHead * 0.7, -0.55, 0.55);
           }
-          npc.rig.headGroup.rotation.y = THREE.MathUtils.damp(npc.rig.headGroup.rotation.y, targetHeadY, 7, dt);
+          npc.rig.headGroup.rotation.y = THREE.MathUtils.damp(npc.rig.headGroup.rotation.y, targetHeadY, 7, stepDt);
         }
 
         // Apply Social Emotes (Wave, Cheer, High-Five) & Sports Action Overrides
@@ -15669,13 +16751,13 @@ export function EraVerse() {
           npc.rig.leftArm.rotation.z = 0.24;
           npc.rig.rightArm.rotation.z = -0.24;
         } else if ((npc.greetWaveTimer > 0 || npc.emoteType === 'wave') && npc.swingTimer <= 0) {
-          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.4, 12, dt);
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.4, 12, stepDt);
           npc.rig.rightArm.rotation.z = Math.sin(elapsed * 12.5 + idx) * 0.34 - 0.28;
-          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, dt);
+          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, stepDt);
         } else {
-          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, dt);
+          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, stepDt);
           if (npc.swingTimer <= 0) {
-            npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, -0.05, 8, dt);
+            npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, -0.05, 8, stepDt);
           }
         }
 
@@ -15691,10 +16773,10 @@ export function EraVerse() {
         if (npc.activity === 'football' && keeperGoalCooldown > 1.1) {
           npc.rig.root.position.y = Math.abs(Math.sin(elapsed * 10 + idx)) * 0.75;
         } else if (npc.activity !== 'play_games') {
-          npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, 0, 10, dt);
+          npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, 0, 10, stepDt);
         }
 
-        if (!activeInteriorBuilding && npc.rig.root.visible) {
+        if (npc.rig.root.visible) {
           if (distToPlayerNpc < closestNpcDist) {
             closestNpcDist = distToPlayerNpc;
             closestNpc = npc.profile;
@@ -15704,6 +16786,7 @@ export function EraVerse() {
           }
         }
       });
+      }
 
       // Animate Interior Classmates & Visitors when player is inside a Classroom or Building
       if (activeInteriorBuilding) {
@@ -16278,29 +17361,44 @@ export function EraVerse() {
           playerState.z + Math.cos(camState.yaw) * horizDist
         );
 
-        doorControllers.forEach((dc) => {
-          dc.wallMaterials.forEach((mat) => {
-            mat.opacity = THREE.MathUtils.damp(mat.opacity, 1.0, 10, dt);
-          });
-        });
-
         if (!activeInteriorBuilding && playerState.y < 35 && cableCarSim.phase === 'idle') {
-          _rayDir.subVectors(_desiredCamPos, _camTarget);
-          const rayLen = _rayDir.length();
-          if (rayLen > 0.1) {
-            _rayDir.normalize();
-            camOcclusionRaycaster.set(_camTarget, _rayDir);
-            camOcclusionRaycaster.far = rayLen;
-            const hits = camOcclusionRaycaster.intersectObjects(allBuildingOccluderMeshes, false);
-            if (hits.length > 0) {
-              const safeDist = Math.max(1.0, hits[0].distance - 0.35);
-              _desiredCamPos.copy(_camTarget).addScaledVector(_rayDir, safeDist);
-              const hitBuildingId = hits[0].object.userData?.buildingId;
-              const dc = doorControllers.find((d) => d.building.id === hitBuildingId);
-              if (dc) {
-                dc.wallMaterials.forEach((mat) => {
-                  mat.opacity = 0.35;
-                });
+          let nearAnyBuilding = false;
+          for (let i = 0; i < doorControllers.length; i++) {
+            const dc = doorControllers[i];
+            for (let m = 0; m < dc.wallMaterials.length; m++) {
+              const mat = dc.wallMaterials[m];
+              if (mat.opacity < 0.995) {
+                mat.opacity = THREE.MathUtils.damp(mat.opacity, 1.0, 10, dt);
+              } else {
+                mat.opacity = 1.0;
+              }
+            }
+            if (
+              Math.abs(dc.building.x - playerState.x) < 24 &&
+              Math.abs(dc.building.z - playerState.z) < 24
+            ) {
+              nearAnyBuilding = true;
+            }
+          }
+
+          if (nearAnyBuilding) {
+            _rayDir.subVectors(_desiredCamPos, _camTarget);
+            const rayLen = _rayDir.length();
+            if (rayLen > 0.1) {
+              _rayDir.normalize();
+              camOcclusionRaycaster.set(_camTarget, _rayDir);
+              camOcclusionRaycaster.far = rayLen;
+              const hits = camOcclusionRaycaster.intersectObjects(allBuildingOccluderMeshes, false);
+              if (hits.length > 0) {
+                const safeDist = Math.max(1.0, hits[0].distance - 0.35);
+                _desiredCamPos.copy(_camTarget).addScaledVector(_rayDir, safeDist);
+                const hitBuildingId = hits[0].object.userData?.buildingId;
+                const dc = doorControllers.find((d) => d.building.id === hitBuildingId);
+                if (dc) {
+                  dc.wallMaterials.forEach((mat) => {
+                    mat.opacity = 0.35;
+                  });
+                }
               }
             }
           }
@@ -16311,9 +17409,56 @@ export function EraVerse() {
           _desiredCamPos.z = Math.max(INTERIOR_ORIGIN.z - maxWallZ, Math.min(INTERIOR_ORIGIN.z + maxWallZ, _desiredCamPos.z));
         }
 
-        camera.position.lerp(_desiredCamPos, Math.min(1, dt * 16));
+        // Smooth frame-rate-independent camera damping + subtle sprint/glide FOV breath
+        const camDamp = activeInteriorBuilding ? 14 : 11;
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, camDamp, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, camDamp, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, camDamp, dt);
+        const targetFov =
+          cableCarSim.phase === 'paragliding' ? 63 : playerState.sprinting ? 59 : 55;
+        if (Math.abs(camera.fov - targetFov) > 0.08) {
+          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
+          camera.updateProjectionMatrix();
+        }
         camera.lookAt(_camTarget);
       }
+
+      // Update Dynamic Sky, Player-Centered Soft Shadows, Quest Beacon, Pet, Multiplayer & Spatial Audio
+      const isIndoorNow = Boolean(activeInteriorBuilding);
+      const activeZoneId = activeInteriorBuilding ? activeInteriorBuilding.id : 'campus';
+      dynamicSky.update(dt, elapsed, playerState.x, playerState.z, isIndoorNow);
+      questBeacon.update(elapsed, isIndoorNow);
+
+      const playerSpeedSq = playerState.vx * playerState.vx + playerState.vz * playerState.vz;
+      if (localPetRig) {
+        _petOwnerPos.set(playerState.x, playerState.y, playerState.z);
+        updateCompanionPet(
+          localPetRig,
+          _petOwnerPos,
+          playerState.rotY,
+          playerSpeedSq > 0.08,
+          playerState.isSitting,
+          dt,
+          elapsed
+        );
+      }
+
+      peerManager.update(dt, elapsed, activeZoneId);
+      mpClient.sendMove({
+        zone: activeZoneId,
+        x: playerState.x,
+        y: playerState.y,
+        z: playerState.z,
+        rotY: playerState.rotY,
+        moving: playerSpeedSq > 0.08,
+        sprinting: playerState.sprinting,
+        sitting: playerState.isSitting
+      });
+
+      spatialAudio.updateSpatialZones(playerState.x, playerState.y, playerState.z, isIndoorNow);
+      playerPosForMinimapRef.current.x = playerState.x;
+      playerPosForMinimapRef.current.z = playerState.z;
+      playerPosForMinimapRef.current.rotY = playerState.rotY;
 
       renderer.render(scene, camera);
 
@@ -16339,6 +17484,13 @@ export function EraVerse() {
       domElem.removeEventListener('touchstart', onTouchStart);
       domElem.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      dynamicSky.dispose();
+      questBeacon.dispose();
+      peerManager.dispose();
+      mpClient.dispose();
+      spatialAudio.dispose();
       renderer.dispose();
     };
   }, []);
@@ -16516,7 +17668,36 @@ export function EraVerse() {
                 </span>
               </div>
             </div>
+            <div className="hidden sm:flex items-center gap-1.5 pl-2.5 pr-1.5 text-xs font-extrabold text-amber-300 tabular-nums whitespace-nowrap">
+              <span>Lv.{Math.floor(lifeProfile.campusXp / 200) + 1}</span>
+              <span className="text-slate-600">·</span>
+              <span>{lifeProfile.questStreak}d</span>
+            </div>
           </div>
+
+          {/* Mobile Quick Quests & Map Triggers */}
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowQuestsModal(true);
+            }}
+            className="md:hidden min-h-[44px] flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-extrabold text-xs px-3 py-2 rounded-2xl border border-amber-400/45 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>Quests</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowMinimapExpanded(true);
+            }}
+            className="md:hidden min-h-[44px] flex items-center gap-1.5 bg-slate-950/95 hover:bg-slate-800 text-sky-200 font-extrabold text-xs px-3 py-2 rounded-2xl border border-sky-400/40 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>Map</span>
+          </button>
 
           {/* Characters & Teachers button: ONLY visible to SuperAdmin */}
           {isAdmin && (
@@ -16914,8 +18095,8 @@ export function EraVerse() {
               <div className="flex items-center gap-2.5">
                 {audioEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-red-400" />}
                 <div>
-                  <div className="text-xs font-extrabold">Master Audio & SFX</div>
-                  <div className="text-[10px] text-slate-400">Footsteps, doors, sports & chimes</div>
+                  <div className="text-xs font-extrabold">Master Audio & 3D SFX</div>
+                  <div className="text-[10px] text-slate-400">Footsteps, lagoon waves, chimes & sports</div>
                 </div>
               </div>
               <button
@@ -16923,6 +18104,9 @@ export function EraVerse() {
                 onClick={() => {
                   const next = !audioEnabled;
                   soundEngine.audioEnabled = next;
+                  if (spatialAudioRef.current) {
+                    spatialAudioRef.current.enabled = next;
+                  }
                   setAudioEnabled(next);
                   if (next) soundEngine.playUiClick();
                 }}
@@ -16959,34 +18143,72 @@ export function EraVerse() {
               </button>
             </div>
 
-            {/* Time of Day / Sky */}
+            {/* Quick Campus Life Shortcuts (Especially Handy on Mobile) */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setShowPetsModal(true);
+                }}
+                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-amber-300 cursor-pointer"
+              >
+                Pets
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  gameActionsRef.current?.fastTravelToLandmark('dashboard');
+                }}
+                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-emerald-300 cursor-pointer"
+              >
+                My Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setShowWordGoalModal(true);
+                }}
+                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-sky-300 cursor-pointer"
+              >
+                Word Goal
+              </button>
+            </div>
+
+            {/* Dynamic Sky Atmosphere Presets */}
             <div>
               <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                Campus Atmosphere
+                Dynamic Sky Atmosphere
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: 'day', label: 'Daylight', icon: Sun },
-                    { id: 'sunset', label: 'Sunset', icon: Sunset },
-                    { id: 'night', label: 'Night', icon: Moon }
+                    { id: 'morning', label: 'Morning', icon: Sun },
+                    { id: 'noon', label: 'Bright Noon', icon: Sun },
+                    { id: 'golden', label: 'Golden', icon: Sunset },
+                    { id: 'twilight', label: 'Twilight', icon: Moon },
+                    { id: 'auto', label: 'Auto Cycle', icon: Clock }
                   ] as const
                 ).map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => {
-                      setSkyMode(id);
-                      gameActionsRef.current?.setSkyPreset(id);
+                      setDynamicSkyPreset(id);
+                      setSkyMode(id === 'twilight' ? 'night' : id === 'golden' ? 'sunset' : 'day');
+                      gameActionsRef.current?.setDynamicSkyPreset(id);
+                      soundEngine.playUiClick();
                     }}
                     className={`py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                      skyMode === id
+                      dynamicSkyPreset === id
                         ? 'bg-blue-600 border-blue-400 text-white'
                         : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{label}</span>
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{label}</span>
                   </button>
                 ))}
               </div>
@@ -16995,10 +18217,14 @@ export function EraVerse() {
         </div>
       )}
 
-      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK (BOTTOM-LEFT; RIGHT ACTIONS HANDLED BY SPORTSSIDEACTIONSHUD) */}
+      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK WITH SPRINT RING */}
       <div className="xl:hidden absolute bottom-3 left-3 sm:bottom-6 sm:left-6 z-20 flex items-center pointer-events-auto">
         <div
-          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-950/80 border-2 border-white/25 shadow-2xl flex items-center justify-center touch-none"
+          className={`relative w-26 h-26 sm:w-28 sm:h-28 rounded-full bg-slate-950/85 border-2 shadow-2xl flex items-center justify-center touch-none transition-colors ${
+            Math.hypot(joystickThumbPos.x, joystickThumbPos.y) > 32
+              ? 'border-amber-400'
+              : 'border-white/25'
+          }`}
           onPointerDown={(e) => {
             e.stopPropagation();
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -17036,8 +18262,13 @@ export function EraVerse() {
             setJoystickThumbPos({ x: 0, y: 0 });
           }}
         >
+          <div className="absolute inset-2 rounded-full border border-dashed border-white/15 pointer-events-none" />
           <div
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-blue-500 border-2 border-white shadow-lg pointer-events-none"
+            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white shadow-lg pointer-events-none ${
+              Math.hypot(joystickThumbPos.x, joystickThumbPos.y) > 32
+                ? 'bg-amber-400'
+                : 'bg-sky-500'
+            }`}
             style={{
               transform: `translate(${joystickThumbPos.x}px, ${joystickThumbPos.y}px)`
             }}
@@ -17045,9 +18276,9 @@ export function EraVerse() {
         </div>
       </div>
 
-      {/* 6. PROXIMITY INTERACTION PROMPTS (ELEVATED ABOVE MOBILE THUMB CONTROLS) */}
+      {/* 6. PROXIMITY INTERACTION PROMPTS (ELEVATED ABOVE BOTTOM DOCK & CLEAR OF RIGHT SPORTS CONTROLS) */}
       {nearBuildingPrompt && !insideBuilding && (
-        <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -17074,7 +18305,7 @@ export function EraVerse() {
           cableCarRidePhase !== 'idle' ||
           isAtMountainSummit ||
           activeTelescopeView !== null) && (
-          <div className="absolute bottom-32 sm:bottom-6 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4">
+          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4 md:pr-44">
             {/* Active Panoramic Telescope City Overlook Bar */}
             {activeTelescopeView !== null && (
               <div className="bg-slate-950/95 border-2 border-sky-400/80 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-wrap items-center gap-2.5 pointer-events-auto">
@@ -17483,6 +18714,7 @@ export function EraVerse() {
                             playerProfile.name,
                             `${greetings[skyCafeGreetingIdx]} (${activeDrink.emoji} ${activeDrink.name})`
                           );
+                          updateQuestProgressByKind('campus_life', 1, 'sky_cafe');
                           showToast(
                             `Ordered ${activeDrink.emoji} ${activeDrink.name} in English! (+25 XP)`,
                             `Barista Elena: "Great English conversation! Sit at any Sky Cafe chair to enjoy your drink!"`,
@@ -17506,7 +18738,7 @@ export function EraVerse() {
       {(nearFishingZone || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
         !nearBuildingPrompt &&
         !insideBuilding && (
-          <div className="absolute bottom-32 sm:bottom-6 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4">
+          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4 md:pr-44">
             {/* Catch Result Showcase Card: Shows exact Fish Caught (+$1 to +$10) with 1-Click Sell Button OR Trash Caught ($0 Value) */}
             {activeCatchCard && (
               <div
@@ -17717,7 +18949,7 @@ export function EraVerse() {
       {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && (() => {
         const station = getFacultyStationMeta(nearFacultyEmployee);
         return (
-          <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
             <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -17745,7 +18977,7 @@ export function EraVerse() {
       })()}
 
       {isSittingAtDesk && insideBuilding && (
-        <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-emerald-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto">
             <div>
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -17766,7 +18998,7 @@ export function EraVerse() {
       )}
 
       {!isSittingAtDesk && nearClassroomDesk && !nearFacultyEmployee && insideBuilding && (
-        <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -17787,7 +19019,7 @@ export function EraVerse() {
       )}
 
       {!isSittingAtDesk && !nearClassroomDesk && nearBoardPrompt && !nearFacultyEmployee && insideBuilding && (
-        <div className="absolute bottom-32 sm:bottom-8 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4">
+        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -18514,6 +19746,7 @@ export function EraVerse() {
         onEarnDollars={(dollarsWon, xpWon, reason) => {
           soundEngine.playGoalCheer();
           awardPlayerCurrency(dollarsWon, 0, xpWon);
+          updateQuestProgressByKind('campus_life', 1, 'fishing_quiz');
           showToast(
             `+$${dollarsWon} 💵 Era Dollars & +${xpWon} XP!`,
             reason,
@@ -18521,6 +19754,191 @@ export function EraVerse() {
           );
         }}
       />
+
+      {/* INTERACTIVE CAMPUS MINIMAP (TOP-RIGHT, CLEANLY BELOW EXPAND & SETTINGS) */}
+      {!showSettingsModal && (
+        <div className="absolute top-16 sm:top-20 right-2.5 sm:right-4 z-10 pointer-events-none">
+          <EraVerseMinimapWidget
+            playerPosRef={playerPosForMinimapRef}
+            livePeers={livePeers}
+            trackedTargetId={
+              questState.quests.find((q) => q.id === trackedQuestId)?.targetBuildingId || null
+            }
+            expanded={showMinimapExpanded}
+            onToggleExpand={() => setShowMinimapExpanded((prev) => !prev)}
+            onFastTravel={(landmarkId) => gameActionsRef.current?.fastTravelToLandmark(landmarkId)}
+            insideBuildingName={insideBuilding?.name || null}
+          />
+        </div>
+      )}
+
+      {/* COLLAPSIBLE PERIMETER BOTTOM ACTION DOCK */}
+      <EraVerseBottomDock
+        questClaimableCount={questState.quests.filter((q) => q.completed && !q.claimed).length}
+        onlineCount={onlineCount}
+        skyPreset={dynamicSkyPreset}
+        ambientAudioOn={ambientAudioOn}
+        onOpenQuests={() => {
+          soundEngine.playUiClick();
+          setShowQuestsModal(true);
+        }}
+        onOpenMap={() => {
+          soundEngine.playUiClick();
+          setShowMinimapExpanded(true);
+        }}
+        onOpenPets={() => {
+          soundEngine.playUiClick();
+          setShowPetsModal(true);
+        }}
+        onEnterDorm={() => {
+          gameActionsRef.current?.fastTravelToLandmark('dashboard');
+        }}
+        onOpenWordGoal={() => {
+          soundEngine.playUiClick();
+          setShowWordGoalModal(true);
+        }}
+        onCycleSky={handleCycleDynamicSky}
+        onToggleAmbientAudio={() => {
+          const next = !ambientAudioOn;
+          setAmbientAudioOn(next);
+          if (spatialAudioRef.current) {
+            spatialAudioRef.current.ambientEnabled = next;
+          }
+          soundEngine.playUiClick();
+        }}
+      />
+
+      {/* MY DASHBOARD DECORATOR PANEL (WHEN INSIDE MY DASHBOARD) */}
+      <StudyDormDecoratorPanel
+        visible={insideBuilding?.id === 'dashboard'}
+        dormState={dormState}
+        eraDollars={eraDollars}
+        isSuperAdmin={isSuperAdminTeacherJan}
+        onPlaceFurniture={handlePlaceDormFurniture}
+        onRotateLast={handleRotateLastDormItem}
+        onRemoveLast={handleRemoveLastDormItem}
+        onChangeTheme={handleChangeDormTheme}
+      />
+
+      {/* DAILY ENGLISH QUESTS MODAL */}
+      <DailyQuestsPanel
+        open={showQuestsModal}
+        onClose={() => setShowQuestsModal(false)}
+        questState={questState}
+        lifeProfile={lifeProfile}
+        trackedQuestId={trackedQuestId}
+        onTrackQuest={handleTrackQuest}
+        onLaunchQuestAction={handleLaunchQuestAction}
+        onClaimQuest={handleClaimDailyQuest}
+        onRefreshRealSubmissions={handleRefreshRealSubmissions}
+      />
+
+      {/* 3-QUESTION CLASSROOM ENGLISH SPRINT MODAL */}
+      <ClassroomSprintModal
+        open={showSprintModal}
+        courseLevel={studentCourseLevel}
+        dateKey={questState.dateKey}
+        onClose={() => setShowSprintModal(false)}
+        onCompleteSprint={(correctCount) => {
+          if (correctCount > 0) {
+            const dollars = correctCount * 4;
+            const gainedXp = correctCount * 15;
+            awardPlayerCurrency(dollars, 0, gainedXp);
+            updateQuestProgressByKind('classroom_sprint', 3);
+            spatialAudioRef.current?.playQuestFanfare();
+          }
+        }}
+      />
+
+      {/* FOOTBALL ENGLISH WORD-GOAL CHALLENGE MODAL */}
+      <FootballWordGoalModal
+        open={showWordGoalModal}
+        onClose={() => setShowWordGoalModal(false)}
+        onGoalScored={() => {
+          awardPlayerCurrency(4, 0, 12);
+          setFootballGoals((g) => g + 1);
+          soundEngine.playGoalCheer();
+          updateQuestProgressByKind('campus_life', 1, 'word_goal');
+        }}
+      />
+
+      {/* COMPANION PET STUDIO MODAL */}
+      <CompanionPetModal
+        open={showPetsModal}
+        onClose={() => setShowPetsModal(false)}
+        lifeProfile={lifeProfile}
+        eraDollars={eraDollars}
+        isSuperAdmin={isSuperAdminTeacherJan}
+        onAdoptPet={handleAdoptPet}
+        onEquipPet={handleEquipPet}
+      />
+
+      {/* MEGA STADIUM ARENA ENTRANCE PROMPT (RIGHT NEXT TO ERA TENNIS COURT) */}
+      {nearMegaStadium && !showMegaStadiumModal && !insideBuilding && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-950/95 border-2 border-pink-500/80 shadow-2xl text-white">
+          <div className="text-left">
+            <div className="text-xs font-black text-pink-300 tracking-wide">
+              🏟️ MEGA BATTLE STADIUM • CHAMPIONS COLOSSEUM
+            </div>
+            <div className="text-[11px] text-slate-300 font-semibold">
+              Walk through the arch or click to battle Computer AI across 5 arenas!
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowMegaStadiumModal(true);
+            }}
+            className="px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow cursor-pointer whitespace-nowrap"
+          >
+            Enter Battle vs AI
+          </button>
+        </div>
+      )}
+
+      {/* FULL 3D MEGA STADIUM ARENA (HAMSTER PAINTBALL VS COMPUTER AI) */}
+      <EraVerseMegaStadiumModal
+        isOpen={showMegaStadiumModal}
+        onClose={() => {
+          megaStadiumExitCooldownRef.current = performance.now() + 2600;
+          setShowMegaStadiumModal(false);
+        }}
+        playerName={playerProfile.name}
+        playerProfile={playerProfile}
+        studentCourse={userCourse || playerProfile.cohort}
+        studentCohort={playerProfile.cohort}
+        userId={user?.uid || null}
+        isAdmin={isAdmin}
+        onFinishMatch={(result) => {
+          awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned);
+          updateQuestProgressByKind('campus_life', 1, 'word_goal');
+          showToast(
+            `${result.teamWon ? '🏆 Mega Stadium Victory!' : '🏟️ Mega Stadium Match Complete!'} +$${result.dollarsEarned} & +${result.xpEarned} XP`,
+            `Score: ${result.playerScore} pts • ${result.playerKos} Splat KOs vs Computer AI`,
+            '#EC4899'
+          );
+        }}
+      />
+
+      {/* WEBGL CONTEXT RECOVERY OVERLAY */}
+      {webglContextLost && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-6 text-center text-white">
+          <div className="max-w-md rounded-3xl bg-slate-900 border border-white/15 p-6 shadow-2xl">
+            <h3 className="text-lg font-extrabold">Restoring 3D Campus Graphics</h3>
+            <p className="text-sm text-slate-300 mt-2">
+              Your browser temporarily paused WebGL rendering. Click below if the 3D campus does not resume automatically.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm cursor-pointer"
+            >
+              Reload EraVerse
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

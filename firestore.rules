@@ -192,5 +192,23 @@ service cloud.firestore {
     match /faculty_gamification/{docId} {
       allow read, write: if true;
     }
+
+    match /eraverse_quests/{questDocId} {
+      allow read: if true;
+      allow create, update: if isValidId(questDocId) &&
+        incoming().dateKey is string &&
+        incoming().quests is list &&
+        incoming().quests.size() <= 10;
+      allow delete: if isValidId(questDocId);
+    }
+
+    match /eraverse_rooms/{roomOwnerId} {
+      allow read: if true;
+      allow create, update: if isValidId(roomOwnerId) &&
+        incoming().theme is string &&
+        incoming().placedItems is list &&
+        incoming().placedItems.size() <= 20;
+      allow delete: if isValidId(roomOwnerId);
+    }
   }
 }

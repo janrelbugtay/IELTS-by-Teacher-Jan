@@ -1260,7 +1260,7 @@ export const CharacterInteractionCard: React.FC<CharacterInteractionCardProps> =
   const displayCohort = isTeacher ? 'Teacher' : character.cohort;
 
   return (
-    <div className="absolute bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto w-[min(92vw,24rem)]">
+    <div className="absolute bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto w-[min(92vw,24rem)]">
       <div className="bg-slate-950/92 border border-white/15 rounded-2xl px-4 py-3 text-white shadow-2xl">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="min-w-0 flex items-center gap-2">

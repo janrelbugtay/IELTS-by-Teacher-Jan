@@ -1136,6 +1136,7 @@ Requirements:
 
   const wss = new WebSocketServer({ noServer: true });
   const arenaWss = new WebSocketServer({ noServer: true });
+  const eraverseWss = new WebSocketServer({ noServer: true });
 
   wss.on("error", (err) => {
     console.error("WebSocket server error:", err);
@@ -1143,6 +1144,171 @@ Requirements:
 
   arenaWss.on("error", (err) => {
     console.error("Arena WebSocket server error:", err);
+  });
+
+  eraverseWss.on("error", (err) => {
+    console.error("EraVerse WebSocket server error:", err);
+  });
+
+  // Authoritative in-memory presence registry for live EraVerse classmates
+  interface EraVersePeerRecord {
+    peerId: string;
+    userId: string;
+    name: string;
+    role: string;
+    cohort: string;
+    zone: string;
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    moving: boolean;
+    sprinting: boolean;
+    sitting: boolean;
+    emote: string;
+    pet: string | null;
+    petName: string;
+    avatar: Record<string, unknown>;
+    ws: WebSocket;
+    lastSeen: number;
+  }
+
+  const eraversePeers = new Map<string, EraVersePeerRecord>();
+
+  const serializeEraVersePeer = (p: EraVersePeerRecord) => ({
+    peerId: p.peerId,
+    userId: p.userId,
+    name: p.name,
+    role: p.role,
+    cohort: p.cohort,
+    zone: p.zone,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    rotY: p.rotY,
+    moving: p.moving,
+    sprinting: p.sprinting,
+    sitting: p.sitting,
+    emote: p.emote,
+    pet: p.pet,
+    petName: p.petName,
+    avatar: p.avatar,
+  });
+
+  const broadcastEraVerse = (payload: Record<string, unknown>, excludePeerId?: string) => {
+    const raw = JSON.stringify(payload);
+    eraversePeers.forEach((peer) => {
+      if (peer.peerId === excludePeerId) return;
+      if (peer.ws.readyState === WebSocket.OPEN) {
+        try {
+          peer.ws.send(raw);
+        } catch {}
+      }
+    });
+  };
+
+  // Heartbeat sweep to clean up stale EraVerse sockets
+  setInterval(() => {
+    const now = Date.now();
+    eraversePeers.forEach((peer, peerId) => {
+      if (peer.ws.readyState !== WebSocket.OPEN || now - peer.lastSeen > 90000) {
+        eraversePeers.delete(peerId);
+        broadcastEraVerse({ type: "eraverse:peer_leave", peerId });
+      }
+    });
+  }, 25000);
+
+  eraverseWss.on("connection", (ws) => {
+    const peerId = `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+    ws.on("message", (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString());
+        const type = String(msg?.type || "");
+
+        if (type === "eraverse:join") {
+          const clampCoord = (v: unknown, min: number, max: number) => {
+            const n = Number(v);
+            return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : 0;
+          };
+          const record: EraVersePeerRecord = {
+            peerId,
+            userId: String(msg.userId || peerId).slice(0, 96),
+            name: String(msg.name || "Student").trim().slice(0, 40) || "Student",
+            role: String(msg.role || "Student").slice(0, 32),
+            cohort: String(msg.cohort || "IELTS").slice(0, 32),
+            zone: String(msg.zone || "campus").slice(0, 48),
+            x: clampCoord(msg.x, -260, 260),
+            y: clampCoord(msg.y, -10, 140),
+            z: clampCoord(msg.z, -260, 260),
+            rotY: Number.isFinite(Number(msg.rotY)) ? Number(msg.rotY) : 0,
+            moving: Boolean(msg.moving),
+            sprinting: Boolean(msg.sprinting),
+            sitting: Boolean(msg.sitting),
+            emote: String(msg.emote || "none").slice(0, 24),
+            pet: typeof msg.pet === "string" ? msg.pet.slice(0, 24) : null,
+            petName: String(msg.petName || "").slice(0, 20),
+            avatar: typeof msg.avatar === "object" && msg.avatar ? msg.avatar : {},
+            ws,
+            lastSeen: Date.now(),
+          };
+          eraversePeers.set(peerId, record);
+
+          // Send authoritative snapshot to joining student
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: "eraverse:snapshot",
+                selfPeerId: peerId,
+                peers: Array.from(eraversePeers.values()).map(serializeEraVersePeer),
+              })
+            );
+          }
+          broadcastEraVerse({ type: "eraverse:peer_join", peer: serializeEraVersePeer(record) }, peerId);
+        } else if (type === "eraverse:move") {
+          const peer = eraversePeers.get(peerId);
+          if (!peer) return;
+          peer.lastSeen = Date.now();
+          if (typeof msg.zone === "string") peer.zone = msg.zone.slice(0, 48);
+          if (Number.isFinite(Number(msg.x))) peer.x = Math.max(-260, Math.min(260, Number(msg.x)));
+          if (Number.isFinite(Number(msg.y))) peer.y = Math.max(-10, Math.min(140, Number(msg.y)));
+          if (Number.isFinite(Number(msg.z))) peer.z = Math.max(-260, Math.min(260, Number(msg.z)));
+          if (Number.isFinite(Number(msg.rotY))) peer.rotY = Number(msg.rotY);
+          peer.moving = Boolean(msg.moving);
+          peer.sprinting = Boolean(msg.sprinting);
+          peer.sitting = Boolean(msg.sitting);
+          broadcastEraVerse({ type: "eraverse:peer_update", peer: serializeEraVersePeer(peer) }, peerId);
+        } else if (type === "eraverse:profile") {
+          const peer = eraversePeers.get(peerId);
+          if (!peer) return;
+          peer.lastSeen = Date.now();
+          if (typeof msg.name === "string" && msg.name.trim()) peer.name = msg.name.trim().slice(0, 40);
+          if (msg.pet !== undefined) peer.pet = typeof msg.pet === "string" ? msg.pet.slice(0, 24) : null;
+          if (typeof msg.petName === "string") peer.petName = msg.petName.slice(0, 20);
+          if (typeof msg.avatar === "object" && msg.avatar) peer.avatar = msg.avatar;
+          broadcastEraVerse({ type: "eraverse:peer_update", peer: serializeEraVersePeer(peer) }, peerId);
+        } else if (type === "eraverse:emote") {
+          const peer = eraversePeers.get(peerId);
+          if (!peer) return;
+          peer.lastSeen = Date.now();
+          peer.emote = String(msg.emote || "wave").slice(0, 24);
+          broadcastEraVerse({ type: "eraverse:emote", peerId, emote: peer.emote }, peerId);
+        } else if (type === "eraverse:chat") {
+          const peer = eraversePeers.get(peerId);
+          if (!peer) return;
+          peer.lastSeen = Date.now();
+          const text = String(msg.text || "").trim().slice(0, 140);
+          if (!text) return;
+          broadcastEraVerse({ type: "eraverse:chat", peerId, name: peer.name, text }, peerId);
+        }
+      } catch {}
+    });
+
+    ws.on("close", () => {
+      if (eraversePeers.delete(peerId)) {
+        broadcastEraVerse({ type: "eraverse:peer_leave", peerId });
+      }
+    });
   });
 
   server.on("upgrade", (request, socket, head) => {
@@ -1155,6 +1321,10 @@ Requirements:
       } else if (pathname === "/arena-ws") {
         arenaWss.handleUpgrade(request, socket, head, (ws) => {
           arenaWss.emit("connection", ws, request);
+        });
+      } else if (pathname === "/eraverse-ws") {
+        eraverseWss.handleUpgrade(request, socket, head, (ws) => {
+          eraverseWss.emit("connection", ws, request);
         });
       } else {
         socket.destroy();
