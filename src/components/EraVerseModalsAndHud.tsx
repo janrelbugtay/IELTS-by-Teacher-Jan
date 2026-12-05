@@ -37,6 +37,8 @@ interface SportsSideActionsHudProps {
   activeEmote?: 'none' | 'wave' | 'cheer' | 'dance' | 'sit' | 'highfive';
   footballGoals: number;
   aiFootballGoals: number;
+  footballShotPower?: number;
+  footballStreak?: number;
   pickleballScore: number;
   aiPickleballScore: number;
   zoomSliderValue: number;
@@ -44,6 +46,9 @@ interface SportsSideActionsHudProps {
   onJump: () => void;
   onToggleCrouch: () => void;
   onKick: () => void;
+  onKickChargeStart?: () => void;
+  onKickChargeRelease?: () => void;
+  onResetFootball?: () => void;
   onHit: () => void;
   onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
 }
@@ -54,6 +59,8 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   activeEmote = 'none',
   footballGoals,
   aiFootballGoals,
+  footballShotPower = 0,
+  footballStreak = 0,
   pickleballScore,
   aiPickleballScore,
   zoomSliderValue,
@@ -61,29 +68,76 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onJump,
   onToggleCrouch,
   onKick,
+  onKickChargeStart,
+  onKickChargeRelease,
+  onResetFootball,
   onHit,
   onTriggerEmote
 }) => {
   const [showEmotesTray, setShowEmotesTray] = useState<boolean>(false);
+  const kickHoldingRef = React.useRef<boolean>(false);
   return (
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
       {(inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
         <div className="absolute top-16 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(92vw,28rem)]">
           {inSportsZone === 'football' ? (
-            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-3.5 py-2 sm:px-6 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2.5 sm:gap-5">
-              <div className="text-center shrink-0">
-                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">YOU</div>
-                <div className="text-lg sm:text-2xl font-black text-white tabular-nums">{footballGoals}</div>
+            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+                <div className="text-center shrink-0 min-w-[42px]">
+                  <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">YOU</div>
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none">{footballGoals}</div>
+                </div>
+                <div className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-center min-w-0 flex-1">
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
+                      FOOTBALL PITCH
+                    </span>
+                    {footballStreak >= 2 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/60 text-[9px] font-black text-amber-300">
+                        {footballStreak}x
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] sm:text-[11px] text-slate-200 font-bold truncate">
+                    Run to Dribble • Hold [F] Shoot • [G] Lob
+                  </div>
+                </div>
+                <div className="text-center shrink-0 min-w-[42px]">
+                  <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-amber-300">AI</div>
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none">{aiFootballGoals}</div>
+                </div>
+                {onResetFootball && (
+                  <button
+                    type="button"
+                    onClick={onResetFootball}
+                    title="Reset Ball & Match Score"
+                    className="px-2 py-1.5 rounded-xl bg-slate-800/95 hover:bg-slate-700 border border-white/15 text-[10px] font-extrabold text-slate-200 uppercase tracking-wider cursor-pointer active:scale-95 shrink-0"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
-              <div className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-center min-w-0">
-                <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">FOOTBALL MATCH</div>
-                <div className="text-[10px] sm:text-[11px] text-slate-200 font-bold truncate">Tap KICK or CROUCH</div>
-              </div>
-              <div className="text-center shrink-0">
-                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-amber-300">KEEPER</div>
-                <div className="text-lg sm:text-2xl font-black text-white tabular-nums">{aiFootballGoals}</div>
-              </div>
+              {footballShotPower > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">SHOT POWER</span>
+                  <div className="h-2 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/10">
+                    <div
+                      className={`h-full transition-[width] duration-75 ${
+                        footballShotPower > 78
+                          ? 'bg-gradient-to-r from-amber-400 to-rose-500'
+                          : footballShotPower > 42
+                          ? 'bg-gradient-to-r from-emerald-400 to-amber-400'
+                          : 'bg-emerald-400'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.round(footballShotPower))}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-black tabular-nums text-white w-8 text-right">
+                    {Math.round(footballShotPower)}%
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-slate-950/95 border border-emerald-400/80 rounded-2xl px-3.5 py-2 sm:px-6 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2.5 sm:gap-5">
@@ -170,13 +224,48 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
 
         {/* Action Cluster: 48x48px+ ergonomic touch targets on mobile, 64x64px on desktop */}
         <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
-          {/* KICK BUTTON (F) */}
+          {/* KICK BUTTON (F — Hold on Football Pitch to Charge Power Shot!) */}
           <button
             type="button"
-            onClick={onKick}
-            title="Kick Football / Power Shot (Key: F)"
-            className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
+            onPointerDown={(e) => {
+              if (inSportsZone === 'football' && onKickChargeStart) {
+                e.preventDefault();
+                kickHoldingRef.current = true;
+                onKickChargeStart();
+              }
+            }}
+            onPointerUp={() => {
+              if (kickHoldingRef.current && onKickChargeRelease) {
+                kickHoldingRef.current = false;
+                onKickChargeRelease();
+              }
+            }}
+            onPointerLeave={() => {
+              if (kickHoldingRef.current && onKickChargeRelease) {
+                kickHoldingRef.current = false;
+                onKickChargeRelease();
+              }
+            }}
+            onPointerCancel={() => {
+              if (kickHoldingRef.current && onKickChargeRelease) {
+                kickHoldingRef.current = false;
+                onKickChargeRelease();
+              }
+            }}
+            onClick={() => {
+              if (inSportsZone !== 'football' || !onKickChargeStart) {
+                onKick();
+              }
+            }}
+            title={
               inSportsZone === 'football'
+                ? 'Tap for Crisp Shot • Hold to Charge Curving Power Shot (Key: F)'
+                : 'Kick Football / Power Shot (Key: F)'
+            }
+            className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
+              footballShotPower > 0
+                ? 'bg-amber-500 border-white text-slate-950 ring-4 ring-amber-400/50 scale-110'
+                : inSportsZone === 'football'
                 ? 'bg-[#3b1d06]/95 border-amber-400 text-amber-400 ring-2 sm:ring-4 ring-amber-400/30 scale-105'
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
             }`}
@@ -184,7 +273,9 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M14.5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 8.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.4.6 1.5 1.3l.8 4.2 3.7 1.8c.7.4 1 1.2.6 1.9-.4.7-1.2 1-1.9.6l-4.5-2.2-.7 5.4c-.1.8-.8 1.3-1.6 1.2-.8-.1-1.3-.8-1.2-1.6l.8-6.1-1.5-1.5V8.5ZM5.5 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">KICK</span>
+            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+              {footballShotPower > 0 ? `${Math.round(footballShotPower)}%` : 'KICK'}
+            </span>
           </button>
 
           {/* JUMP BUTTON (SPACE) */}
@@ -200,13 +291,17 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">JUMP</span>
           </button>
 
-          {/* HIT / SWING BUTTON (G) */}
+          {/* HIT / SWING / LOB PASS BUTTON (G) */}
           <button
             type="button"
             onClick={onHit}
-            title="Swing Tennis Racket / Power Return (Key: G)"
+            title={
+              inSportsZone === 'football'
+                ? 'Chip / Lob Pass Over Goalkeeper (Key: G)'
+                : 'Swing Tennis Racket / Power Return (Key: G)'
+            }
             className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
-              inSportsZone === 'tennis' || inSportsZone === 'pickleball'
+              inSportsZone === 'tennis' || inSportsZone === 'pickleball' || inSportsZone === 'football'
                 ? 'bg-emerald-950/95 border-emerald-400 text-emerald-300 ring-2 sm:ring-4 ring-emerald-400/40 scale-105'
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
             }`}
@@ -214,7 +309,9 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M8.5 5A2.5 2.5 0 0 0 6 7.5v4.2l-1.3-.8a2 2 0 0 0-2.7.7c-.6.9-.3 2.1.6 2.7l5.2 3.5c1.2.8 2.6 1.2 4 1.2h3.2c2.8 0 5-2.2 5-5V9.5a2.5 2.5 0 0 0-4.3-1.7A2.5 2.5 0 0 0 12.2 6a2.5 2.5 0 0 0-3.7-1Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">SWING</span>
+            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+              {inSportsZone === 'football' ? 'LOB' : 'SWING'}
+            </span>
           </button>
 
           {/* CROUCH BUTTON (C) */}

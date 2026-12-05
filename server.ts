@@ -394,11 +394,73 @@ async function startServer() {
       if (!id || typeof id !== "string") {
         return res.status(400).send("Missing audio id");
       }
-      const url = `https://drive.google.com/uc?export=download&id=${id}&confirm=t`;
-      res.redirect(url);
+      const url = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;
+      const MAX_CHUNK = 4 * 1024 * 1024; // 4 MB per chunk to stay well under Cloud Run's 32 MB limit
+      const headers: Record<string, string> = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      };
+
+      const rawRange = req.headers.range;
+      if (rawRange && rawRange.startsWith("bytes=")) {
+        const [startStr, endStr] = rawRange.replace("bytes=", "").split("-");
+        const start = parseInt(startStr, 10) || 0;
+        const requestedEnd = endStr ? parseInt(endStr, 10) : NaN;
+        const end = Number.isFinite(requestedEnd)
+          ? Math.min(requestedEnd, start + MAX_CHUNK - 1)
+          : start + MAX_CHUNK - 1;
+        headers["Range"] = `bytes=${start}-${end}`;
+      } else {
+        headers["Range"] = `bytes=0-${MAX_CHUNK - 1}`;
+      }
+
+      const upstream = await fetch(url, {
+        headers,
+        redirect: "follow",
+      });
+
+      const contentType = upstream.headers.get("content-type") || "";
+      if (!upstream.ok || contentType.includes("text/html")) {
+        return res.status(upstream.status === 200 ? 404 : upstream.status).send("Audio stream unavailable");
+      }
+
+      res.status(upstream.status);
+      res.setHeader("Content-Type", contentType.startsWith("audio/") ? contentType : "audio/mpeg");
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cache-Control", "public, max-age=3600");
+
+      const contentLength = upstream.headers.get("content-length");
+      if (contentLength) {
+        res.setHeader("Content-Length", contentLength);
+      }
+      const contentRange = upstream.headers.get("content-range");
+      if (contentRange) {
+        res.setHeader("Content-Range", contentRange);
+      }
+
+      if (!upstream.body) {
+        return res.end();
+      }
+
+      const reader = upstream.body.getReader();
+      req.on("close", () => {
+        reader.cancel().catch(() => {});
+      });
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!res.writableEnded) {
+          res.write(Buffer.from(value));
+        }
+      }
+      if (!res.writableEnded) {
+        res.end();
+      }
     } catch (err) {
       console.error("Audio Proxy Error:", err);
-      res.status(500).send("Failed to proxy audio.");
+      if (!res.headersSent) {
+        res.status(500).send("Failed to proxy audio.");
+      }
     }
   });
 
@@ -1109,15 +1171,38 @@ Requirements:
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: false,
-      },
-      appType: "spa",
+  let resolvedVite: Awaited<ReturnType<typeof createViteServer>> | null = null;
+  const vitePromise =
+    process.env.NODE_ENV !== "production"
+      ? createViteServer({
+          server: {
+            middlewareMode: true,
+            hmr: false,
+            ws: false,
+            watch: null,
+          },
+          appType: "spa",
+        })
+      : null;
+
+  if (vitePromise) {
+    vitePromise
+      .then((v) => {
+        resolvedVite = v;
+        console.log("Vite dev middleware ready");
+      })
+      .catch((err) => {
+        console.error("Failed to initialize Vite dev middleware:", err);
+      });
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = resolvedVite ?? (await vitePromise);
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
@@ -1149,6 +1234,21 @@ Requirements:
   eraverseWss.on("error", (err) => {
     console.error("EraVerse WebSocket server error:", err);
   });
+
+  const shutdown = () => {
+    wss.close();
+    arenaWss.close();
+    eraverseWss.close();
+    if (resolvedVite) {
+      resolvedVite.close().catch(() => {});
+    }
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 
   // Authoritative in-memory presence registry for live EraVerse classmates
   interface EraVersePeerRecord {

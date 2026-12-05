@@ -1,8 +1,8 @@
 export const decemberPassages = [
   {
     id: 1,
-    title: "The problems and benefits created by the spread of the water hyacinth in Kenya",
-    subtitle: "READING PASSAGE 1",
+    title: "READING PASSAGE 1",
+    subtitle: "The problems and benefits created by the spread of the water hyacinth in Kenya",
     content: [
       "Water hyacinth (Eichhornia crassipes), an aquatic plant native to South America, first appeared in countries in Africa in the early 1900s. Scientists there called it the 'world's worst aquatic weed', after it spread from the southernmost tip of Africa in the early 1900s and started obstructing major dams and rivers.",
       "In east Africa the plant arrived with Belgian colonists in Rwanda, who liked the look of its glossy leaves and delicate purple flowers floating in their ponds. But by the 1980s, it had 'escaped' out of the country via the Kagera river and made its way downstream to Lake Victoria. There, with no natural predators and perfect temperature conditions, the plant began spreading in the open water, blocking fishing routes and providing a new habitat for disease-carrying mosquitoes.",
@@ -62,8 +62,8 @@ export const decemberPassages = [
   },
   {
     id: 2,
-    title: "How could multilingualism benefit India's poorest schoolchildren?",
-    subtitle: "READING PASSAGE 2",
+    title: "READING PASSAGE 2",
+    subtitle: "How could multilingualism benefit India's poorest schoolchildren?",
     content: [
       "The crowded and bustling streets of Delhi teem with life. Stop to listen and, above the din of rickshaws and buses, you'll hear a multitude of languages, as more than 20 million people go about their daily lives. Many were born and raised here, and many millions more have recently made India's capital their home, having moved from surrounding neighbourhoods, cities and states or across the country, often in the hope of gaining better jobs and a better life. Some arrive speaking fluent Hindi, the dominant language in Delhi (and the official language of government), but many arrive speaking any number of India's 22 officially recognised languages, let alone the hundreds of regional languages in a country of more than 1.3 billion people.",
       "A team of researchers led by Professor Ianthi Tsimpli of Cambridge University is currently working on a project collecting data on 1,000 primary-age children in Delhi and the cities of Hyderabad and Bihar. The overriding aim of the four-year project, called 'Multilingualism and Multiliteracy', is to find out why in a country where multilingualism is so common (more than 255 million people in India speak at least two languages, and nearly 90 million speak three or more languages), the many benefits of speaking more than one language, observed in schools in Europe for instance, do not apply to many of India's schoolchildren.",
@@ -155,8 +155,8 @@ export const decemberPassages = [
   },
   {
     id: 3,
-    title: "The Globemakers: The Curious Story of an Ancient Craft",
-    subtitle: "A review of Peter Bellerby's book The Globemakers",
+    title: "READING PASSAGE 3",
+    subtitle: "The Globemakers: The Curious Story of an Ancient Craft",
     content: [
       "In 2008, Peter Bellerby, who lived in London, wanted to give his father a model globe for his eightieth birthday. What seemed simple enough to start with triggered an almost obsessive, decade-long journey, marked by a series of obstacles that would have deterred anyone less determined. It ended with his establishing the world’s only bespoke globemaking company.",
       "The first surprise in The Globemakers, Bellerby's account of this impulsive enterprise, is that obtaining such a globe was not simply a matter of a quick online order and a repressed sigh at the shipping costs. After all, contrary to stubbornly held popular views of our ancestors' geographical ignorance, we have known that the world is spherical since at least the 6th century BCE. The ancient Greek philosopher Plato in his work Phaedo likened it to a leather ball, while the accolade of producing the first recorded globe goes to the ancient Greek philosopher Crates of Mallus, who is said to have made one in around 150 BCE. Surely, Bellerby reasoned, a good-quality globe wouldn't be difficult to find.",

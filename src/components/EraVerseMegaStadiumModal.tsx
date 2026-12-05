@@ -1034,10 +1034,10 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
-    // Exact hamsterenglish.online Scene, Sky, Fog, Exposure, and Environment Intensity (prevents white washout!)
+    // Match EraVerse bright sunny daylight sky, fog, exposure, and IBL so inside matches outside 1:1
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x7dd3fc);
-    scene.fog = new THREE.FogExp2(0xbae6fd, 0.0032);
+    scene.background = new THREE.Color(0xa5dff9);
+    scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -1047,7 +1047,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       const aspect = w / Math.max(1, h);
       return aspect < 1 ? THREE.MathUtils.clamp(56 / Math.pow(aspect, 0.42), 54, 72) : w < 1200 ? 52 : 48;
     };
-    const camera = new THREE.PerspectiveCamera(getBaseFov(), width / Math.max(1, height), 0.1, 500);
+    const camera = new THREE.PerspectiveCamera(getBaseFov(), width / Math.max(1, height), 0.1, 520);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -1055,7 +1055,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.85; // Exact hamsterenglish.online exposure (was 1.08)
+    renderer.toneMappingExposure = 1.0; // Matches EraVerse bright daylight exposure
     renderer.setPixelRatio(isSoftwareGl ? 0.85 : Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -1066,43 +1066,50 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.26; // Exact hamsterenglish.online IBL balance (was 1.0!)
+    scene.environmentIntensity = 0.72; // Crisp bright reflections on avatar, crown, and glossy bunkers
     pmrem.dispose();
 
-    // Exact hamsterenglish.online 3-light sunlight rig
-    scene.add(new THREE.AmbientLight(0xffffff, 0.42));
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x3f6212, 0.58));
+    // Bright EraVerse 3-point daylight rig (prevents dark shadows on player back/hair/bunkers)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.36));
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x4ade80, 0.96);
+    hemiLight.position.set(0, 95, 0);
+    scene.add(hemiLight);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.02);
-    sun.position.set(48, 86, 40);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.48);
+    sun.position.set(65, 110, 60);
     if (!isSoftwareGl) {
       sun.castShadow = true;
       sun.shadow.mapSize.set(1024, 1024);
       sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = 240;
-      sun.shadow.camera.left = -72;
-      sun.shadow.camera.right = 72;
-      sun.shadow.camera.top = 72;
-      sun.shadow.camera.bottom = -72;
-      sun.shadow.bias = -0.0005;
+      sun.shadow.camera.far = 260;
+      sun.shadow.camera.left = -78;
+      sun.shadow.camera.right = 78;
+      sun.shadow.camera.top = 78;
+      sun.shadow.camera.bottom = -78;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.025;
     }
     scene.add(sun);
 
-    // Outer stadium surround grass plane (matches hamsterenglish.online 0x45942b)
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.56);
+    rimLight.position.set(-65, 55, -55);
+    scene.add(rimLight);
+
+    // Outer campus meadow grass plane matching bright EraVerse campus lawn
     const outerGrass = new THREE.Mesh(
-      new THREE.PlaneGeometry(460, 460),
-      new THREE.MeshStandardMaterial({ color: 0x45942b, roughness: 0.9, metalness: 0.02 })
+      new THREE.PlaneGeometry(520, 520),
+      new THREE.MeshStandardMaterial({ color: 0x72db74, roughness: 0.85, metalness: 0.02 })
     );
     outerGrass.rotation.x = -Math.PI / 2;
     outerGrass.position.y = -0.04;
     scene.add(outerGrass);
 
-    // 1. Stadium Turf Ground
+    // 1. Stadium Turf Ground (sized cleanly to the stadium interior footprint)
     const turfTex = createArenaTurfTexture();
     turfTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.84, metalness: 0.03 })
+      new THREE.PlaneGeometry((ARENA_HALF_W + 2) * 2, (ARENA_HALF_D + 2) * 2),
+      new THREE.MeshStandardMaterial({ map: turfTex, roughness: 0.82, metalness: 0.02 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = !isSoftwareGl;
@@ -1118,7 +1125,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         new THREE.MeshBasicMaterial({
           color: colorHex,
           transparent: true,
-          opacity: 0.3,
+          opacity: 0.24,
           polygonOffset: true,
           polygonOffsetFactor: -1
         })
@@ -1147,32 +1154,66 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     addTeamPad(-46, 0, Math.PI / 2, 0xf43f5e);
     addTeamPad(46, 0, Math.PI / 2, 0x2563eb);
 
-    // Low perimeter arena wall
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
-    const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.25 });
+    // Low white perimeter arena wall with dark slate top cap + matching South Entrance Gateway
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+    const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.3 });
     const perimX = ARENA_HALF_W + 2;
     const perimZ = ARENA_HALF_D + 2;
-    [-perimZ, perimZ].forEach((z) => {
-      const w = new THREE.Mesh(new THREE.BoxGeometry(perimX * 2, 1.12, 0.72), wallMat);
-      w.position.set(0, 0.56, z);
-      const t = new THREE.Mesh(new THREE.BoxGeometry(perimX * 2 + 0.2, 0.24, 0.88), wallTopMat);
-      t.position.set(0, 1.22, z);
-      scene.add(w, t);
-    });
-    [-perimX, perimX].forEach((x) => {
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.12, perimZ * 2), wallMat);
-      w.position.set(x, 0.56, 0);
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, perimZ * 2), wallTopMat);
-      t.position.set(x, 1.22, 0);
-      scene.add(w, t);
-    });
+    const addPerimeterWall = (x: number, z: number, w: number, d: number) => {
+      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, d), wallMat);
+      wMesh.position.set(x, 0.675, z);
+      const tMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.24, d + 0.14), wallTopMat);
+      tMesh.position.set(x, 1.44, z);
+      scene.add(wMesh, tMesh);
+    };
+    addPerimeterWall(0, -perimZ, perimX * 2, 0.72); // North
+    addPerimeterWall(-perimX, 0, 0.72, perimZ * 2); // West
+    addPerimeterWall(perimX, 0, 0.72, perimZ * 2); // East
+    // South wall with matching wide Entrance Gateway opening (gap from X=-8.5 to X=+8.5)
+    const southSegW = perimX - 8.5;
+    addPerimeterWall(-8.5 - southSegW / 2, perimZ, southSegW, 0.72);
+    addPerimeterWall(8.5 + southSegW / 2, perimZ, southSegW, 0.72);
 
-    // 2. Open-Sky Multi-tier Grandstands (no floating roofs or blocking signage banners)
+    // Matching South Entrance Gateway: pink & sky-blue bollards with yellow orbs + pink-curbed white walkway
+    const southGateGroup = new THREE.Group();
+    const walkwayMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+    const walkway = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.14, 28), walkwayMat);
+    walkway.position.set(0, 0.07, perimZ + 14);
+    southGateGroup.add(walkway);
+    [-7.8, 7.8].forEach((cx) => {
+      const curb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.24, 28),
+        new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.3 })
+      );
+      curb.position.set(cx, 0.12, perimZ + 14);
+      southGateGroup.add(curb);
+    });
+    [-8.8, 8.8].forEach((px, idx) => {
+      const bollard = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 1.0, 3.4, 16),
+        new THREE.MeshPhysicalMaterial({
+          color: idx === 0 ? 0xec4899 : 0x38bdf8,
+          roughness: 0.2,
+          clearcoat: 0.85
+        })
+      );
+      bollard.position.set(px, 1.7, perimZ);
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.96, 14, 12),
+        new THREE.MeshPhysicalMaterial({ color: 0xfacc15, roughness: 0.18, clearcoat: 0.85 })
+      );
+      orb.position.set(px, 3.7, perimZ);
+      southGateGroup.add(bollard, orb);
+    });
+    scene.add(southGateGroup);
+
+    // 2. Open-Sky 5-Tier Rainbow Grandstands (West & East — matching exterior view & keeping North skyline open!)
     const crowdRows: THREE.Group[] = [];
     const balloons: Array<{ group: THREE.Group; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
+    const skylineTextures: THREE.CanvasTexture[] = [];
 
     const stadiumBg = new THREE.Group();
-    const tierCols = [0xec4899, 0x06b6d4, 0x9333ea, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xec4899];
+    const tierCols = [0xec4899, 0x06b6d4, 0x9333ea, 0x2563eb, 0xfacc15];
     const fanCols = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c];
     const fanGeo = new THREE.CapsuleGeometry(0.38, 0.55, 4, 8);
 
@@ -1180,28 +1221,31 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       g.rotation.y = rotY;
-      for (let t = 0; t < 8; t++) {
-        const upper = t >= 4;
-        const h = 2.2 + t * 2.15 + (upper ? 1.8 : 0);
-        const zOff = -t * 2.45 - (upper ? 1.2 : 0);
+      for (let t = 0; t < 5; t++) {
+        const h = 2.4 + t * 2.35;
+        const zOff = -t * 2.5;
         const step = new THREE.Mesh(
-          new THREE.BoxGeometry(span, h, 2.35),
-          new THREE.MeshStandardMaterial({ color: tierCols[t % tierCols.length], roughness: 0.4 })
+          new THREE.BoxGeometry(span, h, 2.4),
+          new THREE.MeshPhysicalMaterial({
+            color: tierCols[t % tierCols.length],
+            roughness: 0.28,
+            clearcoat: 0.75
+          })
         );
         step.position.set(0, h / 2, zOff);
         g.add(step);
 
-        if (t >= 1 && t % 2 === 1) {
+        if (t % 2 === 1) {
           const row = new THREE.Group();
           row.position.set(0, h + 0.48, zOff);
           row.userData.baseY = h + 0.48;
-          row.userData.phase = t * 1.1;
+          row.userData.phase = t * 1.3 + x * 0.05;
           for (let fx = -span * 0.44; fx <= span * 0.44; fx += 4.2) {
             const fan = new THREE.Mesh(
               fanGeo,
               new THREE.MeshStandardMaterial({
                 color: fanCols[Math.abs(Math.round(fx + t * 7)) % fanCols.length],
-                roughness: 0.5
+                roughness: 0.45
               })
             );
             fan.position.set(fx, 0, 0);
@@ -1214,30 +1258,142 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       stadiumBg.add(g);
     };
 
-    buildGrandstand(-36, -55, 38, 0);
-    buildGrandstand(36, -55, 38, 0);
-    buildGrandstand(-36, 55, 38, Math.PI);
-    buildGrandstand(36, 55, 38, Math.PI);
-    buildGrandstand(-66, 0, 74, Math.PI / 2);
-    buildGrandstand(66, 0, 74, -Math.PI / 2);
+    // Match exterior stadium layout: West & East 5-tier rainbow grandstands (open North & South!)
+    buildGrandstand(-(perimX + 2.2), 0, 82, Math.PI / 2);
+    buildGrandstand(perimX + 2.2, 0, 82, -Math.PI / 2);
+
+    // Matching EraVerse City Skyline Towers visible over the stadium walls & bleachers (North, East & Northwest)
+    const makeSkyscraperTex = (bodyHex: string, frameHex: string, glassHex: string, litHex: string) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = bodyHex;
+      ctx.fillRect(0, 0, 256, 512);
+      const cols = 6;
+      const rows = 16;
+      const cellW = 240 / cols;
+      const cellH = 496 / rows;
+      for (let r = 0; r < rows; r++) {
+        ctx.fillStyle = frameHex;
+        ctx.fillRect(0, 8 + r * cellH - 2, 256, 3);
+        for (let col = 0; col < cols; col++) {
+          const wx = 8 + col * cellW + 3;
+          const wy = 8 + r * cellH + 3;
+          const ww = cellW - 6;
+          const wh = cellH - 6;
+          ctx.fillStyle = (r * 7 + col * 11) % 5 === 0 ? litHex : glassHex;
+          ctx.fillRect(wx, wy, ww, wh);
+          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.fillRect(wx, wy, ww * 0.35, wh);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      skylineTextures.push(tex);
+      return tex;
+    };
+
+    const cityPalettes = [
+      { body: '#1e293b', frame: '#0f172a', glass: '#38bdf8', lit: '#fde68a', roof: 0x334155, accent: 0x38bdf8 },
+      { body: '#e2e8f0', frame: '#94a3b8', glass: '#0284c7', lit: '#bae6fd', roof: 0xcbd5e1, accent: 0x2563eb },
+      { body: '#334155', frame: '#1e293b', glass: '#7dd3fc', lit: '#fef08a', roof: 0x475569, accent: 0xf59e0b },
+      { body: '#1e1b4b', frame: '#0f172a', glass: '#60a5fa', lit: '#fcd34d', roof: 0x312e81, accent: 0x818cf8 },
+      { body: '#d6d3d1', frame: '#78716c', glass: '#0369a1', lit: '#fef3c7', roof: 0xa8a29e, accent: 0xd97706 }
+    ];
+    const cityMats = cityPalettes.map((p) => ({
+      mat: new THREE.MeshStandardMaterial({
+        map: makeSkyscraperTex(p.body, p.frame, p.glass, p.lit),
+        roughness: 0.3,
+        metalness: 0.3
+      }),
+      roofMat: new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.45, metalness: 0.25 }),
+      accentMat: new THREE.MeshStandardMaterial({
+        color: p.accent,
+        emissive: p.accent,
+        emissiveIntensity: 0.32,
+        roughness: 0.2
+      })
+    }));
+
+    // North boulevard road behind stadium
+    const northRoad = new THREE.Mesh(
+      new THREE.BoxGeometry(360, 0.22, 14),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+    );
+    northRoad.position.set(0, 0.11, -76);
+    stadiumBg.add(northRoad);
+
+    const addSkyscraper = (tx: number, tz: number, bw: number, bh: number, bd: number, styleIdx: number) => {
+      const style = cityMats[styleIdx % cityMats.length];
+      const tg = new THREE.Group();
+      tg.position.set(tx, 0, tz);
+      const main = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), style.mat);
+      main.position.y = bh / 2 - 0.5;
+      tg.add(main);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.6, 1.1, bd + 0.6), style.accentMat);
+      band.position.y = bh - 0.4;
+      tg.add(band);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.66, 6.5, bd * 0.66), style.roofMat);
+      upper.position.y = bh + 2.8;
+      tg.add(upper);
+      stadiumBg.add(tg);
+    };
+
+    // North skyline row directly behind the open North wall (exact EraVerse backdrop)
+    for (let i = 0; i < 12; i++) {
+      const tx = -132 + i * 24;
+      const tz = -104 - (i % 3) * 12;
+      const bw = 16 + (i % 3) * 4;
+      const bh = 42 + ((i * 7) % 5) * 11;
+      addSkyscraper(tx, tz, bw, bh, 16, i);
+    }
+    // East & West distant skyline wings peeking gently behind the 5-tier rainbow grandstands
+    for (let i = 0; i < 6; i++) {
+      const tz = -72 + i * 28;
+      addSkyscraper(114 + (i % 2) * 14, tz, 18, 44 + (i % 4) * 10, 18, i + 1);
+      addSkyscraper(-114 - (i % 2) * 14, tz, 18, 40 + ((i + 2) % 4) * 9, 18, i + 3);
+    }
+
+    // Matching stylized bright green EraVerse campus trees flanking the stadium lawn
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 });
+    const treeLeafMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.5 });
+    const treeLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.48 });
+    [
+      [-74, -56], [-48, -64], [-18, -65], [22, -64], [52, -62], [76, -56],
+      [-76, 56], [-44, 62], [-20, 62], [20, 62], [44, 62], [76, 56],
+      [-92, -24], [-92, 24], [92, -24], [92, 24]
+    ].forEach(([tx, tz], idx) => {
+      const tr = new THREE.Group();
+      tr.position.set(tx, 0, tz);
+      const s = 1.15 + (idx % 3) * 0.22;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55 * s, 0.8 * s, 4.2 * s, 10), treeTrunkMat);
+      trunk.position.y = 2.1 * s;
+      const crown1 = new THREE.Mesh(new THREE.SphereGeometry(2.8 * s, 12, 10), treeLeafMat);
+      crown1.position.y = 5.4 * s;
+      const crown2 = new THREE.Mesh(new THREE.SphereGeometry(2.1 * s, 10, 8), treeLeafLightMat);
+      crown2.position.set(1.2 * s, 4.6 * s, 0.8 * s);
+      tr.add(trunk, crown1, crown2);
+      stadiumBg.add(tr);
+    });
 
     [
-      { x: -72, y: 46, z: -66, c1: 0x2563eb, c2: 0xfacc15, scale: 1.3 },
-      { x: 74, y: 50, z: -62, c1: 0xec4899, c2: 0x9333ea, scale: 1.35 },
-      { x: -76, y: 44, z: 56, c1: 0xf97316, c2: 0x06b6d4, scale: 1.2 },
-      { x: 75, y: 48, z: 60, c1: 0x10b981, c2: 0xfacc15, scale: 1.25 }
+      { x: -72, y: 42, z: -56, c1: 0xec4899, c2: 0xfacc15, scale: 1.25 },
+      { x: 72, y: 46, z: -52, c1: 0x2563eb, c2: 0x38bdf8, scale: 1.3 },
+      { x: -74, y: 40, z: 54, c1: 0xf97316, c2: 0x06b6d4, scale: 1.15 },
+      { x: 74, y: 44, z: 56, c1: 0x10b981, c2: 0xfacc15, scale: 1.2 }
     ].forEach((b, idx) => {
       const bg = new THREE.Group();
       bg.position.set(b.x, b.y, b.z);
       const env = new THREE.Mesh(
         new THREE.SphereGeometry(4.2 * b.scale, 16, 14),
-        new THREE.MeshStandardMaterial({ color: b.c1, roughness: 0.35 })
+        new THREE.MeshStandardMaterial({ color: b.c1, roughness: 0.3 })
       );
       env.scale.set(1, 1.26, 1);
       env.position.y = 4.8 * b.scale;
       const band = new THREE.Mesh(
         new THREE.TorusGeometry(4.05 * b.scale, 0.55 * b.scale, 10, 20),
-        new THREE.MeshStandardMaterial({ color: b.c2, roughness: 0.3 })
+        new THREE.MeshStandardMaterial({ color: b.c2, roughness: 0.25 })
       );
       band.rotation.x = Math.PI / 2;
       band.position.y = 5 * b.scale;
@@ -2873,6 +3029,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       window.removeEventListener('resize', onResize);
       envTex.dispose();
       turfTex.dispose();
+      skylineTextures.forEach((t) => t.dispose());
       ballGeo.dispose();
       particleGeo.dispose();
       splatGeo.dispose();

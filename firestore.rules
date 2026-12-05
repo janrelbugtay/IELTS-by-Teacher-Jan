@@ -18,9 +18,9 @@ service cloud.firestore {
     
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == "janrelbugtay03@gmail.com" || 
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.uid != null
+        request.auth.token.email == "janrelbugtay03@gmail.com" ||
+        request.auth.token.email == "khaisangschool.edu.vn@gmail.com" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
     function isValidAssignment(data) {
@@ -109,9 +109,34 @@ service cloud.firestore {
     match /chats/{chatId} {
       allow read, write: if true;
     }
+    function isValidWalletTransaction(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'type', 'amount', 'balanceAfter', 'vaultAfter',
+               'source', 'reason', 'actorName', 'createdAt', 'createdAtMs'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.type in ['earn', 'spend', 'vault_deposit', 'vault_withdraw', 'teacher_adjust'] &&
+             data.amount is number && data.amount >= -1000000 && data.amount <= 1000000 &&
+             data.balanceAfter is number && data.balanceAfter >= 0 &&
+             data.vaultAfter is number && data.vaultAfter >= 0 &&
+             data.source is string && data.source.size() > 0 && data.source.size() <= 80 &&
+             data.reason is string && data.reason.size() > 0 && data.reason.size() <= 160 &&
+             data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 80 &&
+             data.createdAtMs is number && data.createdAtMs > 0;
+    }
+
     match /users/{userId} {
       allow read: if true;
       allow write: if true;
+
+      match /wallet_transactions/{txId} {
+        allow read: if isValidId(userId);
+        allow create: if isValidId(userId) &&
+                         isValidId(txId) &&
+                         isValidWalletTransaction(incoming(), userId) &&
+                         (incoming().type != 'teacher_adjust' || isAdmin());
+        allow update, delete: if false;
+      }
     }
     match /folders/{folderId} {
       allow read, write: if true;

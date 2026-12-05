@@ -279,11 +279,11 @@ export function createArenaTurfTexture(): THREE.CanvasTexture {
   c.height = 1024;
   const ctx = c.getContext('2d')!;
 
-  // Rich stadium turf stripes matching hamsterenglish.online (prevents washout under sunlight)
+  // Bright sunny stadium turf stripes matching both exterior and interior views
   const stripeCount = 16;
   const stripeH = 1024 / stripeCount;
   for (let i = 0; i < stripeCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#3fa934' : '#339428';
+    ctx.fillStyle = i % 2 === 0 ? '#54c747' : '#47b83c';
     ctx.fillRect(0, i * stripeH, 1024, stripeH);
   }
 
@@ -1065,11 +1065,21 @@ export function buildMegaArenaPresetObjects(
       addCol(px, pz, 1.08, 4.6, 0);
     });
 
-    // Iconic pink/blue colosseum towers with golden rings & waving pennant flags
-    const addTower = (tx: number, tz: number, baseY: number, rad: number, h: number, flagCol: number, phase: number) => {
+    // Iconic pastel colosseum towers with golden rings, matching yellow orb caps & waving pennant flags
+    const addTower = (
+      tx: number,
+      tz: number,
+      baseY: number,
+      rad: number,
+      h: number,
+      flagCol: number,
+      phase: number,
+      pillarCol = 0xec4899,
+      capCol = 0xfacc15
+    ) => {
       const tg = new THREE.Group();
       tg.position.set(tx, baseY, tz);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 1.05, h, 18), glossy(0xec4899, 0.16));
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 1.05, h, 18), glossy(pillarCol, 0.16));
       col.position.y = h / 2;
       tg.add(col);
       [0.25, 0.55, 0.85].forEach((f, idx) => {
@@ -1081,9 +1091,9 @@ export function buildMegaArenaPresetObjects(
         r.position.y = h * f;
         tg.add(r);
       });
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(rad * 1.25, 16, 14), glossy(0x2563eb, 0.14));
-      dome.scale.set(1, 0.82, 1);
-      dome.position.y = h + rad * 0.35;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(rad * 1.22, 16, 14), glossy(capCol, 0.14));
+      dome.scale.set(1, 0.92, 1);
+      dome.position.y = h + rad * 0.42;
       tg.add(dome);
       const pole = new THREE.Mesh(
         new THREE.CylinderGeometry(0.09, 0.11, 3.0, 8),
@@ -1106,14 +1116,15 @@ export function buildMegaArenaPresetObjects(
       addCol(tx, tz, rad * 1.05, baseY + h + 2.5, baseY);
     };
 
-    addTower(-14.6, -9.6, 4.6, 2.15, 13.2, 0xf43f5e, 0);
-    addTower(14.6, -9.6, 4.6, 2.15, 13.2, 0x2563eb, 1.4);
-    addTower(-14.6, 9.6, 4.6, 2.15, 13.2, 0xfacc15, 2.8);
-    addTower(14.6, 9.6, 4.6, 2.15, 13.2, 0xf43f5e, 4.2);
-    addTower(0, -10, 4.6, 1.65, 10.4, 0x38bdf8, 0.8);
-    addTower(0, 10, 4.6, 1.65, 10.4, 0xfacc15, 3.5);
-    addTower(-6.8, -4.8, 8.6, 1.35, 8.8, 0xec4899, 2.1);
-    addTower(6.8, -4.8, 8.6, 1.35, 8.8, 0x4ade80, 5.0);
+    // Match the 4 iconic exterior corner pillar colors (pink, blue, purple, cyan) with yellow orb caps
+    addTower(-14.6, -9.6, 4.6, 2.15, 13.2, 0xf43f5e, 0, 0xec4899, 0xfacc15);
+    addTower(14.6, -9.6, 4.6, 2.15, 13.2, 0x2563eb, 1.4, 0x2563eb, 0xfacc15);
+    addTower(-14.6, 9.6, 4.6, 2.15, 13.2, 0xfacc15, 2.8, 0x9333ea, 0xfacc15);
+    addTower(14.6, 9.6, 4.6, 2.15, 13.2, 0xf43f5e, 4.2, 0x06b6d4, 0xfacc15);
+    addTower(0, -10, 4.6, 1.65, 10.4, 0x38bdf8, 0.8, 0xec4899, 0xfacc15);
+    addTower(0, 10, 4.6, 1.65, 10.4, 0xfacc15, 3.5, 0x06b6d4, 0xfacc15);
+    addTower(-6.8, -4.8, 8.6, 1.35, 8.8, 0xec4899, 2.1, 0x9333ea, 0xfacc15);
+    addTower(6.8, -4.8, 8.6, 1.35, 8.8, 0x4ade80, 5.0, 0x2563eb, 0xfacc15);
 
     // Front stairways & side ramps
     [-7.8, 7.8].forEach((sx) => {
@@ -1687,13 +1698,13 @@ export function buildAvatarPaintballFighter3D(
   teamRing.position.y = 0.04;
   root.add(teamRing);
 
-  // Smooth translucent immunity shield bubble (quiz reload / spawn grace)
+  // Subtle bright translucent immunity shield bubble (quiz reload / spawn grace)
   const shieldBubble = new THREE.Mesh(
-    new THREE.SphereGeometry(1.48, 22, 18),
+    new THREE.SphereGeometry(1.42, 22, 18),
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.12,
       depthWrite: false,
       side: THREE.DoubleSide
     })
@@ -1864,10 +1875,22 @@ export function buildCampusMegaStadiumLandmark(): CampusMegaStadiumHandle {
   portalRing.position.set(0, 0.12, arenaD / 2 - 2.4);
   group.add(portalRing);
 
-  // 6. Scaled Center Multi-Deck Fortress, Inflatable PRO X Bunkers & Bounce Trampolines inside the Campus Stadium!
+  // 6. Scaled Center Multi-Deck Fortress, Inflatable PRO X Bunkers & Bounce Trampolines (mirrors interior 1:1)
   const centerDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.4, 8.2), glossy(0x2563eb, 0.22));
   centerDeck.position.set(0, 3.1, -1.5);
   group.add(centerDeck);
+
+  // Matching upper purple tier & yellow front ramps seen inside Mega Stadium
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.36, 4.6), glossy(0x9333ea, 0.2));
+  upperDeck.position.set(0, 5.6, -1.5);
+  group.add(upperDeck);
+
+  [-2.9, 2.9].forEach((rx) => {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.26, 4.4), glossy(0xfacc15, 0.2));
+    ramp.position.set(rx, 1.55, 4.3);
+    ramp.rotation.x = Math.atan2(3.1, 3.8);
+    group.add(ramp);
+  });
 
   [
     [-5.0, -5.0, 0xec4899],
@@ -1877,9 +1900,43 @@ export function buildCampusMegaStadiumLandmark(): CampusMegaStadiumHandle {
   ].forEach(([tx, tz, col]) => {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 7.6, 14), glossy(col, 0.18));
     tower.position.set(tx, 3.8, tz);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.14, 8, 16), glossy(0xfacc15, 0.16));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(tx, 5.2, tz);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(1.02, 12, 10), glossy(0xfacc15, 0.16));
     cap.position.set(tx, 7.8, tz);
-    group.add(tower, cap);
+    group.add(tower, ring, cap);
+  });
+
+  // Matching mini color-block stacks & bounce trampolines visible from outside
+  [
+    [-10.5, -11.0, 0.3],
+    [10.5, -11.0, -0.3]
+  ].forEach(([sx, sz, rotY]) => {
+    const sg = new THREE.Group();
+    sg.position.set(sx, 0, sz);
+    sg.rotation.y = rotY;
+    [0xec4899, 0x38bdf8, 0xfacc15].forEach((col, i) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2.2 - i * 0.2, 0.72, 1.2), glossy(col, 0.2));
+      b.position.y = 0.36 + i * 0.7;
+      sg.add(b);
+    });
+    group.add(sg);
+  });
+
+  [
+    [-7.8, -8.5, 0xec4899],
+    [7.8, -8.5, 0x2563eb]
+  ].forEach(([tx, tz, col]) => {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.18, 8, 18), glossy(col, 0.18));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(tx, 0.32, tz);
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 0.12, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+    );
+    pad.position.set(tx, 0.28, tz);
+    group.add(rim, pad);
   });
 
   // Inflatable PRO CAN & DORITO bunkers visible from the Tennis Court!

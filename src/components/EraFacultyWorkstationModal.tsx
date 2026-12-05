@@ -601,7 +601,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
         );
 
         onRewardCurrency(
-          newTask.rewardGems,
+          0,
           newTask.rewardDollars,
           `Creative Lab Output: ${toolSpec.shortName}`
         );
@@ -611,7 +611,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
         } catch (_e) {}
 
         showNotice(
-          `Generated "${newTask.title}"! Earned +${newTask.rewardGems} Era Gems & +$${newTask.rewardDollars} Era Dollars.`
+          `Generated "${newTask.title}"! Earned +$${newTask.rewardDollars} Era Dollars.`
         );
       }
     } catch (err: any) {
@@ -688,7 +688,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
     );
 
     onRewardCurrency(
-      task.rewardGems,
+      0,
       task.rewardDollars,
       `Approved Assessment: ${task.targetStudentName || task.title}`
     );
@@ -722,7 +722,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
     } catch (_e) {}
 
     showNotice(
-      `Approved "${task.title}"! Official score synced to student records (+${task.rewardGems} Gems & +$${task.rewardDollars} Dollars).`
+      `Approved "${task.title}"! Official score synced to student records (+$${task.rewardDollars} Era Dollars).`
     );
   };
 
@@ -856,7 +856,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
         createdBy: task.employeeName,
         createdAt: Date.now()
       });
-      onRewardCurrency(25, 50, 'Published Deck to EraGames Bubble Island');
+      onRewardCurrency(0, 50, 'Published Deck to EraGames Bubble Island');
       showNotice(
         `Published "${task.title}" (${formattedQuestions.length} questions) directly to EraGames Bubble Island for ${examSpec.courseMapping} students!`
       );
@@ -878,7 +878,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
         createdBy: currentUserName || 'Teacher Jan',
         createdAt: serverTimestamp()
       });
-      onRewardCurrency(25, 50, 'Published Assignment to Homework Hub');
+      onRewardCurrency(0, 50, 'Published Assignment to Homework Hub');
       showNotice(`Published "${task.title}" to EraVerse Homework Hub for ${examSpec.courseMapping}!`);
     } catch (_e) {
       showNotice(`Assigned "${task.title}" to ${examSpec.courseMapping} Homework queue!`, 'success');
@@ -887,15 +887,15 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
 
   const handleUnlockDecoration = async (deco: OfficeDecorationItem) => {
     if (deco.unlocked) return;
-    if (eraGems < deco.costGems || eraDollars < deco.costDollars) {
+    if (eraDollars < deco.costDollars) {
       showNotice(
-        `Need ${deco.costGems} Era Gems and $${deco.costDollars} Era Dollars to unlock ${deco.name}. Complete or approve more tasks!`,
+        `Need $${deco.costDollars} Era Dollars to unlock ${deco.name}. Complete or approve more tasks!`,
         'warn'
       );
       return;
     }
 
-    onRewardCurrency(-deco.costGems, -deco.costDollars, `Unlocked 3D Office Decoration: ${deco.name}`);
+    onRewardCurrency(0, -deco.costDollars, `Unlocked 3D Office Decoration: ${deco.name}`);
     const nextDecos = decorations.map((d) => (d.id === deco.id ? { ...d, unlocked: true } : d));
     setDecorations(nextDecos);
     const unlockedIds = nextDecos.filter((d) => d.unlocked).map((d) => d.id);
@@ -1002,13 +1002,9 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
             </button>
           </div>
 
-          {/* Unified Era Gems & Era Dollars + Close */}
+          {/* Unified Era Dollars + Close */}
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-3 text-xs font-bold bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl tabular-nums">
-              <span className="text-pink-400">
-                💎 {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()} Gems
-              </span>
-              <span className="text-slate-600">·</span>
               <span className="text-emerald-400">
                 💵 {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`} Dollars
               </span>
@@ -1783,11 +1779,10 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
                     <div className="bg-white p-4 rounded-xl border border-slate-200">
                       <div className="text-xs text-slate-500">School Treasury</div>
                       <div className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
-                        💎 {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()} · 💵{' '}
-                        {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
+                        💵 {eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
                       </div>
                       <div className="text-xs text-slate-500 mt-1">
-                        Unified Era Gems & Era Dollars
+                        Unified Era Dollars
                       </div>
                     </div>
                   </div>
@@ -2337,7 +2332,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-xl font-extrabold text-slate-900">
-                      11. Era Gems & Era Dollars Treasury, Missions & 3D Office Upgrades
+                      11. Era Dollars Treasury, Missions & 3D Office Upgrades
                     </h3>
                     <p className="text-xs text-slate-600">
                       Unified with your EraVerse wallet. Unlock 3D office decorations that appear live inside the ERA FACULTY HQ building!
@@ -2371,7 +2366,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
                               onClick={() => handleUnlockDecoration(deco)}
                               className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold whitespace-nowrap tabular-nums"
                             >
-                              Unlock (💎{deco.costGems} · 💵${deco.costDollars})
+                              Unlock (💵${deco.costDollars})
                             </button>
                           )}
                         </div>
@@ -2393,7 +2388,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
                           <div>
                             <div className="text-xs font-extrabold text-slate-900">{m.title}</div>
                             <div className="text-xs text-slate-500 mt-0.5">
-                              Progress: {m.currentCount} / {m.targetCount} · Reward: 💎+{m.rewardGems} Gems & 💵+${m.rewardDollars} Dollars
+                              Progress: {m.currentCount} / {m.targetCount} · Reward: 💵+${m.rewardDollars} Dollars
                             </div>
                           </div>
                           <span className="text-xs font-bold text-indigo-600">

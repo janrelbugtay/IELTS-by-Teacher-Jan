@@ -81,7 +81,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'City Cruiser Bicycle',
     category: 'vehicles',
     price: 150,
-    dollarPrice: 15,
+    dollarPrice: 55,
     badge: '+65% Campus Speed',
     desc: 'Ride a 3D cruiser bicycle with spoked wheels & basket across EraVerse!',
     previewColor: 'from-emerald-500 to-teal-600',
@@ -94,7 +94,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Pro Street Skateboard',
     category: 'vehicles',
     price: 110,
-    dollarPrice: 11,
+    dollarPrice: 40,
     badge: '+45% Campus Speed',
     desc: 'Cruise smoothly around EraVerse on a custom 3D pro street skateboard!',
     previewColor: 'from-rose-500 to-orange-500',
@@ -108,7 +108,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Golden Championship Belt',
     category: 'belts',
     price: 85,
-    dollarPrice: 8,
+    dollarPrice: 30,
     badge: 'Band 9.0 Champion',
     desc: 'Gleaming 3D gold championship belt with a jewel buckle around your waist.',
     previewColor: 'from-amber-400 to-yellow-600',
@@ -121,7 +121,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Clean White Sport Belt',
     category: 'belts',
     price: 50,
-    dollarPrice: 5,
+    dollarPrice: 18,
     badge: 'Sport Style',
     desc: 'Crisp white sport belt with polished chrome buckle.',
     previewColor: 'from-cyan-500 to-blue-600',
@@ -134,7 +134,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Classic Academy Leather Belt',
     category: 'belts',
     price: 40,
-    dollarPrice: 4,
+    dollarPrice: 15,
     badge: 'Classic Style',
     desc: 'Rich vintage leather belt with a polished brass buckle.',
     previewColor: 'from-amber-700 to-stone-800',
@@ -148,7 +148,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Neon Techwear Jacket',
     category: 'clothes',
     price: 95,
-    dollarPrice: 9,
+    dollarPrice: 45,
     badge: 'LED Collar',
     desc: 'High-tech jacket with an illuminated neon cyan collar.',
     previewColor: 'from-indigo-600 to-cyan-500',
@@ -162,7 +162,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Prep Crest Blazer',
     category: 'clothes',
     price: 90,
-    dollarPrice: 9,
+    dollarPrice: 42,
     badge: 'VIP Outfit',
     desc: 'Tailored academy blazer with gold lapel trim for top IELTS scholars.',
     previewColor: 'from-red-600 to-amber-600',
@@ -176,7 +176,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Floral Mandarin Top & Pleated Skirt',
     category: 'clothes',
     price: 75,
-    dollarPrice: 7,
+    dollarPrice: 38,
     badge: 'Ref #3 Set',
     desc: 'Sky-blue daisy Mandarin top & white pleated skater skirt.',
     previewColor: 'from-pink-500 to-purple-600',
@@ -191,7 +191,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Layered Zip Hoodie Vest',
     category: 'clothes',
     price: 65,
-    dollarPrice: 6,
+    dollarPrice: 32,
     badge: 'Ref #4 Set',
     desc: 'Sleeveless zip hoodie vest worn over a graphic crewneck tee.',
     previewColor: 'from-violet-600 to-purple-700',
@@ -206,7 +206,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Feathered Valkyrie Wings',
     category: 'accessories',
     price: 130,
-    dollarPrice: 13,
+    dollarPrice: 60,
     badge: 'Legendary Backwear',
     desc: 'Luminous 3D feathered wings worn on your back across EraVerse!',
     previewColor: 'from-sky-400 to-indigo-500',
@@ -218,7 +218,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Holographic Cyber Visor',
     category: 'accessories',
     price: 75,
-    dollarPrice: 7,
+    dollarPrice: 28,
     badge: 'Animated Glow',
     desc: 'Glowing electric cyan futuristic visor eyewear.',
     previewColor: 'from-cyan-400 to-blue-700',
@@ -230,7 +230,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Radiant Floating Halo',
     category: 'accessories',
     price: 110,
-    dollarPrice: 11,
+    dollarPrice: 52,
     badge: 'Mythic Headgear',
     desc: 'Floating golden ring of light hovering above your character’s head.',
     previewColor: 'from-yellow-400 to-amber-500',
@@ -243,7 +243,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Royal Champion Crown',
     category: 'accessories',
     price: 80,
-    dollarPrice: 8,
+    dollarPrice: 36,
     badge: 'Royal Crown',
     desc: 'Solid gold royal crown worn by leaderboard champions.',
     previewColor: 'from-amber-500 to-orange-600',
@@ -256,7 +256,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Neon Cat-Ear Headphones',
     category: 'accessories',
     price: 55,
-    dollarPrice: 5,
+    dollarPrice: 24,
     badge: 'Audio Pro',
     desc: 'Over-ear studio headphones with glowing neon cat ears.',
     previewColor: 'from-teal-500 to-cyan-600',
@@ -269,7 +269,7 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     name: 'Gold Aviator Shades',
     category: 'accessories',
     price: 45,
-    dollarPrice: 4,
+    dollarPrice: 18,
     badge: 'Cool Look',
     desc: 'Sleek dark obsidian lenses in thin gold frames.',
     previewColor: 'from-slate-700 to-slate-900',
@@ -967,19 +967,17 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
     }
   };
 
-  // Purchase the currently previewed or selected shop item
-  const executePurchase = (shopItem: EraShopItem, currency: 'gems' | 'dollars') => {
+  // Purchase the currently previewed or selected shop item using Era Dollars
+  const executePurchase = (shopItem: EraShopItem, _currency: 'gems' | 'dollars' = 'dollars') => {
     const effectivePrice =
-      currency === 'dollars'
-        ? shopItem.dollarPrice || Math.max(1, Math.round(shopItem.price / 10))
-        : shopItem.price;
+      shopItem.dollarPrice || Math.max(1, Math.round(shopItem.price / 10));
 
     const itemForHandler: EraShopItem = {
       ...shopItem,
       price: effectivePrice
     };
 
-    onBuyItem(itemForHandler, currency);
+    onBuyItem(itemForHandler, 'dollars');
     if (shopItem.extraUpdates) {
       updateAvatarFields(shopItem.extraUpdates);
     }
@@ -1017,21 +1015,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
             </div>
           </div>
 
-          {/* Wallets + Earn Gems + ID Snapshot + Close */}
+          {/* Wallet + Earn Dollars + ID Snapshot + Close */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Era Gems Wallet */}
-            <div className="flex items-center gap-2 bg-slate-950/90 border border-pink-400/40 rounded-2xl px-3.5 py-1.5 shadow">
-              <span className="text-base">💎</span>
-              <div>
-                <div className="text-[9px] font-extrabold uppercase tracking-wider text-pink-300 leading-none">
-                  Era Gems
-                </div>
-                <div className="text-sm font-black text-white tabular-nums">
-                  {eraGems >= 90000000 ? '∞' : eraGems.toLocaleString()}
-                </div>
-              </div>
-            </div>
-
             {/* Era Dollar Wallet */}
             <div className="flex items-center gap-2 bg-slate-950/90 border border-emerald-400/40 rounded-2xl px-3.5 py-1.5 shadow">
               <span className="text-base">💵</span>
@@ -1045,7 +1030,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
               </div>
             </div>
 
-            {/* Earn +80 Gems IELTS Quiz Button */}
+            {/* Earn +$5 Dollars IELTS Quiz Button */}
             {onRewardGems && (
               <button
                 type="button"
@@ -1057,7 +1042,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                 className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>IELTS Quiz (+80 💎)</span>
+                <span>IELTS Quiz (+$5 💵)</span>
               </button>
             )}
 
@@ -1198,13 +1183,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                   </button>
                 </div>
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => executePurchase(tryOn.item, 'gems')}
-                    className="flex-1 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-black text-xs cursor-pointer shadow"
-                  >
-                    Buy for 💎 {tryOn.item.price} Gems
-                  </button>
                   <button
                     type="button"
                     onClick={() => executePurchase(tryOn.item, 'dollars')}
@@ -1783,8 +1761,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                       <Check className="w-3.5 h-3.5" /> {h.price === 0 ? 'FREE' : 'Owned'}
                                     </span>
                                   ) : (
-                                    <span className="text-[11px] font-black text-pink-700">
-                                      💎 {h.price} • 💵 ${h.dollarPrice}
+                                    <span className="text-[11px] font-black text-emerald-700">
+                                      💵 ${h.dollarPrice}
                                     </span>
                                   )}
                                 </div>
@@ -1810,30 +1788,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                         dollarPrice: h.dollarPrice,
                                         badge: h.badge,
                                         desc: h.desc,
-                                        previewColor: 'from-pink-500 to-indigo-600',
-                                        applyKey: 'hairStyle',
-                                        applyValue: h.id,
-                                        extraUpdates: { hairStyle: h.id }
-                                      },
-                                      'gems'
-                                    )
-                                  }
-                                  className="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-black text-[11px] cursor-pointer"
-                                >
-                                  💎 {h.price}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    executePurchase(
-                                      {
-                                        id: h.id,
-                                        name: h.name,
-                                        category: 'hair',
-                                        price: h.price,
-                                        dollarPrice: h.dollarPrice,
-                                        badge: h.badge,
-                                        desc: h.desc,
                                         previewColor: 'from-emerald-500 to-teal-600',
                                         applyKey: 'hairStyle',
                                         applyValue: h.id,
@@ -1844,7 +1798,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                   }
                                   className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] cursor-pointer"
                                 >
-                                  💵 ${h.dollarPrice}
+                                  Buy 💵 ${h.dollarPrice}
                                 </button>
                               </div>
                             )}
@@ -2102,8 +2056,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                     <Check className="w-3.5 h-3.5" /> {item.price === 0 ? 'FREE' : 'Owned'}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] font-black text-pink-700">
-                                    💎 {item.price} • 💵 ${item.dollarPrice}
+                                  <span className="text-[11px] font-black text-emerald-700">
+                                    💵 ${item.dollarPrice}
                                   </span>
                                 )}
                               </div>
@@ -2114,30 +2068,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
 
                           {!owned && (
                             <div className="flex gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  executePurchase(
-                                    {
-                                      id: item.id,
-                                      name: item.name,
-                                      category: 'clothes',
-                                      price: item.price,
-                                      dollarPrice: item.dollarPrice,
-                                      badge: item.badge,
-                                      desc: item.desc,
-                                      previewColor: 'from-pink-500 to-indigo-600',
-                                      applyKey: item.applyKey,
-                                      applyValue: item.id,
-                                      extraUpdates: item.extra
-                                    },
-                                    'gems'
-                                  )
-                                }
-                                className="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-black text-[11px] cursor-pointer"
-                              >
-                                Buy 💎 {item.price}
-                              </button>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2220,8 +2150,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                   <Check className="w-3.5 h-3.5" /> {item.price === 0 ? 'FREE' : 'Owned'}
                                 </span>
                               ) : (
-                                <span className="text-[11px] font-black text-pink-700">
-                                  💎 {item.price} • 💵 ${item.dollarPrice}
+                                <span className="text-[11px] font-black text-emerald-700">
+                                  💵 ${item.dollarPrice}
                                 </span>
                               )}
                             </div>
@@ -2232,30 +2162,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
 
                         {!owned && (
                           <div className="flex gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                executePurchase(
-                                  {
-                                    id: item.id,
-                                    name: item.name,
-                                    category: 'headgear',
-                                    price: item.price,
-                                    dollarPrice: item.dollarPrice,
-                                    badge: item.badge,
-                                    desc: item.desc,
-                                    previewColor: 'from-pink-500 to-indigo-600',
-                                    applyKey: 'hatStyle',
-                                    applyValue: item.id,
-                                    extraUpdates: { hatStyle: item.id }
-                                  },
-                                  'gems'
-                                )
-                              }
-                              className="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-black text-[11px] cursor-pointer"
-                            >
-                              Buy 💎 {item.price}
-                            </button>
                             <button
                               type="button"
                               onClick={() =>
@@ -2367,8 +2273,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                     <Check className="w-3.5 h-3.5" /> {equipped ? 'Equipped' : 'Owned'}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] font-black text-pink-700">
-                                    💎 {item.price} • 💵 ${item.dollarPrice}
+                                  <span className="text-[11px] font-black text-emerald-700">
+                                    💵 ${item.dollarPrice}
                                   </span>
                                 )}
                               </div>
@@ -2379,31 +2285,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
 
                           {!owned && (
                             <div className="flex gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextAcc = computeNextAccessories();
-                                  executePurchase(
-                                    {
-                                      id: item.id,
-                                      name: item.name,
-                                      category: 'accessories',
-                                      price: item.price,
-                                      dollarPrice: item.dollarPrice,
-                                      badge: item.badge,
-                                      desc: item.desc,
-                                      previewColor: 'from-pink-500 to-indigo-600',
-                                      applyKey: 'accessories',
-                                      applyValue: item.id,
-                                      extraUpdates: { accessories: nextAcc }
-                                    },
-                                    'gems'
-                                  );
-                                }}
-                                className="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-black text-[11px] cursor-pointer"
-                              >
-                                Buy 💎 {item.price}
-                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -2518,8 +2399,8 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                                     <Check className="w-3.5 h-3.5" /> {item.price === 0 ? 'FREE' : 'Owned'}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] font-black text-pink-700">
-                                    💎 {item.price} • 💵 ${item.dollarPrice}
+                                  <span className="text-[11px] font-black text-emerald-700">
+                                    💵 ${item.dollarPrice}
                                   </span>
                                 )}
                               </div>
@@ -2530,36 +2411,6 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
 
                           {!owned && (
                             <div className="flex gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  executePurchase(
-                                    {
-                                      id: item.id,
-                                      name: item.name,
-                                      category: 'vehicles',
-                                      price: item.price,
-                                      dollarPrice: item.dollarPrice,
-                                      badge: item.badge,
-                                      desc: item.desc,
-                                      previewColor: 'from-pink-500 to-indigo-600',
-                                      applyKey: 'rideStyle',
-                                      applyValue: item.id,
-                                      extraUpdates: {
-                                        rideStyle: item.id,
-                                        vehicleType:
-                                          item.id === 'cruiser_bike' || item.id === 'gold_bike'
-                                            ? 'bike'
-                                            : 'skateboard'
-                                      }
-                                    },
-                                    'gems'
-                                  )
-                                }
-                                className="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-black text-[11px] cursor-pointer"
-                              >
-                                Buy 💎 {item.price}
-                              </button>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2656,14 +2507,14 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
       )}
 
       {/* ====================================================================
-          SUB-MODAL B: IELTS VOCABULARY QUIZ (+80 ERA GEMS REWARD)
+          SUB-MODAL B: IELTS VOCABULARY QUIZ (+$5 ERA DOLLARS REWARD)
          ==================================================================== */}
       {showQuizModal && (
         <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-300 space-y-4">
             <div className="flex items-center justify-between">
               <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black text-xs">
-                ⚡ IELTS BOOSTER QUIZ • +80 💎 GEMS & +$5 💵 DOLLARS
+                ⚡ IELTS BOOSTER QUIZ • +$5 💵 DOLLARS
               </span>
               <button
                 type="button"
@@ -2690,7 +2541,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                     onClick={() => {
                       setQuizSelected(idx);
                       if (isCorrect && onRewardGems) {
-                        onRewardGems(80, 5, 'Correct IELTS Booster Quiz Answer!');
+                        onRewardGems(0, 5, 'Correct IELTS Booster Quiz Answer!');
                       }
                     }}
                     className={`p-3.5 rounded-xl border-2 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
@@ -2705,7 +2556,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                   >
                     <span>{opt}</span>
                     {quizSelected !== null && isCorrect && (
-                      <span className="text-emerald-700 font-black">+80 💎 & +$5 💵</span>
+                      <span className="text-emerald-700 font-black">+$5 💵</span>
                     )}
                   </button>
                 );
@@ -2994,15 +2845,6 @@ export const EraGamesModal: React.FC<EraGamesModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="flex items-center gap-2 bg-slate-950/85 border-2 border-pink-400/80 rounded-2xl px-3.5 py-2">
-              <span className="text-lg">💎</span>
-              <div>
-                <div className="text-[9px] font-bold uppercase text-pink-300">Era Gems</div>
-                <div className="text-base font-black text-white tabular-nums">
-                  {eraGems >= 90000000 ? '∞ 💎' : `${eraGems.toLocaleString()} 💎`}
-                </div>
-              </div>
-            </div>
 
             <div className="flex items-center gap-2 bg-slate-950/85 border-2 border-emerald-400/80 rounded-2xl px-3.5 py-2">
               <span className="text-lg">💵</span>

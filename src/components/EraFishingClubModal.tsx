@@ -79,7 +79,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-sardine',
     name: 'Silver Sardine',
     rarity: 'Common',
-    price: 1,
+    price: 4,
     xpReward: 15,
     emoji: '🐟',
     hexColor: 0x38bdf8,
@@ -90,7 +90,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-clownfish',
     name: 'Coral Clownfish',
     rarity: 'Common',
-    price: 2,
+    price: 6,
     xpReward: 20,
     emoji: '🐠',
     hexColor: 0xf97316,
@@ -101,7 +101,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-tang',
     name: 'Blue Tang',
     rarity: 'Uncommon',
-    price: 3,
+    price: 8,
     xpReward: 25,
     emoji: '🐟',
     hexColor: 0x2563eb,
@@ -112,7 +112,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-angelfish',
     name: 'Emerald Butterflyfish',
     rarity: 'Uncommon',
-    price: 4,
+    price: 10,
     xpReward: 30,
     emoji: '🐠',
     hexColor: 0x10b981,
@@ -123,7 +123,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-snapper',
     name: 'Red Snapper',
     rarity: 'Rare',
-    price: 5,
+    price: 14,
     xpReward: 40,
     emoji: '🐟',
     hexColor: 0xef4444,
@@ -134,7 +134,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-puffer',
     name: 'Golden Puffer',
     rarity: 'Rare',
-    price: 6,
+    price: 18,
     xpReward: 45,
     emoji: '🐡',
     hexColor: 0xeab308,
@@ -145,7 +145,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-mahimahi',
     name: 'Mahi-Mahi',
     rarity: 'Epic',
-    price: 7,
+    price: 22,
     xpReward: 55,
     emoji: '🐠',
     hexColor: 0x06b6d4,
@@ -156,7 +156,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-tuna',
     name: 'Yellowfin Tuna',
     rarity: 'Epic',
-    price: 8,
+    price: 28,
     xpReward: 65,
     emoji: '🐟',
     hexColor: 0x4f46e5,
@@ -167,7 +167,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-marlin',
     name: 'Royal Blue Marlin',
     rarity: 'Epic',
-    price: 9,
+    price: 34,
     xpReward: 80,
     emoji: '🦈',
     hexColor: 0x9333ea,
@@ -178,7 +178,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     id: 'fish-koi',
     name: 'Golden Dragon Koi',
     rarity: 'Legendary',
-    price: 10,
+    price: 40,
     xpReward: 100,
     emoji: '🐉',
     hexColor: 0xf59e0b,
@@ -602,7 +602,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     if (chosen?.isCorrect) {
       playGameSfx('correct');
       onUpdateBaitCount(baitCount + 2);
-      onEarnDollars(2, 15, `Correct ${activeCourse} Quiz Answer! +2 Bait 🪱 & +$2 Era Dollars 💵!`);
+      onEarnDollars(3, 15, `Correct ${activeCourse} Quiz Answer! +2 Bait & +$3 Era Dollars!`);
     } else {
       playGameSfx('wrong');
     }

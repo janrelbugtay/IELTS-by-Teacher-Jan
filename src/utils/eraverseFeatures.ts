@@ -360,7 +360,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairStyle: 'ponytail',
     clothingType: 'varsity',
     targetBuildingId: 'speaking',
-    motto: 'Hello, I am Uyen! Winning Era Gems in Bubble Island and practicing Speaking!',
+    motto: 'Hello, I am Uyen! Winning Era Dollars in Bubble Island and practicing Speaking!',
     defaultScores: { reading: 7.0, listening: 8.0, writing: 6.5, speaking: 7.5 },
     isRealStudent: true
   },
@@ -623,7 +623,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     clothingType: 'varsity',
     beltType: 'gold_belt',
     targetBuildingId: 'speaking',
-    motto: 'Hey, I am Mike from IELTS 2! Leading the football match and winning Gems in EraGames!',
+    motto: 'Hey, I am Mike from IELTS 2! Leading the football match and winning Dollars in EraGames!',
     defaultScores: { reading: 7.5, listening: 8.0, writing: 7.0, speaking: 8.0 },
     isRealStudent: true
   },
@@ -791,7 +791,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     clothingType: 'skirt_outfit',
     beltType: 'gold_belt',
     targetBuildingId: 'reading', // EraSHOP building
-    motto: 'Welcome to EraSHOP! I am Candy — spend your 💎 Era Gems on Bikes, Skateboards, Belts & Outfits!',
+    motto: 'Welcome to EraSHOP! I am Candy — spend your 💵 Era Dollars on Bikes, Skateboards, Belts & Outfits!',
     defaultScores: { reading: 8.0, listening: 8.5, writing: 7.5, speaking: 8.0 },
     isRealStudent: true
   }
@@ -1011,7 +1011,7 @@ export function buildUniqueRosterFromFirestore(
         vehicleType: customLook?.vehicleType || 'none',
         targetBuildingId: isCandyChar ? 'reading' : extraBuildings[extraIdx % extraBuildings.length],
         motto: isCandyChar
-          ? 'Welcome to EraSHOP! I am Candy — spend your 💎 Era Gems on Bikes, Skateboards, Belts & Outfits!'
+          ? 'Welcome to EraSHOP! I am Candy — spend your 💵 Era Dollars on Bikes, Skateboards, Belts & Outfits!'
           : u.motto || `Hi, I am ${nickname} in ${cohort}! Checking my personalized IELTS dashboard!`,
         defaultScores: {
           reading: 7.5,
@@ -1781,49 +1781,59 @@ export function generateEnglishPartnerReply(
 // ============================================================================
 export function createSpeechBubbleSprite(speakerName: string, message: string, isWarning = false): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 180;
+  c.width = 720;
+  c.height = 210;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = isWarning ? 'rgba(185, 28, 28, 0.96)' : 'rgba(15, 23, 42, 0.94)';
+  ctx.fillStyle = isWarning ? 'rgba(185, 28, 28, 0.96)' : 'rgba(15, 23, 42, 0.95)';
   ctx.beginPath();
-  ctx.roundRect(12, 12, 488, 136, 26);
+  ctx.roundRect(12, 12, 696, 162, 28);
   ctx.fill();
 
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = isWarning ? '#fca5a5' : '#38bdf8';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = isWarning ? '#fca5a5' : '#fbbf24';
   ctx.stroke();
 
   // Speech pointer triangle at bottom center
   ctx.beginPath();
-  ctx.moveTo(238, 148);
-  ctx.lineTo(256, 172);
-  ctx.lineTo(274, 148);
+  ctx.moveTo(340, 174);
+  ctx.lineTo(360, 200);
+  ctx.lineTo(380, 174);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = isWarning ? '#fef08a' : '#38bdf8';
-  ctx.font = '800 20px Plus Jakarta Sans, sans-serif';
+  ctx.fillStyle = isWarning ? '#fef08a' : '#fde047';
+  ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(isWarning ? '⚠️ ENGLISH ONLY PLEASE' : `💬 ${speakerName}`, 256, 46);
+  ctx.fillText(isWarning ? '⚠️ ENGLISH ONLY PLEASE' : `💬 ${speakerName}`, 360, 46);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 22px Plus Jakarta Sans, sans-serif';
+  ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
   const words = message.split(' ');
-  let line1 = '';
-  let line2 = '';
+  const lines: string[] = [];
+  let current = '';
   for (const w of words) {
-    if ((line1 + ' ' + w).trim().length <= 36) {
-      line1 = (line1 + ' ' + w).trim();
-    } else if ((line2 + ' ' + w).trim().length <= 36) {
-      line2 = (line2 + ' ' + w).trim();
+    const candidate = (current + ' ' + w).trim();
+    if (candidate.length <= 48) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = w;
     }
   }
-  if (line2) {
-    ctx.fillText(line1, 256, 84);
-    ctx.fillText(line2, 256, 116);
+  if (current) lines.push(current);
+
+  const visibleLines = lines.slice(0, 3);
+  if (visibleLines.length === 1) {
+    ctx.fillText(visibleLines[0], 360, 108);
+  } else if (visibleLines.length === 2) {
+    ctx.fillText(visibleLines[0], 360, 92);
+    ctx.fillText(visibleLines[1], 360, 128);
   } else {
-    ctx.fillText(line1, 256, 98);
+    ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(visibleLines[0], 360, 82);
+    ctx.fillText(visibleLines[1], 360, 112);
+    ctx.fillText(visibleLines[2], 360, 142);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -1831,7 +1841,7 @@ export function createSpeechBubbleSprite(speakerName: string, message: string, i
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })
   );
-  sprite.scale.set(4.2, 1.48, 1);
+  sprite.scale.set(5.2, 1.52, 1);
   sprite.position.set(0, 4.85, 0);
   return sprite;
 }

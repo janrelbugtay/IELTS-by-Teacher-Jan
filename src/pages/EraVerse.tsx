@@ -6,6 +6,15 @@ import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { EraVerseAvatar3D } from '../components/EraVerseAvatar3D';
+import { EraBankWalletModal } from '../components/EraBankWalletModal';
+import {
+  DEFAULT_STARTING_DOLLARS,
+  subscribeToUserWallet,
+  subscribeToWalletTransactions,
+  testWalletFirestoreConnection,
+  transactWallet,
+  type WalletTransaction
+} from '../services/eraWalletService';
 import { buildRealisticCharacter3D } from '../utils/realisticCharacterBuilder';
 import {
   Headphones,
@@ -135,6 +144,28 @@ import {
   CAMPUS_MEGA_STADIUM_CENTER,
   CAMPUS_MEGA_STADIUM_ENTRANCE
 } from '../utils/eraverseMegaStadium3D';
+import {
+  BikeShareRackSpec,
+  buildNorthCampusAvenueDistrict,
+  NORTH_BIKE_SHARE_RACKS
+} from '../utils/eraverseNorthAvenue3D';
+import {
+  BOOKSHOP_VOCAB_CATALOG,
+  BookshopInteriorHandle,
+  BookshopVocabItem,
+  buildBookshopExteriorDetails,
+  buildBookshopVocabularyInterior,
+  getBookshopVocabPictureDataUrl,
+  pickTenBookshopVocabWords
+} from '../utils/eraverseBookshop3D';
+import {
+  buildTownShopExteriorDetails,
+  buildTownShopVocabularyInterior,
+  getEraTownShopConfig,
+  getTownShopVocabPictureDataUrl,
+  isEraTownShopBuilding,
+  pickTenTownShopVocabWords
+} from '../utils/eraverseTownShops3D';
 import { EraVerseMegaStadiumModal } from '../components/EraVerseMegaStadiumModal';
 
 // ============================================================================
@@ -192,7 +223,7 @@ const ROOM_SONGS: Record<string, RoomSongSpec> = {
     bassNotes: [261.63, 293.66, 311.13, 349.23, 261.63, 293.66, 311.13, 261.63]
   },
   reading: {
-    name: "Candy's EraSHOP Boutique Pop",
+    name: "Candy's ERA Clothing Store Pop",
     tempoMs: 340,
     wave: 'sine',
     notes: [523.25, 587.33, 659.25, 523.25, 783.99, 659.25, 587.33, 523.25, 440.0, 523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25],
@@ -245,6 +276,104 @@ const ROOM_SONGS: Record<string, RoomSongSpec> = {
     tempoMs: 360,
     wave: 'sine',
     notes: [523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bassNotes: [261.63, 261.63, 220.0, 220.0, 174.61, 174.61, 196.0, 196.0]
+  },
+  north_cafe: {
+    name: 'Era Café Warm Espresso Lo-Fi',
+    tempoMs: 410,
+    wave: 'sine',
+    notes: [392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 440.0, 392.0, 440.0, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 440.0],
+    bassNotes: [196.0, 196.0, 164.81, 164.81, 146.83, 146.83, 174.61, 196.0]
+  },
+  north_bookshop: {
+    name: 'Era Bookshop Acoustic Study Waltz',
+    tempoMs: 380,
+    wave: 'sine',
+    notes: [440.0, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 493.88, 587.33, 739.99, 880.0, 739.99, 659.25, 587.33, 523.25],
+    bassNotes: [220.0, 220.0, 174.61, 174.61, 196.0, 196.0, 164.81, 196.0]
+  },
+  town_supermarket: {
+    name: 'ERA Supermarket Fresh Market Groove',
+    tempoMs: 330,
+    wave: 'triangle',
+    notes: [523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25],
+    bassNotes: [261.63, 261.63, 196.0, 196.0, 220.0, 220.0, 174.61, 196.0]
+  },
+  town_toy_shop: {
+    name: 'ERA Toy Shop Music Box Carnival',
+    tempoMs: 300,
+    wave: 'triangle',
+    notes: [659.25, 783.99, 987.77, 1046.5, 987.77, 783.99, 659.25, 587.33, 659.25, 783.99, 880.0, 987.77, 880.0, 783.99, 659.25, 523.25],
+    bassNotes: [261.63, 196.0, 220.0, 174.61, 261.63, 196.0, 220.0, 196.0]
+  },
+  town_gift_shop: {
+    name: 'ERA Gift Shop Ribbon Chime',
+    tempoMs: 340,
+    wave: 'sine',
+    notes: [587.33, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 587.33, 659.25, 783.99, 987.77, 1174.66, 987.77, 783.99, 659.25, 587.33],
+    bassNotes: [293.66, 293.66, 220.0, 220.0, 246.94, 246.94, 196.0, 196.0]
+  },
+  town_bakery: {
+    name: 'ERA Bakery Warm Croissant Waltz',
+    tempoMs: 370,
+    wave: 'sine',
+    notes: [523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bassNotes: [261.63, 261.63, 220.0, 220.0, 174.61, 174.61, 196.0, 196.0]
+  },
+  town_pet_shop: {
+    name: 'ERA Pet Shop Happy Paws Bounce',
+    tempoMs: 315,
+    wave: 'triangle',
+    notes: [587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 987.77, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bassNotes: [196.0, 220.0, 246.94, 261.63, 196.0, 220.0, 246.94, 196.0]
+  },
+  town_flower_shop: {
+    name: 'ERA Flower Shop Garden Blossom',
+    tempoMs: 390,
+    wave: 'sine',
+    notes: [493.88, 587.33, 739.99, 880.0, 739.99, 659.25, 587.33, 493.88, 523.25, 659.25, 783.99, 987.77, 880.0, 739.99, 659.25, 587.33],
+    bassNotes: [246.94, 246.94, 196.0, 196.0, 220.0, 220.0, 185.0, 196.0]
+  },
+  town_ice_cream: {
+    name: 'ERA Ice Cream Parlor Sundae Pop',
+    tempoMs: 310,
+    wave: 'triangle',
+    notes: [659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bassNotes: [261.63, 261.63, 220.0, 220.0, 174.61, 174.61, 196.0, 196.0]
+  },
+  town_restaurant: {
+    name: 'ERA Restaurant Bistro Serenade',
+    tempoMs: 380,
+    wave: 'sine',
+    notes: [440.0, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 493.88, 587.33, 739.99, 880.0, 739.99, 659.25, 587.33, 523.25],
+    bassNotes: [220.0, 220.0, 174.61, 174.61, 196.0, 196.0, 164.81, 196.0]
+  },
+  town_pharmacy: {
+    name: 'ERA Pharmacy Wellness Calm',
+    tempoMs: 390,
+    wave: 'sine',
+    notes: [523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 440.0, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bassNotes: [261.63, 261.63, 196.0, 196.0, 220.0, 220.0, 174.61, 174.61]
+  },
+  town_post_office: {
+    name: 'ERA Post Office Airmail March',
+    tempoMs: 340,
+    wave: 'triangle',
+    notes: [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 523.25],
+    bassNotes: [261.63, 196.0, 220.0, 196.0, 174.61, 196.0, 220.0, 261.63]
+  },
+  town_cinema: {
+    name: 'ERA Cinema Premiere Fanfare',
+    tempoMs: 350,
+    wave: 'triangle',
+    notes: [587.33, 739.99, 880.0, 1174.66, 987.77, 880.0, 739.99, 587.33, 659.25, 783.99, 987.77, 1174.66, 987.77, 783.99, 659.25, 587.33],
+    bassNotes: [293.66, 293.66, 246.94, 246.94, 220.0, 220.0, 196.0, 196.0]
+  },
+  town_bank: {
+    name: 'ERA Bank Golden Vault Suite',
+    tempoMs: 365,
+    wave: 'sine',
+    notes: [523.25, 659.25, 783.99, 987.77, 880.0, 783.99, 659.25, 523.25, 587.33, 698.46, 880.0, 1046.5, 880.0, 698.46, 587.33, 523.25],
     bassNotes: [261.63, 261.63, 220.0, 220.0, 174.61, 174.61, 196.0, 196.0]
   }
 };
@@ -469,22 +598,7 @@ class EraSoundEngine {
   }
 
   public playCrystalCollect() {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + i * 0.06);
-      gain.gain.setValueAtTime(0.12, now + i * 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.25);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + i * 0.06);
-      osc.stop(now + i * 0.06 + 0.26);
-    });
+    // Acquiring gems sound effect removed
   }
 
   public playUiClick() {
@@ -530,6 +644,8 @@ interface BuildingZone {
   doorX: number;
   doorZ: number;
   frontDir: 1 | -1;
+  hasBackDoor?: boolean;
+  isNorthVenue?: boolean;
   interiorWallColor: number;
   interiorFloorColor: number;
 }
@@ -619,6 +735,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: 40,
     doorZ: -23,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xdbeafe,
     interiorFloorColor: 0x93c5fd
   },
@@ -639,6 +756,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -40,
     doorZ: -23,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xfef3c7,
     interiorFloorColor: 0xfcd34d
   },
@@ -659,6 +777,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: 0,
     doorZ: -42.5,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xe0e7ff,
     interiorFloorColor: 0xa5b4fc
   },
@@ -679,13 +798,14 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -44,
     doorZ: 23.5,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xf3e8ff,
     interiorFloorColor: 0xd8b4fe
   },
   {
     id: 'reading',
-    name: 'EraSHOP Boutique & Gear',
-    shortSign: 'EraSHOP',
+    name: 'ERA Clothing Store',
+    shortSign: 'ERA CLOTHING',
     x: 44,
     z: 30,
     w: 17,
@@ -699,6 +819,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: 44,
     doorZ: 23.5,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xfdf2f8,
     interiorFloorColor: 0xfbcfe8
   },
@@ -719,6 +840,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: 0,
     doorZ: 43,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xcffafe,
     interiorFloorColor: 0x67e8f9
   },
@@ -740,6 +862,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -68,
     doorZ: -19.5,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xf0f9ff,
     interiorFloorColor: 0xdbeafe
   },
@@ -760,6 +883,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -92,
     doorZ: -19.5,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xfff7ed,
     interiorFloorColor: 0xfed7aa
   },
@@ -780,6 +904,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -116,
     doorZ: -19.5,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xecfdf5,
     interiorFloorColor: 0xa7f3d0
   },
@@ -800,6 +925,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -68,
     doorZ: 19.5,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xfff1f2,
     interiorFloorColor: 0xfecdd3
   },
@@ -820,6 +946,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -92,
     doorZ: 19.5,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xf0fdfa,
     interiorFloorColor: 0x99f6e4
   },
@@ -840,6 +967,7 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -116,
     doorZ: 19.5,
     frontDir: -1,
+    hasBackDoor: true,
     interiorWallColor: 0xeef2ff,
     interiorFloorColor: 0xc7d2fe
   },
@@ -860,8 +988,325 @@ const BUILDINGS: BuildingZone[] = [
     doorX: -144,
     doorZ: -18.5,
     frontDir: 1,
+    hasBackDoor: true,
     interiorWallColor: 0xe5be73,
     interiorFloorColor: 0xc47926
+  },
+  // ============================================================================
+  // ERA TOWN — EDUCATIONAL SHOPPING VILLAGE (ROW 1: MAIN STREET Z = -94)
+  // Every shop shares the ERA Bookshop architectural language, bay windows,
+  // striped awnings, rooftop 3D emblem, sliding glass doors & 3D vocab hunt!
+  // ============================================================================
+  {
+    id: 'town_supermarket',
+    name: 'ERA Supermarket',
+    shortSign: 'ERA SUPERMARKET',
+    x: -116,
+    z: -94,
+    w: 19,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x16a34a,
+    trimColor: 0xdcfce7,
+    roofColor: 0x14532d,
+    accentColor: 0xf59e0b,
+    hexAccent: '#16A34A',
+    doorX: -116,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xf0fdf4,
+    interiorFloorColor: 0xbbf7d0
+  },
+  {
+    id: 'town_toy_shop',
+    name: 'ERA Toy Shop',
+    shortSign: 'ERA TOY SHOP',
+    x: -86,
+    z: -94,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0xe11d48,
+    trimColor: 0xfef3c7,
+    roofColor: 0x1d4ed8,
+    accentColor: 0xfacc15,
+    hexAccent: '#E11D48',
+    doorX: -86,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfff1f2,
+    interiorFloorColor: 0xfde68a
+  },
+  {
+    id: 'town_gift_shop',
+    name: 'ERA Gift Shop',
+    shortSign: 'ERA GIFT SHOP',
+    x: -56,
+    z: -94,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x9333ea,
+    trimColor: 0xf3e8ff,
+    roofColor: 0x581c87,
+    accentColor: 0xf43f5e,
+    hexAccent: '#9333EA',
+    doorX: -56,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfaf5ff,
+    interiorFloorColor: 0xe9d5ff
+  },
+  {
+    id: 'north_cafe',
+    name: 'ERA Café',
+    shortSign: 'ERA CAFE',
+    x: -31,
+    z: -94,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0xb45309,
+    trimColor: 0xfef3c7,
+    roofColor: 0x78350f,
+    accentColor: 0xf59e0b,
+    hexAccent: '#F59E0B',
+    doorX: -31,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfffbeb,
+    interiorFloorColor: 0xfde68a
+  },
+  {
+    id: 'town_bakery',
+    name: 'ERA Bakery',
+    shortSign: 'ERA BAKERY',
+    x: -6,
+    z: -94,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0xd97706,
+    trimColor: 0xfffbeb,
+    roofColor: 0x9a3412,
+    accentColor: 0xfbbf24,
+    hexAccent: '#D97706',
+    doorX: -6,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfffbeb,
+    interiorFloorColor: 0xfed7aa
+  },
+  {
+    id: 'north_bookshop',
+    name: 'ERA Bookshop',
+    shortSign: 'ERA BOOKSHOP',
+    x: 20,
+    z: -94,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x9a3412,
+    trimColor: 0xfef3c7,
+    roofColor: 0x14532d,
+    accentColor: 0xd97706,
+    hexAccent: '#D97706',
+    doorX: 20,
+    doorZ: -87.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfffbeb,
+    interiorFloorColor: 0xd97706
+  },
+  // ============================================================================
+  // ERA TOWN — EDUCATIONAL SHOPPING VILLAGE (ROW 2: NORTH BOULEVARD Z = -128)
+  // ============================================================================
+  {
+    id: 'town_pet_shop',
+    name: 'ERA Pet Shop',
+    shortSign: 'ERA PET SHOP',
+    x: -124,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x0d9488,
+    trimColor: 0xccfbf1,
+    roofColor: 0x115e59,
+    accentColor: 0xf97316,
+    hexAccent: '#0D9488',
+    doorX: -124,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xf0fdfa,
+    interiorFloorColor: 0x99f6e4
+  },
+  {
+    id: 'town_flower_shop',
+    name: 'ERA Flower Shop',
+    shortSign: 'ERA FLOWER SHOP',
+    x: -98,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0xec4899,
+    trimColor: 0xfce7f3,
+    roofColor: 0x15803d,
+    accentColor: 0xf43f5e,
+    hexAccent: '#EC4899',
+    doorX: -98,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfdf2f8,
+    interiorFloorColor: 0xbbf7d0
+  },
+  {
+    id: 'town_ice_cream',
+    name: 'ERA Ice Cream Shop',
+    shortSign: 'ERA ICE CREAM',
+    x: -72,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x06b6d4,
+    trimColor: 0xcffafe,
+    roofColor: 0xdb2777,
+    accentColor: 0xf472b6,
+    hexAccent: '#06B6D4',
+    doorX: -72,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xecfeff,
+    interiorFloorColor: 0xfbcfe8
+  },
+  {
+    id: 'town_restaurant',
+    name: 'ERA Restaurant',
+    shortSign: 'ERA RESTAURANT',
+    x: -46,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0xb91c1c,
+    trimColor: 0xfef2f2,
+    roofColor: 0x7f1d1d,
+    accentColor: 0xf59e0b,
+    hexAccent: '#B91C1C',
+    doorX: -46,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xfff1f2,
+    interiorFloorColor: 0xfde68a
+  },
+  {
+    id: 'town_pharmacy',
+    name: 'ERA Pharmacy',
+    shortSign: 'ERA PHARMACY',
+    x: -20,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x0284c7,
+    trimColor: 0xf0f9ff,
+    roofColor: 0x0369a1,
+    accentColor: 0x10b981,
+    hexAccent: '#0284C7',
+    doorX: -20,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xf0f9ff,
+    interiorFloorColor: 0xd1fae5
+  },
+  {
+    id: 'town_post_office',
+    name: 'ERA Post Office',
+    shortSign: 'ERA POST OFFICE',
+    x: 6,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x1d4ed8,
+    trimColor: 0xeff6ff,
+    roofColor: 0x1e3a8a,
+    accentColor: 0xef4444,
+    hexAccent: '#1D4ED8',
+    doorX: 6,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xeff6ff,
+    interiorFloorColor: 0xdbeafe
+  },
+  {
+    id: 'town_cinema',
+    name: 'ERA Cinema',
+    shortSign: 'ERA CINEMA',
+    x: 32,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x6d28d9,
+    trimColor: 0xfef08a,
+    roofColor: 0x3b0764,
+    accentColor: 0xf59e0b,
+    hexAccent: '#6D28D9',
+    doorX: 32,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xf5f3ff,
+    interiorFloorColor: 0xfde68a
+  },
+  {
+    id: 'town_bank',
+    name: 'ERA Bank',
+    shortSign: 'ERA BANK',
+    x: 58,
+    z: -128,
+    w: 18,
+    d: 13,
+    h: 10.0,
+    wallColor: 0x0f766e,
+    trimColor: 0xfef3c7,
+    roofColor: 0x134e4a,
+    accentColor: 0xd97706,
+    hexAccent: '#D97706',
+    doorX: 58,
+    doorZ: -121.5,
+    frontDir: 1,
+    hasBackDoor: true,
+    isNorthVenue: true,
+    interiorWallColor: 0xf0fdfa,
+    interiorFloorColor: 0xfef3c7
   }
 ];
 
@@ -1028,9 +1473,9 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
   speaking: [
     {
       slot: 'back-left',
-      category: 'ARCADE GAME 01 • +60 💎 GEMS',
+      category: 'ARCADE GAME 01 • +$15 💵',
       title: 'Vocabulary Speed Blitz',
-      subtitle: 'Match Academic IELTS Synonyms & Win Era Gems',
+      subtitle: 'Match Academic IELTS Synonyms & Win Era Dollars',
       badge: 'PLAY VOCAB BLITZ',
       accentHex: '#7C3AED',
       bgLightHex: '#F3E8FF',
@@ -1038,9 +1483,9 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
     },
     {
       slot: 'back-right',
-      category: 'ARCADE GAME 02 • +50 💎 GEMS',
+      category: 'ARCADE GAME 02 • +$15 💵',
       title: 'Academic Word Scramble',
-      subtitle: 'Unscramble Band 8.0 Words & Collect Era Gems',
+      subtitle: 'Unscramble Band 8.0 Words & Earn Era Dollars',
       badge: 'PLAY WORD SCRAMBLE',
       accentHex: '#DB2777',
       bgLightHex: '#FCE7F3',
@@ -1048,7 +1493,7 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
     },
     {
       slot: 'left-wall',
-      category: 'ARCADE GAME 03 • +75 💎 GEMS',
+      category: 'ARCADE GAME 03 • +$20 💵',
       title: 'Idiom Penalty Shootout',
       subtitle: 'Score Goals with English Idioms & Grammar',
       badge: 'PLAY PENALTY SHOOTOUT',
@@ -1058,9 +1503,9 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
     },
     {
       slot: 'right-wall',
-      category: 'SPEND YOUR GEMS',
+      category: 'SPEND YOUR ERA DOLLARS',
       title: 'Visit Candy in EraSHOP',
-      subtitle: 'Use Your 💎 Era Gems to Buy Bikes, Skateboards & Belts',
+      subtitle: 'Use Your 💵 Era Dollars to Buy Bikes, Skateboards & Belts',
       badge: 'OPEN ERASHOP',
       accentHex: '#D97706',
       bgLightHex: '#FEF3C7',
@@ -1131,7 +1576,7 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
       slot: 'right-wall',
       category: 'STARTERS INTERACTIVE GAMES',
       title: 'Starters English Word Games',
-      subtitle: 'Play Fun English Games & Collect Era Gems',
+      subtitle: 'Play Fun English Games & Earn Era Dollars',
       badge: 'PLAY CLASSROOM GAMES',
       accentHex: '#0EA5E9',
       bgLightHex: '#E0F2FE',
@@ -1301,7 +1746,54 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
       actionType: 'open_faculty_hq',
       facultyModule: 'content_production'
     }
-  ]
+  ],
+  north_bike_hub: [
+    {
+      slot: 'back-left',
+      category: 'CAMPUS CYCLING • SHOWROOM',
+      title: 'EraSHOP Bikes & Vehicles',
+      subtitle: 'Browse Custom Bicycles, Skateboards & Campus Rides',
+      badge: 'OPEN VEHICLE SHOP',
+      accentHex: '#10B981',
+      bgLightHex: '#D1FAE5',
+      actionType: 'open_erashop',
+      shopCategory: 'vehicles'
+    },
+    {
+      slot: 'back-right',
+      category: 'RIDER STYLE & GEAR',
+      title: 'Avatar & Streetwear Studio',
+      subtitle: 'Customize Helmets, Jackets, Accessories & Ride Colors',
+      badge: 'CUSTOMIZE RIDER',
+      accentHex: '#0EA5E9',
+      bgLightHex: '#E0F2FE',
+      actionType: 'open_erashop',
+      shopCategory: 'customizer'
+    }
+  ],
+  north_cafe: [
+    {
+      slot: 'back-left',
+      category: 'STUDY LOUNGE • FOCUS',
+      title: 'Homework & Writing Desk',
+      subtitle: 'Grab a Coffee & Complete Your Weekly English Tasks',
+      badge: 'OPEN HOMEWORK HUB',
+      accentHex: '#D97706',
+      bgLightHex: '#FEF3C7',
+      actionType: 'homework_folder'
+    },
+    {
+      slot: 'back-right',
+      category: 'CAFE HANGOUT • PROGRESS',
+      title: 'Student Progress & Goals',
+      subtitle: 'Review Your Scores & Daily English Goals Over Espresso',
+      badge: 'VIEW MY DASHBOARD',
+      accentHex: '#F59E0B',
+      bgLightHex: '#FEF3C7',
+      actionType: 'my_dashboard'
+    }
+  ],
+  north_bookshop: []
 };
 
 function getIeltsPracticeTests() {
@@ -1311,7 +1803,7 @@ function getIeltsPracticeTests() {
   ];
   const skills = [
     { name: 'Reading', duration: '60 mins' },
-    { name: 'Listening', duration: '60 mins' },
+    { name: 'Listening', duration: '40 mins' },
     { name: 'Writing', duration: '60 mins' },
     { name: 'Speaking', duration: '15 mins' }
   ];
@@ -1372,8 +1864,9 @@ export function EraVerse() {
 
   const gameActionsRef = useRef<{
     teleportToBuilding: (buildingId: string) => void;
-    enterBuildingInterior: (building: BuildingZone) => void;
+    enterBuildingInterior: (building: BuildingZone, entrySide?: 'front' | 'back') => void;
     exitBuildingInterior: () => void;
+    toggleSharedBike: (rack?: BikeShareRackSpec | null) => void;
     applyAvatarAppearance: (profile: {
       shirtColor: string;
       hairColor: string;
@@ -1403,6 +1896,9 @@ export function EraVerse() {
     triggerEmote: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
     interactWithCharacter: (actorId: string, action: 'wave' | 'highfive' | 'face') => void;
     triggerKick: () => void;
+    startKickCharge: () => void;
+    releaseKickCharge: () => void;
+    resetFootballMatch: () => void;
     triggerHit: () => void;
     toggleCrouch: () => void;
     setZoomDistance: (dist: number) => void;
@@ -1421,6 +1917,9 @@ export function EraVerse() {
     teleportToCableCarStation: () => void;
     setTelescopePreset: (preset: 'city' | 'campus' | 'beach' | 'waterfall' | null) => void;
     sitAtSummitBench: (bench: { seatX: number; seatZ: number; rotY: number; label?: string }) => void;
+    startNewBookshopVocabSession: () => void;
+    toggleBookshopHint: () => void;
+    speakCurrentBookshopWord: () => void;
   } | null>(null);
 
   const [activeBuildingModal, setActiveBuildingModal] = useState<string | null>(null);
@@ -1429,6 +1928,11 @@ export function EraVerse() {
   const [selectedHomeworkTab, setSelectedHomeworkTab] = useState<'All' | 'Writing' | 'Speaking' | 'Reading' | 'Listening' | 'Assigned'>('All');
   const [insideBuilding, setInsideBuilding] = useState<BuildingZone | null>(null);
   const [nearBuildingPrompt, setNearBuildingPrompt] = useState<BuildingZone | null>(null);
+  const [nearBuildingEntrySide, setNearBuildingEntrySide] = useState<'front' | 'back'>('front');
+  const [nearBikeRack, setNearBikeRack] = useState<BikeShareRackSpec | null>(null);
+  const [sharedBikeColor, setSharedBikeColor] = useState<string | null>(null);
+  const sharedBikeColorRef = useRef<string | null>(null);
+  sharedBikeColorRef.current = sharedBikeColor;
   const [nearBoardPrompt, setNearBoardPrompt] = useState<WallBoardSpec | null>(null);
   const [nearCharacterPrompt, setNearCharacterPrompt] = useState<IeltsCharacterProfile | null>(null);
   const [clickedCharacter, setClickedCharacter] = useState<IeltsCharacterProfile | null>(null);
@@ -1438,6 +1942,8 @@ export function EraVerse() {
   const [xp, setXp] = useState<number>(150);
   const [footballGoals, setFootballGoals] = useState<number>(0);
   const [aiFootballGoals, setAiFootballGoals] = useState<number>(0);
+  const [footballShotPower, setFootballShotPower] = useState<number>(0);
+  const [footballStreak, setFootballStreak] = useState<number>(0);
   const [pickleballScore, setPickleballScore] = useState<number>(0);
   const [aiPickleballScore, setAiPickleballScore] = useState<number>(0);
   const [inSportsZone, setInSportsZone] = useState<'none' | 'football' | 'tennis' | 'pickleball' | 'playground'>('none');
@@ -1577,6 +2083,20 @@ export function EraVerse() {
     baristaReply: string;
   } | null>(null);
 
+  // Era Bookshop 10-Vocabulary Object Hunt & Staff Ms. Clara States
+  const [bookshopSessionWords, setBookshopSessionWords] = useState<BookshopVocabItem[]>(() =>
+    pickTenBookshopVocabWords()
+  );
+  const [bookshopCurrentIndex, setBookshopCurrentIndex] = useState<number>(0);
+  const [bookshopFoundIds, setBookshopFoundIds] = useState<string[]>([]);
+  const [bookshopHintActive, setBookshopHintActive] = useState<boolean>(false);
+  const [bookshopStaffMessage, setBookshopStaffMessage] = useState<string>(
+    "Welcome to Era Bookshop! Let's learn 10 vocabulary words today!"
+  );
+  const [bookshopLastLearnedItem, setBookshopLastLearnedItem] = useState<BookshopVocabItem | null>(null);
+  const [bookshopWrongClickItem, setBookshopWrongClickItem] = useState<BookshopVocabItem | null>(null);
+  const [showBookshopGuideModal, setShowBookshopGuideModal] = useState<boolean>(false);
+
   const [caughtFishBasket, setCaughtFishBasket] = useState<FishSpeciesSpec[]>(() => {
     try {
       const raw = localStorage.getItem('eraverse_fish_basket_v1');
@@ -1612,32 +2132,34 @@ export function EraVerse() {
       return 0;
     }
   });
-  const [eraDollars, setEraDollars] = useState<number>(() => {
-    if (isInitialAdminTeacherJan) return INFINITE_ADMIN_BALANCE;
-    try {
-      const saved = localStorage.getItem('eraverse_dollars_v2');
-      if (saved !== null) {
-        const parsed = Math.max(0, parseInt(saved, 10) || 0);
-        return parsed >= 90000000 ? 25 : parsed;
-      }
-      return 25;
-    } catch (_e) {
-      return 25;
-    }
-  });
+  const [eraDollars, setEraDollars] = useState<number>(() =>
+    isInitialAdminTeacherJan ? INFINITE_ADMIN_BALANCE : DEFAULT_STARTING_DOLLARS
+  );
+  const [bankVaultDollars, setBankVaultDollars] = useState<number>(0);
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
+  const [showBankWalletModal, setShowBankWalletModal] = useState<boolean>(false);
+  const [bankWalletInitialTab, setBankWalletInitialTab] = useState<'overview' | 'history' | 'teacher'>('overview');
+  const [walletDeltaPopup, setWalletDeltaPopup] = useState<{ amount: number; key: number } | null>(null);
+  const walletDeltaTimerRef = useRef<number | null>(null);
+  const purchaseBusyRef = useRef<boolean>(false);
   const eraGemsRef = useRef<number>(eraGems);
   eraGemsRef.current = eraGems;
   const eraDollarsRef = useRef<number>(eraDollars);
   eraDollarsRef.current = eraDollars;
-  const lastLocalWalletMutationRef = useRef<number>(0);
-  const [ownedShopItems, setOwnedShopItems] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('eraverse_owned_shop_items');
-      return saved ? JSON.parse(saved) : [];
-    } catch (_e) {
-      return [];
+  const [ownedShopItems, setOwnedShopItems] = useState<string[]>([]);
+
+  const triggerWalletDeltaPopup = (delta: number) => {
+    const clean = Math.round(delta);
+    if (!clean) return;
+    setWalletDeltaPopup({ amount: clean, key: Date.now() });
+    if (walletDeltaTimerRef.current) {
+      window.clearTimeout(walletDeltaTimerRef.current);
     }
-  });
+    walletDeltaTimerRef.current = window.setTimeout(() => {
+      setWalletDeltaPopup(null);
+      walletDeltaTimerRef.current = null;
+    }, 2400);
+  };
 
   const [playerProfile, setPlayerProfile] = useState<{
     id: string;
@@ -1746,22 +2268,36 @@ export function EraVerse() {
     }
   }, [isSuperAdminTeacherJan, eraGems, eraDollars]);
 
-  // Helper to persist EraVerse character customizations + Era Gems + Era Dollars + owned items to both Firestore (`users/{uid}`) and localStorage
+  const resolveActiveWalletUid = () => {
+    const profileUid = playerProfile.realUserId;
+    if (profileUid && !profileUid.startsWith('ielts')) return profileUid;
+    if (user?.uid) return user.uid;
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('studentUid');
+      if (stored && !stored.startsWith('ielts')) return stored;
+    }
+    return '';
+  };
+
+  // Helper to persist EraVerse character cosmetic customizations ONLY (never overwrites Firestore Era Dollars!)
   const persistAvatarCustomization = (
     profileToSave: typeof playerProfile,
     nextGems = eraGemsRef.current,
     nextOwned = ownedShopItems,
-    nextDollars = eraDollarsRef.current
+    _unusedDollars?: number
   ) => {
-    const targetUid = profileToSave.realUserId || user?.uid || localStorage.getItem('studentUid') || '';
+    const targetUid =
+      (profileToSave.realUserId && !profileToSave.realUserId.startsWith('ielts')
+        ? profileToSave.realUserId
+        : '') ||
+      user?.uid ||
+      (typeof window !== 'undefined' ? localStorage.getItem('studentUid') || '' : '');
     const isJanProfile =
       isSuperAdminTeacherJanRef.current ||
       profileToSave.id === 'teacher-jan' ||
       profileToSave.cohort === 'TEACHER (SUPER ADMIN)' ||
       profileToSave.name?.toLowerCase().trim() === 'teacher jan';
     const effectiveGems = isJanProfile ? INFINITE_ADMIN_BALANCE : Math.max(0, Number(nextGems) || 0);
-    const effectiveDollars = isJanProfile ? INFINITE_ADMIN_BALANCE : Math.max(0, Number(nextDollars) || 0);
-    lastLocalWalletMutationRef.current = Date.now();
 
     const avatarPayload = {
       ...profileToSave,
@@ -1779,16 +2315,11 @@ export function EraVerse() {
       pantsColor: profileToSave.bottomColor || profileToSave.pantsColor || '#1e293b',
       beltType: profileToSave.beltStyle || profileToSave.beltType || 'none',
       vehicleType: profileToSave.vehicleType || 'none',
-      eraGems: effectiveGems,
-      eraDollars: effectiveDollars,
       ownedShopItems: nextOwned,
       updatedAt: Date.now()
     };
 
     try {
-      localStorage.setItem('eraverse_gems_v2', String(effectiveGems));
-      localStorage.setItem('eraverse_dollars_v2', String(effectiveDollars));
-      localStorage.setItem('eraverse_owned_shop_items', JSON.stringify(nextOwned));
       if (targetUid) {
         localStorage.setItem(`eraverse_custom_${targetUid}`, JSON.stringify(avatarPayload));
       }
@@ -1810,9 +2341,8 @@ export function EraVerse() {
         {
           eraverseAvatar: avatarPayload,
           eraGems: effectiveGems,
-          eraDollars: effectiveDollars,
           gems: effectiveGems,
-          dollars: effectiveDollars,
+          ownedShopItems: nextOwned,
           updatedAt: Date.now()
         },
         { merge: true }
@@ -1820,25 +2350,68 @@ export function EraVerse() {
     }
   };
 
-  // Unified currency updater for selling fish, answering questions, collecting campus coins/gems, and buying items
-  const awardPlayerCurrency = (dollarsDelta: number, gemsDelta = 0, xpDelta = 0) => {
+  // Atomic Firestore currency updater for rewards, sales, quizzes, rides, and purchases
+  const awardPlayerCurrency = (
+    dollarsDelta: number,
+    gemsDelta = 0,
+    xpDelta = 0,
+    meta?: { source?: string; reason?: string; itemIdToOwn?: string }
+  ) => {
+    const cleanDelta = Math.round(Number(dollarsDelta) || 0);
     const isJan = isSuperAdminTeacherJanRef.current;
-    const nextDollars = isJan
-      ? INFINITE_ADMIN_BALANCE
-      : Math.max(0, eraDollarsRef.current + dollarsDelta);
-    const nextGems = isJan
-      ? INFINITE_ADMIN_BALANCE
-      : Math.max(0, eraGemsRef.current + gemsDelta);
+    const prevDollars = eraDollarsRef.current;
+    const nextDollars = isJan ? INFINITE_ADMIN_BALANCE : Math.max(0, prevDollars + cleanDelta);
+    const nextGems = isJan ? INFINITE_ADMIN_BALANCE : Math.max(0, eraGemsRef.current + gemsDelta);
 
     eraDollarsRef.current = nextDollars;
     eraGemsRef.current = nextGems;
-    lastLocalWalletMutationRef.current = Date.now();
     setEraDollars(nextDollars);
     setEraGems(nextGems);
     if (xpDelta !== 0) {
       setXp((prev) => Math.max(0, prev + xpDelta));
     }
-    persistAvatarCustomization(playerProfile, nextGems, ownedShopItems, nextDollars);
+    if (cleanDelta !== 0) {
+      triggerWalletDeltaPopup(cleanDelta);
+    }
+
+    const activeUid = resolveActiveWalletUid();
+    if (activeUid) {
+      const source = meta?.source || (cleanDelta >= 0 ? 'Campus Reward' : 'Campus Purchase');
+      const reason =
+        meta?.reason ||
+        (cleanDelta >= 0
+          ? `Earned +$${cleanDelta} Era Dollars`
+          : `Spent $${Math.abs(cleanDelta)} Era Dollars`);
+      transactWallet({
+        uid: activeUid,
+        type: cleanDelta < 0 ? 'spend' : 'earn',
+        amount: Math.abs(cleanDelta),
+        gemsDelta,
+        xpDelta,
+        source,
+        reason,
+        actorName: playerProfile.name || 'Student',
+        itemIdToOwn: meta?.itemIdToOwn,
+        isSuperAdmin: isJan
+      }).then((res) => {
+        if (!res.ok) {
+          if (!isJan && typeof res.balance === 'number' && res.balance >= 0) {
+            eraDollarsRef.current = res.balance;
+            setEraDollars(res.balance);
+          }
+          if (res.error) {
+            showToast('Wallet Notice', res.error, '#F43F5E');
+          }
+          return;
+        }
+        if (!isJan) {
+          eraDollarsRef.current = res.balance;
+          setEraDollars(res.balance);
+          setBankVaultDollars(res.vault);
+        }
+      });
+    }
+
     return { nextDollars, nextGems };
   };
   const awardPlayerCurrencyRef = useRef(awardPlayerCurrency);
@@ -1873,7 +2446,10 @@ export function EraVerse() {
       return;
     }
     soundEngine.playGoalCheer();
-    awardPlayerCurrency(item.price, 0, item.xpReward || 10);
+    awardPlayerCurrency(item.price, 0, item.xpReward || 10, {
+      source: 'Era Fish Market',
+      reason: `Sold ${item.name}`
+    });
     gameActionsRef.current?.showSpeechBubbleOnActor(
       '__player__',
       playerProfile.name,
@@ -1901,11 +2477,14 @@ export function EraVerse() {
     setActiveCatchCard(null);
     if (totalDollars <= 0) {
       soundEngine.playUiClick();
-      showToast('Cleared Trash Basket ($0)', 'Cast your fishing pole to catch $1–$10 fish!', '#64748B');
+      showToast('Cleared Trash Basket ($0)', 'Cast your fishing pole to catch $4–$40 fish!', '#64748B');
       return;
     }
     soundEngine.playGoalCheer();
-    awardPlayerCurrency(totalDollars, 0, totalXp);
+    awardPlayerCurrency(totalDollars, 0, totalXp, {
+      source: 'Era Fish Market',
+      reason: `Sold ${fishCount} caught fish`
+    });
     gameActionsRef.current?.showSpeechBubbleOnActor(
       '__player__',
       playerProfile.name,
@@ -2077,7 +2656,10 @@ export function EraVerse() {
     setLifeProfile(nextLife);
     saveStudentLifeProfile(user?.uid, nextLife);
 
-    awardPlayerCurrency(totalDollars, 0, totalXp);
+    awardPlayerCurrency(totalDollars, 0, totalXp, {
+      source: 'Daily Quest',
+      reason: allDone ? `Completed all 3 daily quests (${nextStreak}-day streak)` : target.title
+    });
     spatialAudioRef.current?.playQuestFanfare();
     showToast(
       allDone
@@ -2140,15 +2722,39 @@ export function EraVerse() {
     }
   };
 
-  const handleAdoptPet = (petId: PetSpeciesId) => {
+  const handleAdoptPet = async (petId: PetSpeciesId) => {
     const spec = COMPANION_PETS.find((p) => p.id === petId);
-    if (!spec) return;
-    if (!isSuperAdminTeacherJan && eraDollars < spec.priceDollars) {
-      showToast('Not Enough Era Dollars', `Earn $${spec.priceDollars - eraDollars} more from Daily Quests or Fishing!`, '#F59E0B');
+    if (!spec || purchaseBusyRef.current) return;
+    if (!isSuperAdminTeacherJan && eraDollarsRef.current < spec.priceDollars) {
+      showToast('Not Enough Era Dollars', `Earn $${spec.priceDollars - eraDollarsRef.current} more from Daily Quests or Fishing!`, '#F59E0B');
       return;
     }
-    if (!isSuperAdminTeacherJan) {
-      awardPlayerCurrency(-spec.priceDollars, 0, 20);
+    const activeUid = resolveActiveWalletUid();
+    if (!isSuperAdminTeacherJan && activeUid) {
+      purchaseBusyRef.current = true;
+      const res = await transactWallet({
+        uid: activeUid,
+        type: 'spend',
+        amount: spec.priceDollars,
+        xpDelta: 20,
+        source: 'Companion Pet Studio',
+        reason: `Adopted ${spec.name}`,
+        actorName: playerProfile.name || 'Student'
+      });
+      purchaseBusyRef.current = false;
+      if (!res.ok) {
+        showToast('Not Enough Era Dollars', res.error || 'Could not complete pet adoption.', '#F59E0B');
+        return;
+      }
+      eraDollarsRef.current = res.balance;
+      setEraDollars(res.balance);
+      setXp((prev) => prev + 20);
+      triggerWalletDeltaPopup(-spec.priceDollars);
+    } else if (!isSuperAdminTeacherJan) {
+      awardPlayerCurrency(-spec.priceDollars, 0, 20, {
+        source: 'Companion Pet Studio',
+        reason: `Adopted ${spec.name}`
+      });
     }
     const owned = Array.from(new Set([...lifeProfileRef.current.ownedPets, petId]));
     const nextName = lifeProfileRef.current.petName || spec.name.split(' ')[1] || spec.name;
@@ -2180,9 +2786,9 @@ export function EraVerse() {
     }
   };
 
-  const handlePlaceDormFurniture = (type: DormFurnitureType) => {
+  const handlePlaceDormFurniture = async (type: DormFurnitureType) => {
     const item = DORM_FURNITURE_CATALOG.find((c) => c.type === type);
-    if (!item) return;
+    if (!item || purchaseBusyRef.current) return;
     const current = dormStateRef.current;
     if (current.placedItems.length >= 14) {
       showToast('Room Full (14/14)', 'Remove an item first before placing new furniture.', '#F59E0B');
@@ -2191,11 +2797,37 @@ export function EraVerse() {
     const alreadyOwned =
       isSuperAdminTeacherJan || item.defaultOwned || current.ownedFurniture.includes(type);
     if (!alreadyOwned) {
-      if (eraDollars < item.priceDollars) {
-        showToast('Not Enough Era Dollars', `Earn $${item.priceDollars - eraDollars} more to unlock ${item.name}.`, '#F59E0B');
+      if (eraDollarsRef.current < item.priceDollars) {
+        showToast('Not Enough Era Dollars', `Earn $${item.priceDollars - eraDollarsRef.current} more to unlock ${item.name}.`, '#F59E0B');
         return;
       }
-      awardPlayerCurrency(-item.priceDollars, 0, 10);
+      const activeUid = resolveActiveWalletUid();
+      if (activeUid) {
+        purchaseBusyRef.current = true;
+        const res = await transactWallet({
+          uid: activeUid,
+          type: 'spend',
+          amount: item.priceDollars,
+          xpDelta: 10,
+          source: 'Student Dorm Decor',
+          reason: `Purchased ${item.name}`,
+          actorName: playerProfile.name || 'Student'
+        });
+        purchaseBusyRef.current = false;
+        if (!res.ok) {
+          showToast('Not Enough Era Dollars', res.error || `Could not purchase ${item.name}.`, '#F59E0B');
+          return;
+        }
+        eraDollarsRef.current = res.balance;
+        setEraDollars(res.balance);
+        setXp((prev) => prev + 10);
+        triggerWalletDeltaPopup(-item.priceDollars);
+      } else {
+        awardPlayerCurrency(-item.priceDollars, 0, 10, {
+          source: 'Student Dorm Decor',
+          reason: `Purchased ${item.name}`
+        });
+      }
     }
 
     // Pick next open grid slot cleanly
@@ -2351,9 +2983,76 @@ export function EraVerse() {
     };
   }, []);
 
+  // Canonical signed-in UID for Firestore wallet source-of-truth
+  const activeWalletUid = useMemo(() => {
+    if (playerProfile.realUserId && !playerProfile.realUserId.startsWith('ielts')) {
+      return playerProfile.realUserId;
+    }
+    if (user?.uid) return user.uid;
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('studentUid');
+      if (stored && !stored.startsWith('ielts')) return stored;
+    }
+    return '';
+  }, [playerProfile.realUserId, user?.uid]);
+
+  // Verify Firestore connectivity on mount and subscribe directly to the signed-in user's wallet & ledger
+  useEffect(() => {
+    testWalletFirestoreConnection();
+  }, []);
+
+  useEffect(() => {
+    if (isSuperAdminTeacherJan) {
+      eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
+      eraGemsRef.current = INFINITE_ADMIN_BALANCE;
+      setEraDollars(INFINITE_ADMIN_BALANCE);
+      setEraGems(INFINITE_ADMIN_BALANCE);
+    }
+    if (!activeWalletUid) {
+      if (!isSuperAdminTeacherJan) {
+        eraDollarsRef.current = DEFAULT_STARTING_DOLLARS;
+        setEraDollars(DEFAULT_STARTING_DOLLARS);
+      }
+      setBankVaultDollars(0);
+      setWalletTransactions([]);
+      setOwnedShopItems([]);
+      return;
+    }
+
+    const unsubWallet = subscribeToUserWallet(activeWalletUid, (snap) => {
+      if (isSuperAdminTeacherJanRef.current) {
+        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
+        eraGemsRef.current = INFINITE_ADMIN_BALANCE;
+        setEraDollars(INFINITE_ADMIN_BALANCE);
+        setEraGems(INFINITE_ADMIN_BALANCE);
+      } else {
+        eraDollarsRef.current = snap.eraDollars;
+        eraGemsRef.current = snap.eraGems;
+        setEraDollars(snap.eraDollars);
+        setEraGems(snap.eraGems);
+      }
+      setBankVaultDollars(snap.bankVaultDollars);
+      setOwnedShopItems(snap.ownedShopItems);
+    });
+
+    const unsubTxs = subscribeToWalletTransactions(activeWalletUid, (rows) => {
+      setWalletTransactions(rows);
+    });
+
+    return () => {
+      unsubWallet();
+      unsubTxs();
+    };
+  }, [activeWalletUid, isSuperAdminTeacherJan]);
+
   useEffect(() => {
     const handleWalletSync = (ev: Event) => {
       const detail = (ev as CustomEvent).detail;
+      if (!detail) return;
+      if (detail.uid && activeWalletUid && detail.uid !== activeWalletUid) return;
+      if (typeof detail.dollarsDelta === 'number' && detail.dollarsDelta !== 0) {
+        triggerWalletDeltaPopup(detail.dollarsDelta);
+      }
       if (isSuperAdminTeacherJanRef.current) {
         eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
         eraGemsRef.current = INFINITE_ADMIN_BALANCE;
@@ -2361,18 +3060,21 @@ export function EraVerse() {
         setEraGems(INFINITE_ADMIN_BALANCE);
         return;
       }
-      if (detail && typeof detail.dollars === 'number') {
+      if (typeof detail.dollars === 'number') {
         eraDollarsRef.current = detail.dollars;
         setEraDollars(detail.dollars);
-        if (typeof detail.gems === 'number') {
-          eraGemsRef.current = detail.gems;
-          setEraGems(detail.gems);
-        }
+      }
+      if (typeof detail.vault === 'number') {
+        setBankVaultDollars(detail.vault);
+      }
+      if (typeof detail.gems === 'number') {
+        eraGemsRef.current = detail.gems;
+        setEraGems(detail.gems);
       }
     };
     window.addEventListener('eraverse-wallet-updated', handleWalletSync);
     return () => window.removeEventListener('eraverse-wallet-updated', handleWalletSync);
-  }, []);
+  }, [activeWalletUid]);
 
   // Build unique roster from real Firestore student accounts under their nicknames (no duplicate or fake characters)
   const ieltsCharacters = useMemo<IeltsCharacterProfile[]>(() => {
@@ -2405,10 +3107,6 @@ export function EraVerse() {
       // ignore
     }
 
-    if (Array.isArray(customLook?.ownedShopItems)) {
-      setOwnedShopItems(customLook.ownedShopItems);
-    }
-
     const isMatchedTeacherJan =
       isSuperAdminTeacherJanRef.current ||
       matched.id === 'teacher-jan' ||
@@ -2420,51 +3118,6 @@ export function EraVerse() {
       eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
       setEraGems(INFINITE_ADMIN_BALANCE);
       setEraDollars(INFINITE_ADMIN_BALANCE);
-    } else if (Date.now() - lastLocalWalletMutationRef.current > 4000) {
-      const fsGems =
-        typeof fsUserDoc?.eraGems === 'number'
-          ? fsUserDoc.eraGems
-          : typeof fsUserDoc?.gems === 'number'
-          ? fsUserDoc.gems
-          : null;
-      const localGems =
-        typeof customLook?.eraGems === 'number'
-          ? customLook.eraGems
-          : parseInt(localStorage.getItem('eraverse_gems_v2') || '-1', 10);
-      const resolvedGems =
-        fsGems !== null || localGems >= 0
-          ? Math.max(fsGems ?? 0, localGems >= 0 && localGems < 90000000 ? localGems : 0)
-          : null;
-
-      const fsDollars =
-        typeof fsUserDoc?.dollars === 'number'
-          ? fsUserDoc.dollars
-          : typeof fsUserDoc?.eraDollars === 'number'
-          ? fsUserDoc.eraDollars
-          : null;
-      const localDollars =
-        typeof customLook?.eraDollars === 'number'
-          ? customLook.eraDollars
-          : parseInt(localStorage.getItem('eraverse_dollars_v2') || '-1', 10);
-      const resolvedDollars =
-        fsDollars !== null || localDollars >= 0
-          ? Math.max(fsDollars ?? 0, localDollars >= 0 && localDollars < 90000000 ? localDollars : 0)
-          : null;
-
-      if (resolvedGems !== null) {
-        eraGemsRef.current = resolvedGems;
-        setEraGems(resolvedGems);
-        try {
-          localStorage.setItem('eraverse_gems_v2', String(resolvedGems));
-        } catch (_e) {}
-      }
-      if (resolvedDollars !== null) {
-        eraDollarsRef.current = resolvedDollars;
-        setEraDollars(resolvedDollars);
-        try {
-          localStorage.setItem('eraverse_dollars_v2', String(resolvedDollars));
-        } catch (_e) {}
-      }
     }
 
     const femaleNames = [
@@ -2495,7 +3148,7 @@ export function EraVerse() {
       if (isAdmin && prev.id !== matched.id && prev.realUserId && prev.realUserId !== effectiveAuthUser.uid) {
         return prev;
       }
-      return {
+      const next = {
         ...prev,
         ...(customLook || {}),
         id: matched.id,
@@ -2520,6 +3173,28 @@ export function EraVerse() {
         beltType: customLook?.beltStyle || customLook?.beltType || matched.beltType || 'none',
         vehicleType: customLook?.vehicleType || matched.vehicleType || 'none'
       };
+      const sameCore =
+        prev.id === next.id &&
+        prev.name === next.name &&
+        prev.cohort === next.cohort &&
+        prev.shirtColor === next.shirtColor &&
+        prev.hairColor === next.hairColor &&
+        prev.skinColor === next.skinColor &&
+        prev.hatType === next.hatType &&
+        prev.accessoryType === next.accessoryType &&
+        prev.gender === next.gender &&
+        prev.hairStyle === next.hairStyle &&
+        prev.bodyType === next.bodyType &&
+        prev.clothingType === next.clothingType &&
+        prev.pantsColor === next.pantsColor &&
+        prev.beltType === next.beltType &&
+        prev.vehicleType === next.vehicleType &&
+        (prev as any).topStyle === (next as any).topStyle &&
+        (prev as any).bottomStyle === (next as any).bottomStyle &&
+        (prev as any).rideStyle === (next as any).rideStyle &&
+        (prev as any).bikeColor === (next as any).bikeColor &&
+        JSON.stringify((prev as any).accessories || []) === JSON.stringify((next as any).accessories || []);
+      return sameCore ? prev : next;
     });
     setCandidateName(customLook?.name || matched.name);
     if (matched.cohort === 'IELTS 1' || matched.cohort === 'IELTS 2') {
@@ -2613,12 +3288,44 @@ export function EraVerse() {
   const isAuthorizedFacultyRef = useRef<boolean>(isAuthorizedFaculty);
   isAuthorizedFacultyRef.current = isAuthorizedFaculty;
 
+  const playerAppearanceKey = useMemo(
+    () =>
+      JSON.stringify({
+        id: playerProfile.id,
+        name: playerProfile.name,
+        cohort: playerProfile.cohort,
+        shirtColor: playerProfile.shirtColor,
+        hairColor: playerProfile.hairColor,
+        skinColor: playerProfile.skinColor,
+        hatType: playerProfile.hatType,
+        accessoryType: playerProfile.accessoryType,
+        gender: playerProfile.gender,
+        hairStyle: playerProfile.hairStyle,
+        bodyType: playerProfile.bodyType,
+        clothingType: playerProfile.clothingType,
+        pantsColor: playerProfile.pantsColor,
+        beltType: playerProfile.beltType,
+        vehicleType: playerProfile.vehicleType,
+        topStyle: (playerProfile as any).topStyle,
+        bottomStyle: (playerProfile as any).bottomStyle,
+        rideStyle: (playerProfile as any).rideStyle,
+        bikeColor: (playerProfile as any).bikeColor,
+        accessories: (playerProfile as any).accessories
+      }),
+    [playerProfile]
+  );
+
   useEffect(() => {
     if (gameActionsRef.current) {
-      gameActionsRef.current.applyAvatarAppearance(playerProfile);
+      gameActionsRef.current.applyAvatarAppearance(playerProfileRef.current);
+    }
+  }, [playerAppearanceKey]);
+
+  useEffect(() => {
+    if (gameActionsRef.current) {
       gameActionsRef.current.refreshDashboardWalls();
     }
-  }, [playerProfile, myPersonalDashboardStats, myClassDashboardStudents, activeClassCohortLabel]);
+  }, [myPersonalDashboardStats, myClassDashboardStudents, activeClassCohortLabel]);
 
   const showToast = (title: string, subtitle: string, color = '#2563EB') => {
     setToastBanner({ title, subtitle, color });
@@ -3249,6 +3956,10 @@ export function EraVerse() {
 
     interface AnimatedDoorController {
       building: BuildingZone;
+      entrySide: 'front' | 'back';
+      doorX: number;
+      doorZ: number;
+      outDir: 1 | -1;
       leftDoor: THREE.Group;
       rightDoor: THREE.Group;
       leftClosedX: number;
@@ -3264,33 +3975,61 @@ export function EraVerse() {
 
     const curbMatShared = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.15 });
 
-    // West Academic Quad Main Promenade (connects Central Plaza to Starters, Movers, Flyers, KET, PET, IELTS Classrooms & ERA FACULTY HQ)
+    // West Academic Quad Main Promenade (connects Central Plaza perimeter at X = -19.87 to Classrooms & ERA FACULTY HQ)
     const westPromenadeGroup = new THREE.Group();
-    const westPromLen = 140;
-    westPromenadeGroup.position.set(-85, 0, 0);
+    const westPromStart = -155;
+    const westPromEnd = -19.5;
+    const westPromLen = westPromEnd - westPromStart;
+    westPromenadeGroup.position.set((westPromStart + westPromEnd) / 2, 0, 0);
     const westPromBed = new THREE.Mesh(new THREE.BoxGeometry(westPromLen, 0.12, 6.4), plazaMat);
     westPromBed.position.y = 0.06;
     westPromBed.receiveShadow = true;
     westPromenadeGroup.add(westPromBed);
-    [-3.36, 3.36].forEach((cz) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(westPromLen, 0.24, 0.32), curbMatShared);
-      curb.position.set(0, 0.12, cz);
-      curb.receiveShadow = true;
-      westPromenadeGroup.add(curb);
-    });
+
+    const addSegmentedWestCurb = (cz: number, gapCenters: number[]) => {
+      const curbMinX = -155;
+      const curbMaxX = -19.87;
+      const sortedGaps = [...gapCenters].sort((a, b) => a - b);
+      let cursorX = curbMinX;
+      sortedGaps.forEach((gx) => {
+        const gapLeft = gx - 2.49;
+        const gapRight = gx + 2.49;
+        if (gapLeft > cursorX + 0.2) {
+          const segLen = gapLeft - cursorX;
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.24, 0.32), curbMatShared);
+          curb.position.set(cursorX + segLen / 2, 0.12, cz);
+          curb.receiveShadow = true;
+          scene.add(curb);
+        }
+        cursorX = Math.max(cursorX, gapRight);
+      });
+      if (curbMaxX > cursorX + 0.2) {
+        const segLen = curbMaxX - cursorX;
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.24, 0.32), curbMatShared);
+        curb.position.set(cursorX + segLen / 2, 0.12, cz);
+        curb.receiveShadow = true;
+        scene.add(curb);
+      }
+    };
+    addSegmentedWestCurb(-3.36, [-144, -116, -92, -68]);
+    addSegmentedWestCurb(3.36, [-116, -92, -68]);
     scene.add(westPromenadeGroup);
 
-    // East Sports Complex Main Promenade (connects Central Plaza to Era Tennis Court & Era Football Club)
+    // East Sports Complex Main Promenade (connects Central Plaza perimeter at X = 19.87 to Era Tennis Court & Era Football Club)
     const eastPromenadeGroup = new THREE.Group();
-    const eastPromLen = 48;
-    eastPromenadeGroup.position.set(40, 0, 0);
+    const eastPromStart = 19.5;
+    const eastPromEnd = 64;
+    const eastPromLen = eastPromEnd - eastPromStart;
+    eastPromenadeGroup.position.set((eastPromStart + eastPromEnd) / 2, 0, 0);
     const eastPromBed = new THREE.Mesh(new THREE.BoxGeometry(eastPromLen, 0.12, 6.4), plazaMat);
     eastPromBed.position.y = 0.06;
     eastPromBed.receiveShadow = true;
     eastPromenadeGroup.add(eastPromBed);
+    const eastCurbStart = 19.87;
+    const eastCurbLen = eastPromEnd - eastCurbStart;
     [-3.36, 3.36].forEach((cz) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(eastPromLen, 0.24, 0.32), curbMatShared);
-      curb.position.set(0, 0.12, cz);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(eastCurbLen, 0.24, 0.32), curbMatShared);
+      curb.position.set((eastCurbStart + eastPromEnd) / 2 - (eastPromStart + eastPromEnd) / 2, 0.12, cz);
       curb.receiveShadow = true;
       eastPromenadeGroup.add(curb);
     });
@@ -3298,39 +4037,86 @@ export function EraVerse() {
 
     BUILDINGS.forEach((b) => {
       const roadGroup = new THREE.Group();
-      if (b.id.startsWith('class_') || b.id === 'faculty_hq') {
-        // Orthogonal avenue branch from West Academic Promenade (Z = 0) straight to classroom door
-        const branchLen = Math.abs(b.doorZ);
-        roadGroup.position.set(b.doorX, 0, b.doorZ / 2);
+      if (b.isNorthVenue) {
+        // Short crisp front walkway apron connecting the North venue doorway straight south to its street sidewalk
+        const northSidewalkZ = b.z < -110 ? -119.3 : -83.1;
+        const apronLen = Math.max(2.0, Math.abs(northSidewalkZ - b.doorZ));
+        roadGroup.position.set(b.doorX, 0, (b.doorZ + northSidewalkZ) / 2);
+        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, apronLen + 1.0), plazaMat);
+        roadBed.position.y = 0.07;
+        roadBed.receiveShadow = true;
+        roadGroup.add(roadBed);
+      } else if (b.id.startsWith('class_') || b.id === 'faculty_hq') {
+        // Orthogonal avenue branch from outer edge of West Academic Promenade (|Z| = 3.2..|doorZ|) straight to classroom door
+        const dirZ = Math.sign(b.doorZ) || 1;
+        const absDoorZ = Math.abs(b.doorZ);
+        const bedStartZ = 3.2;
+        const branchLen = Math.max(1, absDoorZ - bedStartZ);
+        roadGroup.position.set(b.doorX, 0, dirZ * (bedStartZ + branchLen / 2));
         const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.12, branchLen), plazaMat);
         roadBed.position.y = 0.06;
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
+
+        const curbStartZ = 3.36;
+        const curbLen = Math.max(1, absDoorZ - curbStartZ);
+        const curbOffsetZ = dirZ * (curbStartZ + curbLen / 2) - dirZ * (bedStartZ + branchLen / 2);
         [-2.65, 2.65].forEach((cx) => {
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, branchLen), curbMatShared);
-          curb.position.set(cx, 0.12, 0);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, curbLen), curbMatShared);
+          curb.position.set(cx, 0.12, curbOffsetZ);
           curb.receiveShadow = true;
           roadGroup.add(curb);
         });
       } else {
+        // Radial walkway starting at the outer perimeter of the Central Plaza (r = 19.5) so no curb lines cross inside the plaza
         const dist = Math.hypot(b.doorX, b.doorZ);
         const roadAngle = Math.atan2(b.doorX, b.doorZ);
-        roadGroup.position.set(b.doorX / 2, 0, b.doorZ / 2);
         roadGroup.rotation.y = roadAngle;
 
-        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, dist), plazaMat);
-        roadBed.position.y = 0.06;
+        const bedStartR = 19.4;
+        const bedLen = Math.max(1, dist - bedStartR);
+        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, bedLen), plazaMat);
+        roadBed.position.set(0, 0.06, bedStartR + bedLen / 2);
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
 
         [-2.75, 2.75].forEach((cx) => {
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, dist), curbMatShared);
-          curb.position.set(cx, 0.12, 0);
+          // For EraSHOP ('reading'), the south-west curb (cx = -2.75) meets the South Beach promenade east curb at r = 20.685
+          const curbStartR = b.id === 'reading' && cx < 0 ? 20.685 : 19.96;
+          const curbLen = Math.max(1, dist - curbStartR);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, curbLen), curbMatShared);
+          curb.position.set(cx, 0.12, curbStartR + curbLen / 2);
           curb.receiveShadow = true;
           roadGroup.add(curb);
         });
       }
       scene.add(roadGroup);
+
+      // For buildings with a Back Door, add a paved rear entrance walkway connecting cleanly to the rear sidewalk/promenade
+      if (b.hasBackDoor) {
+        const backDir = (-b.frontDir) as 1 | -1;
+        const backDoorWorldZ = b.z + (b.d / 2) * backDir;
+        let targetSidewalkZ = backDoorWorldZ + backDir * 4.2;
+        if (b.z < 0 && !b.isNorthVenue) {
+          targetSidewalkZ = -65.8;
+        } else if (b.isNorthVenue && b.z > -110) {
+          targetSidewalkZ = -104.2;
+        }
+        const backWalkLen = Math.max(2.0, Math.abs(backDoorWorldZ - targetSidewalkZ));
+        const backWalkGroup = new THREE.Group();
+        backWalkGroup.position.set(b.x, 0, (backDoorWorldZ + targetSidewalkZ) / 2);
+        const backBed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.13, backWalkLen + 0.8), plazaMat);
+        backBed.position.y = 0.065;
+        backBed.receiveShadow = true;
+        backWalkGroup.add(backBed);
+        [-2.45, 2.45].forEach((cx) => {
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, backWalkLen), curbMatShared);
+          curb.position.set(cx, 0.11, 0);
+          curb.receiveShadow = true;
+          backWalkGroup.add(curb);
+        });
+        scene.add(backWalkGroup);
+      }
 
       const bGroup = new THREE.Group();
       bGroup.position.set(b.x, 0, b.z);
@@ -3365,15 +4151,16 @@ export function EraVerse() {
       buildingWallMaterials.push(mainWallMat);
 
       // Carve a 3D See-Through Interior Foyer Alcove (4.4m wide x 4.85m high x 3.6m deep) behind the front sliding doors
+      // (and also behind the rear North sliding doors when b.hasBackDoor is true!)
       const foyerW = 4.4;
       const foyerH = 4.85;
       const foyerD = 3.6;
-      const rearD = Math.max(2.0, b.d - foyerD);
+      const rearD = b.hasBackDoor ? Math.max(2.0, b.d - foyerD * 2) : Math.max(2.0, b.d - foyerD);
       const wingW = Math.max(1.0, (b.w - foyerW) / 2);
       const lintelH = Math.max(0.8, b.h - foyerH);
 
       const rearBody = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, rearD), mainWallMat);
-      rearBody.position.set(0, b.h / 2 + 0.7, (-foyerD / 2) * b.frontDir);
+      rearBody.position.set(0, b.h / 2 + 0.7, b.hasBackDoor ? 0 : (-foyerD / 2) * b.frontDir);
       rearBody.castShadow = true;
       rearBody.receiveShadow = true;
       rearBody.userData = { buildingId: b.id };
@@ -3399,6 +4186,31 @@ export function EraVerse() {
       bGroup.add(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
       clickableBuildingMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
       allBuildingOccluderMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
+
+      if (b.hasBackDoor) {
+        const backDir = -b.frontDir;
+        const backLeftWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, b.h, foyerD), mainWallMat);
+        backLeftWing.position.set(-b.w / 2 + wingW / 2, b.h / 2 + 0.7, ((b.d - foyerD) / 2) * backDir);
+        backLeftWing.castShadow = true;
+        backLeftWing.receiveShadow = true;
+        backLeftWing.userData = { buildingId: b.id };
+
+        const backRightWing = new THREE.Mesh(new THREE.BoxGeometry(wingW, b.h, foyerD), mainWallMat);
+        backRightWing.position.set(b.w / 2 - wingW / 2, b.h / 2 + 0.7, ((b.d - foyerD) / 2) * backDir);
+        backRightWing.castShadow = true;
+        backRightWing.receiveShadow = true;
+        backRightWing.userData = { buildingId: b.id };
+
+        const backTopLintel = new THREE.Mesh(new THREE.BoxGeometry(foyerW, lintelH, foyerD), mainWallMat);
+        backTopLintel.position.set(0, 0.7 + foyerH + lintelH / 2, ((b.d - foyerD) / 2) * backDir);
+        backTopLintel.castShadow = true;
+        backTopLintel.receiveShadow = true;
+        backTopLintel.userData = { buildingId: b.id };
+
+        bGroup.add(backLeftWing, backRightWing, backTopLintel);
+        clickableBuildingMeshes.push(backLeftWing, backRightWing, backTopLintel);
+        allBuildingOccluderMeshes.push(backLeftWing, backRightWing, backTopLintel);
+      }
 
       const roofMat = new THREE.MeshStandardMaterial({
         color: b.roofColor,
@@ -3464,7 +4276,7 @@ export function EraVerse() {
       bGroup.add(signFace);
       clickableBuildingMeshes.push(signFace);
 
-      // 3D Framed Windows with Colorful Awning
+      // 3D Framed Windows with Colorful Awning (or Full ERA Bookshop-Style Storefront Bay Windows & Rooftop Emblem!)
       const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.3 });
       const winGlassMat = new THREE.MeshStandardMaterial({
         color: 0xe0f2fe,
@@ -3474,21 +4286,27 @@ export function EraVerse() {
         metalness: 0.85
       });
 
-      [-b.w * 0.32, b.w * 0.32].forEach((wx) => {
-        const wGroup = new THREE.Group();
-        wGroup.position.set(wx, 4.5, frontZ);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 0.28), winFrameMat);
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.65, 0.32), winGlassMat);
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.28, 0.55), pilasterMat);
-        sill.position.y = -1.6;
-        const awning = new THREE.Mesh(
-          new THREE.BoxGeometry(3.0, 0.35, 0.85),
-          new THREE.MeshStandardMaterial({ color: b.roofColor, roughness: 0.4 })
-        );
-        awning.position.set(0, 1.65, 0.3 * b.frontDir);
-        wGroup.add(frame, glass, sill, awning);
-        bGroup.add(wGroup);
-      });
+      if (b.id === 'north_bookshop') {
+        buildBookshopExteriorDetails(bGroup, b, frontZ, clickableBuildingMeshes);
+      } else if (isEraTownShopBuilding(b.id)) {
+        buildTownShopExteriorDetails(bGroup, b, frontZ, clickableBuildingMeshes);
+      } else {
+        [-b.w * 0.32, b.w * 0.32].forEach((wx) => {
+          const wGroup = new THREE.Group();
+          wGroup.position.set(wx, 4.5, frontZ);
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 0.28), winFrameMat);
+          const glass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.65, 0.32), winGlassMat);
+          const sill = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.28, 0.55), pilasterMat);
+          sill.position.y = -1.6;
+          const awning = new THREE.Mesh(
+            new THREE.BoxGeometry(3.0, 0.35, 0.85),
+            new THREE.MeshStandardMaterial({ color: b.roofColor, roughness: 0.4 })
+          );
+          awning.position.set(0, 1.65, 0.3 * b.frontDir);
+          wGroup.add(frame, glass, sill, awning);
+          bGroup.add(wGroup);
+        });
+      }
 
       // TWO-STOREY ARCHITECTURAL DETAILS FOR ERA FACULTY HQ
       if (b.id === 'faculty_hq') {
@@ -3542,7 +4360,7 @@ export function EraVerse() {
       foyerRunnerGold.position.set(0, 0.05, 0);
       const foyerRunnerCore = new THREE.Mesh(
         new THREE.BoxGeometry(2.05, 0.1, foyerD - 0.24),
-        new THREE.MeshBasicMaterial({ color: b.accentColor })
+        new THREE.MeshBasicMaterial({ color: b.id === 'north_bookshop' ? 0x14532d : b.accentColor })
       );
       foyerRunnerCore.position.set(0, 0.055, 0);
       foyerGroup.add(foyerFloor, foyerRunnerGold, foyerRunnerCore);
@@ -3572,25 +4390,52 @@ export function EraVerse() {
       foyerChandelier.rotation.x = Math.PI / 2;
       foyerChandelier.position.set(0, foyerH - 0.42, 0.1);
 
-      // Interior Preview Feature Board on Foyer Back Wall (visible from outside when doors open!)
-      const foyerBoardBacking = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 1.55, 0.12),
-        new THREE.MeshBasicMaterial({ color: 0x0f172a })
-      );
-      foyerBoardBacking.position.set(0, 2.75, -foyerD / 2 + 0.15);
-      foyerBoardBacking.userData = { buildingId: b.id };
-      const foyerBoardFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.0, 1.35),
-        new THREE.MeshBasicMaterial({ map: signTex })
-      );
-      foyerBoardFace.position.set(0, 2.75, -foyerD / 2 + 0.22);
-      foyerBoardFace.userData = { buildingId: b.id };
-      clickableBuildingMeshes.push(foyerBoardBacking, foyerBoardFace);
+      if (isEraTownShopBuilding(b.id)) {
+        // Warm 3D Shop Shelf Wall & Staff Welcome Counter visible through the sliding glass doors!
+        const foyerShelfCase = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 3.6, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 })
+        );
+        foyerShelfCase.position.set(0, 1.9, -foyerD / 2 + 0.24);
+        foyerShelfCase.userData = { buildingId: b.id };
+        clickableBuildingMeshes.push(foyerShelfCase);
+        foyerGroup.add(foyerShelfCase);
+
+        const foyerBookCols = [0xdc2626, 0x2563eb, 0x059669, 0xd97706, 0x7c3aed, 0xdb2777];
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 8; c++) {
+            const fb = new THREE.Mesh(
+              new THREE.BoxGeometry(0.32, 0.58, 0.16),
+              new THREE.MeshBasicMaterial({ color: foyerBookCols[(r * 5 + c) % foyerBookCols.length] })
+            );
+            fb.position.set(-1.4 + c * 0.4, 0.55 + r * 0.82, -foyerD / 2 + 0.36);
+            fb.userData = { buildingId: b.id };
+            clickableBuildingMeshes.push(fb);
+            foyerGroup.add(fb);
+          }
+        }
+      } else {
+        // Interior Preview Feature Board on Foyer Back Wall (visible from outside when doors open!)
+        const foyerBoardBacking = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 1.55, 0.12),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a })
+        );
+        foyerBoardBacking.position.set(0, 2.75, -foyerD / 2 + 0.15);
+        foyerBoardBacking.userData = { buildingId: b.id };
+        const foyerBoardFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.0, 1.35),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        foyerBoardFace.position.set(0, 2.75, -foyerD / 2 + 0.22);
+        foyerBoardFace.userData = { buildingId: b.id };
+        clickableBuildingMeshes.push(foyerBoardBacking, foyerBoardFace);
+        foyerGroup.add(foyerBoardBacking, foyerBoardFace);
+      }
 
       // Preview Study Desk / Reception Podium & Potted Plants inside the Foyer
       const previewDesk = new THREE.Mesh(
         new THREE.BoxGeometry(1.75, 0.85, 0.72),
-        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55 })
+        new THREE.MeshStandardMaterial({ color: b.id === 'north_bookshop' ? 0x14532d : 0xb45309, roughness: 0.55 })
       );
       previewDesk.position.set(0, 0.43, -foyerD / 2 + 0.85);
       [-1.55, 1.55].forEach((px) => {
@@ -3613,8 +4458,6 @@ export function EraVerse() {
         foyerSideR,
         foyerCeiling,
         foyerChandelier,
-        foyerBoardBacking,
-        foyerBoardFace,
         previewDesk
       );
       bGroup.add(foyerGroup);
@@ -3635,18 +4478,22 @@ export function EraVerse() {
       });
 
       // Automatic See-Through Glass Sliding Double Doors
-      const createDoorLeaf = (isLeft: boolean) => {
+      const createDoorLeaf = (isLeft: boolean, entrySide: 'front' | 'back' = 'front') => {
         const leafGroup = new THREE.Group();
         const frameColorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.5 });
         // Outer hollow frame bars so the glass center is truly see-through!
         const topRail = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.22), frameColorMat);
         topRail.position.y = 2.18;
+        topRail.userData = { buildingId: b.id, entrySide };
         const botRail = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.28, 0.22), frameColorMat);
         botRail.position.y = -2.16;
+        botRail.userData = { buildingId: b.id, entrySide };
         const leftStile = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 0.22), frameColorMat);
         leftStile.position.x = -0.49;
+        leftStile.userData = { buildingId: b.id, entrySide };
         const rightStile = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.6, 0.22), frameColorMat);
         rightStile.position.x = 0.49;
+        rightStile.userData = { buildingId: b.id, entrySide };
 
         const leafGlass = new THREE.Mesh(
           new THREE.BoxGeometry(0.86, 4.1, 0.1),
@@ -3661,7 +4508,7 @@ export function EraVerse() {
             depthWrite: false
           })
         );
-        leafGlass.userData = { buildingId: b.id };
+        leafGlass.userData = { buildingId: b.id, entrySide };
         const handle = new THREE.Mesh(
           new THREE.BoxGeometry(0.08, 0.75, 0.34),
           new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.9 })
@@ -3672,8 +4519,8 @@ export function EraVerse() {
         return leafGroup;
       };
 
-      const leftDoor = createDoorLeaf(true);
-      const rightDoor = createDoorLeaf(false);
+      const leftDoor = createDoorLeaf(true, 'front');
+      const rightDoor = createDoorLeaf(false, 'front');
       const leftClosedX = -0.56;
       const rightClosedX = 0.56;
       leftDoor.position.set(leftClosedX, 3.0, frontZ + 0.1 * b.frontDir);
@@ -3682,6 +4529,10 @@ export function EraVerse() {
 
       doorControllers.push({
         building: b,
+        entrySide: 'front',
+        doorX: b.doorX,
+        doorZ: b.doorZ,
+        outDir: b.frontDir,
         leftDoor,
         rightDoor,
         leftClosedX,
@@ -3691,11 +4542,176 @@ export function EraVerse() {
         wallMaterials: buildingWallMaterials
       });
 
+      // REAR BACK ENTRANCE: Full architectural rear porch, signboard, shop bay windows, 3D see-through foyer & automatic sliding glass doors!
+      if (b.hasBackDoor) {
+        const backDir = (-b.frontDir) as 1 | -1;
+        const backZ = (b.d / 2 + 0.08) * backDir;
+
+        const backStepPorch = new THREE.Mesh(
+          new THREE.BoxGeometry(7.2, 0.42, 2.4),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55 })
+        );
+        backStepPorch.position.set(0, 0.21, (b.d / 2 + 1.2) * backDir);
+        backStepPorch.receiveShadow = true;
+        bGroup.add(backStepPorch);
+
+        // Rear Building Signboard
+        const backSignBacking = new THREE.Mesh(
+          new THREE.BoxGeometry(11.2, 2.35, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.5 })
+        );
+        backSignBacking.position.set(0, b.h - 0.45, backZ + 0.16 * backDir);
+        backSignBacking.userData = { buildingId: b.id, entrySide: 'back' };
+        bGroup.add(backSignBacking);
+
+        const backSignFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(10.9, 2.2),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        backSignFace.position.set(0, b.h - 0.45, backZ + 0.35 * backDir);
+        if (backDir === -1) backSignFace.rotation.y = Math.PI;
+        backSignFace.userData = { buildingId: b.id, entrySide: 'back' };
+        bGroup.add(backSignFace);
+        clickableBuildingMeshes.push(backSignBacking, backSignFace);
+
+        // Rear Storefront Bay Windows / Framed Windows matching the front facade style
+        if (b.id === 'north_bookshop') {
+          buildBookshopExteriorDetails(
+            bGroup,
+            { ...b, frontDir: backDir },
+            backZ,
+            clickableBuildingMeshes,
+            true
+          );
+        } else if (isEraTownShopBuilding(b.id)) {
+          buildTownShopExteriorDetails(
+            bGroup,
+            { ...b, frontDir: backDir },
+            backZ,
+            clickableBuildingMeshes,
+            true
+          );
+        } else {
+          [-b.w * 0.32, b.w * 0.32].forEach((wx) => {
+            const bwGroup = new THREE.Group();
+            bwGroup.position.set(wx, 4.5, backZ);
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 0.28), winFrameMat);
+            const glass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.65, 0.32), winGlassMat);
+            const sill = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.28, 0.55), pilasterMat);
+            sill.position.y = -1.6;
+            const awning = new THREE.Mesh(
+              new THREE.BoxGeometry(3.0, 0.35, 0.85),
+              new THREE.MeshStandardMaterial({ color: b.roofColor, roughness: 0.4 })
+            );
+            awning.position.set(0, 1.65, 0.3 * backDir);
+            bwGroup.add(frame, glass, sill, awning);
+            bGroup.add(bwGroup);
+          });
+        }
+
+        if (b.id === 'faculty_hq') {
+          [-b.w * 0.32, 0, b.w * 0.32].forEach((wx) => {
+            const bw2Group = new THREE.Group();
+            bw2Group.position.set(wx, 9.8, backZ);
+            const frame2 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 0.28), winFrameMat);
+            const glass2 = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.35, 0.32), winGlassMat);
+            const sill2 = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.26, 0.55), pilasterMat);
+            sill2.position.y = -1.45;
+            bw2Group.add(frame2, glass2, sill2);
+            bGroup.add(bw2Group);
+          });
+        }
+
+        // Rear 3D See-Through Foyer Preview
+        const backFoyer = foyerGroup.clone();
+        backFoyer.position.set(0, 0.7, (b.d / 2 - foyerD / 2) * backDir);
+        backFoyer.rotation.y = backDir === -1 ? Math.PI : 0;
+        backFoyer.traverse((ch) => {
+          if ((ch as THREE.Mesh).isMesh && ch.userData?.buildingId) {
+            ch.userData = { ...ch.userData, buildingId: b.id, entrySide: 'back' };
+            clickableBuildingMeshes.push(ch);
+          }
+        });
+        bGroup.add(backFoyer);
+
+        // Rear Canopy & Pillars
+        const backCanopy = new THREE.Mesh(
+          new THREE.BoxGeometry(6.4, 0.4, 2.0),
+          new THREE.MeshStandardMaterial({ color: b.roofColor, roughness: 0.3, metalness: 0.35 })
+        );
+        backCanopy.position.set(0, 5.8, backZ + 0.85 * backDir);
+        backCanopy.castShadow = true;
+        bGroup.add(backCanopy);
+
+        [-2.75, 2.75].forEach((px) => {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 5.2, 16), pilasterMat);
+          col.position.set(px, 3.1, backZ + 1.25 * backDir);
+          col.castShadow = true;
+          bGroup.add(col);
+        });
+
+        // Rear Automatic Glass Sliding Double Doors
+        const backLeftDoor = createDoorLeaf(true, 'back');
+        const backRightDoor = createDoorLeaf(false, 'back');
+        backLeftDoor.position.set(leftClosedX, 3.0, backZ + 0.1 * backDir);
+        backRightDoor.position.set(rightClosedX, 3.0, backZ + 0.1 * backDir);
+        bGroup.add(backLeftDoor, backRightDoor);
+
+        doorControllers.push({
+          building: b,
+          entrySide: 'back',
+          doorX: b.x,
+          doorZ: b.z + (b.d / 2) * backDir,
+          outDir: backDir,
+          leftDoor: backLeftDoor,
+          rightDoor: backRightDoor,
+          leftClosedX,
+          rightClosedX,
+          openAmount: 0,
+          isOpen: false,
+          wallMaterials: buildingWallMaterials
+        });
+      }
+
       scene.add(bGroup);
 
-      // Split collider around the front doorway opening so the player can walk smoothly through the open sliding doors
+      // Split collider around the doorway opening(s) so the player can walk smoothly through the open sliding doors
       const doorOpeningHalfW = 2.0;
-      if (b.frontDir === 1) {
+      if (b.hasBackDoor) {
+        // Middle solid core between front and rear foyers
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z - b.d / 2 + 1.6,
+          maxZ: b.z + b.d / 2 - 1.6
+        });
+        // South (front) wings
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x - doorOpeningHalfW,
+          minZ: b.z + b.d / 2 - 1.6,
+          maxZ: b.z + b.d / 2 + 0.45
+        });
+        colliders.push({
+          minX: b.x + doorOpeningHalfW,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z + b.d / 2 - 1.6,
+          maxZ: b.z + b.d / 2 + 0.45
+        });
+        // North (back) wings
+        colliders.push({
+          minX: b.x - b.w / 2 - 0.5,
+          maxX: b.x - doorOpeningHalfW,
+          minZ: b.z - b.d / 2 - 0.45,
+          maxZ: b.z - b.d / 2 + 1.6
+        });
+        colliders.push({
+          minX: b.x + doorOpeningHalfW,
+          maxX: b.x + b.w / 2 + 0.5,
+          minZ: b.z - b.d / 2 - 0.45,
+          maxZ: b.z - b.d / 2 + 1.6
+        });
+      } else if (b.frontDir === 1) {
         // Rear portion of building
         colliders.push({
           minX: b.x - b.w / 2 - 0.5,
@@ -3744,16 +4760,16 @@ export function EraVerse() {
     // 5. OUTDOOR SPORTS & PLAYGROUND PARK (EAST SPORTS COMPLEX: ERA TENNIS COURT & ERA FOOTBALL CLUB)
     // ============================================================================
 
-    // A. Interactive Football (Soccer) Stadium at East Sports Park next to Era Tennis Court (X = 78, Z = 25)
-    // Open stadium field where players can walk, run, and play inside seamlessly!
-    const PITCH_CENTER = { x: 78, z: 25 };
-    const PITCH_W = 28.0;
-    const PITCH_L = 44.0;
-    const PITCH_HALF_W = PITCH_W / 2; // 14.0
+    // A. Interactive Beachside Football (Soccer) Stadium in the South-West Lawn (X = -88, Z = 66.5)
+    // Oriented East–West parallel to the South Beach & classroom row so players can walk right in and play!
+    const PITCH_CENTER = { x: -88, z: 66.5 };
+    const PITCH_W = 26.0; // Touchline-to-touchline width along Z (Z: 53.5..79.5)
+    const PITCH_L = 44.0; // Goal-to-goal length along X (X: -110..-66)
+    const PITCH_HALF_W = PITCH_W / 2; // 13.0
     const PITCH_HALF_L = PITCH_L / 2; // 22.0
-    const GOAL_WIDTH = 6.4;
-    const GOAL_HEIGHT = 2.45;
-    const GOAL_DEPTH = 2.1;
+    const GOAL_WIDTH = 6.6;
+    const GOAL_HEIGHT = 2.55;
+    const GOAL_DEPTH = 2.2;
 
     // High-Resolution 2048x2048 PBR Turf & Crisp White Chalk Pitch Markings
     const generateHighResFootballPitchTextures = () => {
@@ -3802,22 +4818,22 @@ export function EraVerse() {
       }
       ctx.putImageData(imgData, 0, 0);
 
-      // Goalmouth & penalty wear patches
+      // Goalmouth & center kickoff subtle wear patches
       const wearSpots = [
-        [0.5, 0.12, 140],
-        [0.5, 0.88, 140],
-        [0.5, 0.50, 110]
+        [0.5, 0.11, 130],
+        [0.5, 0.89, 130],
+        [0.5, 0.50, 105]
       ];
       wearSpots.forEach(([wx, wy, rad]) => {
         const grad = ctx.createRadialGradient(size * wx, size * wy, 8, size * wx, size * wy, rad);
-        grad.addColorStop(0, 'rgba(132, 118, 65, 0.22)');
+        grad.addColorStop(0, 'rgba(132, 118, 65, 0.2)');
         grad.addColorStop(1, 'rgba(132, 118, 65, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
       });
 
-      // Crisp chalk white markings
-      const planeW = 32.0;
+      // Crisp chalk white markings (planeW spans Z, planeL spans X after 90-degree Y rotation)
+      const planeW = 30.0;
       const planeL = 48.0;
       const toX = (m: number) => (0.5 + m / planeW) * size;
       const toY = (m: number) => (0.5 + m / planeL) * size;
@@ -3850,29 +4866,24 @@ export function EraVerse() {
       ctx.arc(toX(0), toY(0), scaleX(0.24), 0, Math.PI * 2);
       ctx.fill();
 
-      // 4. North & South Penalty Boxes & Goal Areas
+      // 4. Both End Penalty Boxes & 6-Yard Goal Areas
       [-1, 1].forEach((dir) => {
-        const goalZ = dir * hl;
-        const penZ = dir * (hl - 6.8);
-        const sixZ = dir * (hl - 2.6);
-        const spotZ = dir * (hl - 4.8);
+        const goalEnd = dir * hl;
+        const penEnd = dir * (hl - 6.8);
+        const sixEnd = dir * (hl - 2.6);
+        const spotEnd = dir * (hl - 4.8);
 
-        // 18-yard penalty box
-        ctx.strokeRect(toX(-6.8), Math.min(toY(goalZ), toY(penZ)), scaleX(13.6), scaleY(6.8));
+        ctx.strokeRect(toX(-6.6), Math.min(toY(goalEnd), toY(penEnd)), scaleX(13.2), scaleY(6.8));
+        ctx.strokeRect(toX(-4.0), Math.min(toY(goalEnd), toY(sixEnd)), scaleX(8.0), scaleY(2.6));
 
-        // 6-yard goal area
-        ctx.strokeRect(toX(-4.1), Math.min(toY(goalZ), toY(sixZ)), scaleX(8.2), scaleY(2.6));
-
-        // Penalty spot
         ctx.beginPath();
-        ctx.arc(toX(0), toY(spotZ), scaleX(0.2), 0, Math.PI * 2);
+        ctx.arc(toX(0), toY(spotEnd), scaleX(0.2), 0, Math.PI * 2);
         ctx.fill();
 
-        // Penalty box D-arc
         ctx.beginPath();
         const startAng = dir === -1 ? Math.PI * 0.22 : Math.PI * 1.22;
         const endAng = dir === -1 ? Math.PI * 0.78 : Math.PI * 1.78;
-        ctx.ellipse(toX(0), toY(spotZ), scaleX(3.4), scaleY(3.4), 0, startAng, endAng);
+        ctx.ellipse(toX(0), toY(spotEnd), scaleX(3.3), scaleY(3.3), 0, startAng, endAng);
         ctx.stroke();
       });
 
@@ -3896,42 +4907,6 @@ export function EraVerse() {
       return { colorTex, planeW, planeL };
     };
 
-    const createClubBrandTexture = () => {
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 128;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(0, 0, 512, 128);
-      ctx.font = 'italic 900 38px sans-serif';
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = 6;
-      ctx.fillText('Era Football Club', 256, 64);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAnisotropy;
-      return tex;
-    };
-
-    const createCorrugatedRoofTexture = () => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d')!;
-      for (let x = 0; x < 256; x += 8) {
-        ctx.fillStyle = x % 16 === 0 ? '#1e5e22' : '#144617';
-        ctx.fillRect(x, 0, 8, 256);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(12, 4);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    };
 
     const createHexNetTexture = () => {
       const c = document.createElement('canvas');
@@ -3955,7 +4930,7 @@ export function EraVerse() {
       return tex;
     };
 
-    // 1. PBR Football Turf Mesh
+    // 1. PBR Football Turf Mesh rotated cleanly East–West (length along X, width along Z)
     const { colorTex: pitchColorTex, planeW: pitchPlaneW, planeL: pitchPlaneL } = generateHighResFootballPitchTextures();
     const footballPitch = new THREE.Mesh(
       new THREE.PlaneGeometry(pitchPlaneW, pitchPlaneL),
@@ -3965,14 +4940,16 @@ export function EraVerse() {
         metalness: 0.02
       })
     );
+    footballPitch.rotation.order = 'YXZ';
     footballPitch.rotation.x = -Math.PI / 2;
+    footballPitch.rotation.y = Math.PI / 2;
     footballPitch.position.set(PITCH_CENTER.x, 0.08, PITCH_CENTER.z);
     footballPitch.receiveShadow = true;
     scene.add(footballPitch);
 
-    // 2. 3D Football Goals with Deformable Hexagonal Nets at North (-Z) & South (+Z) ends
-    const footballGoalNets: any[] = [];
-    const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.35 });
+    // 2. 3D Football Goals with Deformable Hexagonal Nets at West (-X, Player Goal) & East (+X, Keeper Max Goal)
+    const footballGoalNets: THREE.Mesh[] = [];
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.38 });
     const stanchionMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.45, metalness: 0.4 });
     const hexNetMat = new THREE.MeshStandardMaterial({
       map: createHexNetTexture(),
@@ -3982,12 +4959,14 @@ export function EraVerse() {
       roughness: 0.55
     });
 
-    const createDetailedGoal = (zSign: number) => {
+    const createDetailedGoal = (xSign: number) => {
       const gGroup = new THREE.Group();
-      const goalZ = PITCH_CENTER.z + zSign * PITCH_HALF_L;
-      gGroup.position.set(PITCH_CENTER.x, 0, goalZ);
+      const goalX = PITCH_CENTER.x + xSign * PITCH_HALF_L;
+      gGroup.position.set(goalX, 0, PITCH_CENTER.z);
+      // Local +Z faces onto the pitch, local -Z extends into the net behind the goal line
+      gGroup.rotation.y = xSign === -1 ? Math.PI / 2 : -Math.PI / 2;
 
-      // Left & Right upright posts
+      // Left & Right upright posts + crossbar
       const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, GOAL_HEIGHT, 16), postMat);
       leftPost.position.set(-GOAL_WIDTH / 2, GOAL_HEIGHT / 2, 0);
       leftPost.castShadow = true;
@@ -4002,26 +4981,31 @@ export function EraVerse() {
       crossbar.castShadow = true;
       gGroup.add(leftPost, rightPost, crossbar);
 
-      // Stanchions (rear support bars)
+      // Rear support stanchions & bottom ground bar
+      const groundBar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, GOAL_WIDTH, 10), stanchionMat);
+      groundBar.rotation.z = Math.PI / 2;
+      groundBar.position.set(0, 0.06, -GOAL_DEPTH);
+      gGroup.add(groundBar);
+
       [-GOAL_WIDTH / 2, GOAL_WIDTH / 2].forEach((px) => {
         const backBar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_HEIGHT, 10), stanchionMat);
-        backBar.position.set(px, GOAL_HEIGHT / 2, zSign * GOAL_DEPTH);
+        backBar.position.set(px, GOAL_HEIGHT / 2, -GOAL_DEPTH);
         gGroup.add(backBar);
 
         const topStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, GOAL_DEPTH, 10), stanchionMat);
         topStrut.rotation.x = Math.PI / 2;
-        topStrut.position.set(px, GOAL_HEIGHT - 0.05, zSign * (GOAL_DEPTH / 2));
+        topStrut.position.set(px, GOAL_HEIGHT - 0.05, -GOAL_DEPTH / 2);
         gGroup.add(topStrut);
       });
 
       // Deformable back net plane
       const backNetGeo = new THREE.PlaneGeometry(GOAL_WIDTH, GOAL_HEIGHT, 16, 8);
       const backNet = new THREE.Mesh(backNetGeo, hexNetMat);
-      backNet.position.set(0, GOAL_HEIGHT / 2, zSign * GOAL_DEPTH);
-      (backNet as any).userData = {
+      backNet.position.set(0, GOAL_HEIGHT / 2, -GOAL_DEPTH);
+      backNet.userData = {
         basePos: backNetGeo.attributes.position.clone(),
         rippleIntensity: 0,
-        zSign
+        bulgeSign: -1
       };
       gGroup.add(backNet);
       footballGoalNets.push(backNet);
@@ -4029,30 +5013,30 @@ export function EraVerse() {
       // Roof Net & Side Nets
       const roofNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_WIDTH, GOAL_DEPTH), hexNetMat);
       roofNet.rotation.x = Math.PI / 2;
-      roofNet.position.set(0, GOAL_HEIGHT, zSign * (GOAL_DEPTH / 2));
+      roofNet.position.set(0, GOAL_HEIGHT, -GOAL_DEPTH / 2);
       gGroup.add(roofNet);
 
       [-GOAL_WIDTH / 2, GOAL_WIDTH / 2].forEach((px) => {
         const sideNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_DEPTH, GOAL_HEIGHT), hexNetMat);
         sideNet.rotation.y = Math.PI / 2;
-        sideNet.position.set(px, GOAL_HEIGHT / 2, zSign * (GOAL_DEPTH / 2));
+        sideNet.position.set(px, GOAL_HEIGHT / 2, -GOAL_DEPTH / 2);
         gGroup.add(sideNet);
       });
 
       scene.add(gGroup);
     };
-    createDetailedGoal(-1); // North goal (Z = -22)
-    createDetailedGoal(1);  // South goal (Z = +22)
+    createDetailedGoal(-1); // [0] West Goal (X = -110, defended by Ally Keeper Sam)
+    createDetailedGoal(1);  // [1] East Goal (X = -66, defended by Keeper Max — Player's Target!)
 
-    // 3. Animated Corner Flags
+    // 3. Animated Corner Flags + 4 Corner Stadium Floodlight Towers
     const footballCornerFlags: THREE.Mesh[] = [];
     const cornerPoleMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
     const cornerClothMat = new THREE.MeshStandardMaterial({ color: 0xef4444, side: THREE.DoubleSide, roughness: 0.4 });
     [
-      [-PITCH_HALF_W, -PITCH_HALF_L],
-      [PITCH_HALF_W, -PITCH_HALF_L],
-      [-PITCH_HALF_W, PITCH_HALF_L],
-      [PITCH_HALF_W, PITCH_HALF_L]
+      [-PITCH_HALF_L, -PITCH_HALF_W],
+      [PITCH_HALF_L, -PITCH_HALF_W],
+      [-PITCH_HALF_L, PITCH_HALF_W],
+      [PITCH_HALF_L, PITCH_HALF_W]
     ].forEach(([cx, cz]) => {
       const fg = new THREE.Group();
       fg.position.set(PITCH_CENTER.x + cx, 0, PITCH_CENTER.z + cz);
@@ -4067,189 +5051,50 @@ export function EraVerse() {
       footballCornerFlags.push(cloth);
     });
 
-    // 4. Covered Grandstand on East Outer Side + 3D Animated Spectators (facing West towards pitch)
-    const greenWallMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.65 });
-    const whiteCopingMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.75 });
-    const brandTex = createClubBrandTexture();
-    const brandMat = new THREE.MeshBasicMaterial({ map: brandTex, transparent: true });
+    // Stadium Corner Floodlights
+    const floodMastMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.65 });
+    const floodHousingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.5 });
+    const floodBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfef08a,
+      emissiveIntensity: 1.35,
+      roughness: 0.2
+    });
+    [
+      [-PITCH_HALF_L - 1.8, -PITCH_HALF_W - 1.5],
+      [PITCH_HALF_L + 1.8, -PITCH_HALF_W - 1.5],
+      [-PITCH_HALF_L - 1.8, PITCH_HALF_W + 1.6],
+      [PITCH_HALF_L + 1.8, PITCH_HALF_W + 1.6]
+    ].forEach(([fx, fz]) => {
+      const tower = new THREE.Group();
+      tower.position.set(PITCH_CENTER.x + fx, 0, PITCH_CENTER.z + fz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 0.7, 10), floodHousingMat);
+      base.position.y = 0.35;
+      tower.add(base);
 
-    const standGroup = new THREE.Group();
-    const eastStandBaseX = PITCH_CENTER.x + PITCH_HALF_W + 2.8;
-    const standLen = 42.0;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 10.6, 10), floodMastMat);
+      mast.position.y = 5.6;
+      mast.castShadow = true;
+      tower.add(mast);
 
-    // East touchline barrier wall with white coping
-    const eastBarrier = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.4, standLen), greenWallMat);
-    eastBarrier.position.set(eastStandBaseX, 0.7, PITCH_CENTER.z);
-    eastBarrier.castShadow = true;
-    eastBarrier.receiveShadow = true;
-    standGroup.add(eastBarrier);
-
-    const eastCoping = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, standLen + 0.2), whiteCopingMat);
-    eastCoping.position.set(eastStandBaseX, 1.45, PITCH_CENTER.z);
-    standGroup.add(eastCoping);
-
-    [-12, 0, 12].forEach((zOffset) => {
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.0), brandMat);
-      sign.position.set(eastStandBaseX - 0.34, 0.75, PITCH_CENTER.z + zOffset);
-      sign.rotation.y = -Math.PI / 2;
-      standGroup.add(sign);
+      const head = new THREE.Group();
+      head.position.y = 10.9;
+      head.rotation.y = Math.atan2(-fx, -fz);
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 0.36), floodHousingMat);
+      bank.rotation.x = 0.38;
+      head.add(bank);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 0.62), floodBulbMat);
+      glow.position.set(0, -0.04, 0.2);
+      glow.rotation.x = 0.38;
+      head.add(glow);
+      tower.add(head);
+      scene.add(tower);
     });
 
-    // 3 Tiered concrete grandstand steps + 3D cheering spectators facing West (-X)
+    // Open-air pitch layout: no side grandstands, spectator bleachers, barriers, or entrance signage
     const stadiumSpectators: any[] = [];
-    const skinPalette = [0xf5cba7, 0xe0ac69, 0xc68642, 0x8d5524, 0xfadbd8];
-    const shirtPalette = [0xef4444, 0xdc2626, 0x3b82f6, 0x2563eb, 0xfacc15, 0x10b981, 0xffffff, 0xf97316];
-    const headGeo = new THREE.SphereGeometry(0.30, 14, 14);
-    const bodyGeo = new THREE.CapsuleGeometry(0.22, 0.34, 8, 12);
-    const armGeo = new THREE.CapsuleGeometry(0.075, 0.28, 6, 8);
-    const hairCapGeo = new THREE.SphereGeometry(0.315, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    const hairColors = [0x1c1917, 0x451a03, 0x92400e, 0xfacc15, 0x0f172a];
-    const eyeGeo = new THREE.SphereGeometry(0.042, 8, 8);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
-    for (let row = 0; row < 3; row++) {
-      const stepX = eastStandBaseX + (1.1 + row * 1.15);
-      const stepY = 1.25 + row * 0.75;
-      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, stepY, standLen - 1.2), concreteMat);
-      stepMesh.position.set(stepX, stepY / 2, PITCH_CENTER.z);
-      stepMesh.receiveShadow = true;
-      standGroup.add(stepMesh);
-
-      for (let z = -18.0; z <= 18.0; z += 2.2) {
-        const spec = new THREE.Group();
-        const seedIdx = Math.abs(Math.round(z * 3)) + row;
-        const skinColor = skinPalette[seedIdx % skinPalette.length];
-        const shirtColor = shirtPalette[(Math.abs(Math.round(z * 7)) + row * 2) % shirtPalette.length];
-        const hairCol = hairColors[seedIdx % hairColors.length];
-
-        const shirtMatSpec = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.45 });
-        const torso = new THREE.Mesh(bodyGeo, shirtMatSpec);
-        torso.scale.set(0.85, 1.0, 1.12);
-        torso.position.y = 0.34;
-        torso.castShadow = true;
-        spec.add(torso);
-
-        [-1, 1].forEach((armSide) => {
-          const arm = new THREE.Mesh(armGeo, shirtMatSpec);
-          arm.position.set(-0.02, 0.34, armSide * 0.28);
-          arm.rotation.x = armSide * 0.16;
-          spec.add(arm);
-        });
-
-        const headPivot = new THREE.Group();
-        headPivot.position.y = 0.84;
-
-        const head = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45 }));
-        head.castShadow = true;
-        headPivot.add(head);
-
-        const hairCap = new THREE.Mesh(hairCapGeo, new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.4 }));
-        hairCap.rotation.z = -0.15;
-        headPivot.add(hairCap);
-
-        const e1 = new THREE.Mesh(eyeGeo, eyeMat);
-        e1.position.set(-0.27, 0.02, -0.1);
-        headPivot.add(e1);
-        const e2 = new THREE.Mesh(eyeGeo, eyeMat);
-        e2.position.set(-0.27, 0.02, 0.1);
-        headPivot.add(e2);
-
-        spec.add(headPivot);
-        spec.position.set(stepX - 0.15, stepY, PITCH_CENTER.z + z);
-        (spec as any).userData = {
-          baseY: stepY,
-          phase: Math.random() * Math.PI * 2,
-          headPivot
-        };
-        standGroup.add(spec);
-        stadiumSpectators.push(spec);
-      }
-    }
-
-    // Grandstand back wall & VIP skybox windows
-    const backWallX = eastStandBaseX + 4.6;
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.75, 5.5, standLen), greenWallMat);
-    backWall.position.set(backWallX, 2.75, PITCH_CENTER.z);
-    backWall.castShadow = true;
-    standGroup.add(backWall);
-
-    for (let wz = -16; wz <= 16; wz += 6) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 4.2), glassMat);
-      win.position.set(backWallX - 0.38, 4.2, PITCH_CENTER.z + wz);
-      standGroup.add(win);
-    }
-
-    // Slanted Corrugated Green Canopy Roof
-    const roofMat = new THREE.MeshStandardMaterial({ map: createCorrugatedRoofTexture(), roughness: 0.55 });
-    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, standLen + 0.4), roofMat);
-    roofSlab.position.set(eastStandBaseX + 2.2, 5.8, PITCH_CENTER.z);
-    roofSlab.rotation.z = 0.14;
-    roofSlab.castShadow = true;
-    standGroup.add(roofSlab);
-
-    scene.add(standGroup);
-
-    // 5. Open Stadium Entrances & West Walkway (Facing Main Campus Pathways & Era Tennis Court)
-    // Completely OPEN field design so players and autonomous classmates can easily walk and run inside!
-    const westGateBaseX = PITCH_CENTER.x - PITCH_HALF_W - 1.8;
-    const entranceGateW = 12.0; // 12-meter wide open gateway!
-
-    // North-West low barrier
-    const nwBarrier = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, (standLen - entranceGateW) / 2), greenWallMat);
-    nwBarrier.position.set(westGateBaseX, 0.45, PITCH_CENTER.z - (entranceGateW / 2 + (standLen - entranceGateW) / 4));
-    scene.add(nwBarrier);
-
-    // South-West low barrier
-    const swBarrier = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, (standLen - entranceGateW) / 2), greenWallMat);
-    swBarrier.position.set(westGateBaseX, 0.45, PITCH_CENTER.z + (entranceGateW / 2 + (standLen - entranceGateW) / 4));
-    scene.add(swBarrier);
-
-    // Grand Entrance Archway Pillars with Era Football Club Signage
-    [-entranceGateW / 2, entranceGateW / 2].forEach((pz) => {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 1.2), greenWallMat);
-      pillar.position.set(westGateBaseX, 1.8, PITCH_CENTER.z + pz);
-      pillar.castShadow = true;
-      scene.add(pillar);
-
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 1.4), whiteCopingMat);
-      cap.position.set(westGateBaseX, 3.75, PITCH_CENTER.z + pz);
-      scene.add(cap);
-
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.8), brandMat);
-      banner.position.set(westGateBaseX - 0.62, 2.2, PITCH_CENTER.z + pz);
-      banner.rotation.y = -Math.PI / 2;
-      scene.add(banner);
-    });
-
-    // Overhead Entrance Welcome Sign
-    const gateSignTex = makeAttachedBuildingNameTexture('ERA FOOTBALL CLUB • OPEN PITCH ⚽', '#14532d', '#22c55e');
-    const gateSign = new THREE.Mesh(
-      new THREE.BoxGeometry(entranceGateW + 0.8, 1.4, 0.3),
-      new THREE.MeshBasicMaterial({ map: gateSignTex })
-    );
-    gateSign.position.set(westGateBaseX, 3.8, PITCH_CENTER.z);
-    gateSign.rotation.y = -Math.PI / 2;
-    scene.add(gateSign);
-
-    // Team Dugout Benches on touchline
-    const createTeamDugout = (x: number, z: number) => {
-      const bGroup = new THREE.Group();
-      bGroup.position.set(x, 0, z);
-      const benchMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.5 });
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 0.7), benchMat);
-      seat.position.y = 0.45;
-      bGroup.add(seat);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.55, 0.12), benchMat);
-      back.position.set(0, 0.75, -0.28);
-      bGroup.add(back);
-      scene.add(bGroup);
-    };
-    createTeamDugout(PITCH_CENTER.x - 8, PITCH_CENTER.z - PITCH_HALF_L - 1.8);
-    createTeamDugout(PITCH_CENTER.x + 8, PITCH_CENTER.z - PITCH_HALF_L - 1.8);
-
-    // 6. Interactive Physics 3D Match Football
+    // 6. Interactive Physics 3D Match Football, Dynamic Ground Shadow, Aim Indicator & Celebration Confetti Pool
     const createClassicSoccerBallTexture = () => {
       const c = document.createElement('canvas');
       c.width = 512;
@@ -4297,13 +5142,101 @@ export function EraVerse() {
     soccerBallMesh.position.set(PITCH_CENTER.x, SOCCER_BALL_RADIUS, PITCH_CENTER.z);
     scene.add(soccerBallMesh);
 
+    // Ground contact shadow disc directly beneath the ball (helps judge aerial height for headers/volleys)
+    const ballShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x052e16,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const ballShadowMesh = new THREE.Mesh(new THREE.CircleGeometry(SOCCER_BALL_RADIUS * 1.08, 20), ballShadowMat);
+    ballShadowMesh.rotation.x = -Math.PI / 2;
+    ballShadowMesh.position.set(PITCH_CENTER.x, 0.105, PITCH_CENTER.z);
+    scene.add(ballShadowMesh);
+
+    // 3D Ground Aim Chevron & Shot Power Ring (shown while dribbling/aiming on the pitch)
+    const footballAimGroup = new THREE.Group();
+    const aimColorMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const aimRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 28), aimColorMat);
+    aimRingMesh.rotation.x = -Math.PI / 2;
+    footballAimGroup.add(aimRingMesh);
+
+    const aimStemMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.35), aimColorMat);
+    aimStemMesh.rotation.x = -Math.PI / 2;
+    aimStemMesh.position.set(0, 0.01, 1.42);
+    footballAimGroup.add(aimStemMesh);
+
+    const aimHeadShape = new THREE.Shape();
+    aimHeadShape.moveTo(0, 0.55);
+    aimHeadShape.lineTo(-0.42, -0.15);
+    aimHeadShape.lineTo(0.42, -0.15);
+    aimHeadShape.closePath();
+    const aimHeadMesh = new THREE.Mesh(new THREE.ShapeGeometry(aimHeadShape), aimColorMat);
+    aimHeadMesh.rotation.x = Math.PI / 2;
+    aimHeadMesh.position.set(0, 0.015, 2.28);
+    footballAimGroup.add(aimHeadMesh);
+
+    footballAimGroup.position.set(PITCH_CENTER.x, 0.125, PITCH_CENTER.z);
+    footballAimGroup.visible = false;
+    scene.add(footballAimGroup);
+
+    // Pre-allocated Goal Celebration Confetti Pool (zero per-frame allocations)
+    const confettiPalette = [0x22c55e, 0xfacc15, 0x38bdf8, 0xf43f5e, 0xffffff, 0xf97316];
+    const confettiGeo = new THREE.PlaneGeometry(0.32, 0.2);
+    const goalConfettiPool: Array<{
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      rx: number;
+      ry: number;
+      life: number;
+    }> = [];
+    for (let ci = 0; ci < 20; ci++) {
+      const cMesh = new THREE.Mesh(
+        confettiGeo,
+        new THREE.MeshBasicMaterial({
+          color: confettiPalette[ci % confettiPalette.length],
+          side: THREE.DoubleSide
+        })
+      );
+      cMesh.visible = false;
+      scene.add(cMesh);
+      goalConfettiPool.push({ mesh: cMesh, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, life: 0 });
+    }
+    const triggerGoalConfettiBurst = (gx: number, gz: number) => {
+      for (let i = 0; i < goalConfettiPool.length; i++) {
+        const p = goalConfettiPool[i];
+        p.mesh.visible = true;
+        p.mesh.position.set(gx + (Math.random() - 0.5) * 1.8, 1.1 + Math.random() * 1.4, gz + (Math.random() - 0.5) * 4.5);
+        p.vx = (Math.random() - 0.5) * 8.5;
+        p.vy = 5.5 + Math.random() * 6.5;
+        p.vz = (Math.random() - 0.5) * 8.5;
+        p.rx = (Math.random() - 0.5) * 10;
+        p.ry = (Math.random() - 0.5) * 10;
+        p.life = 1.6 + Math.random() * 0.7;
+      }
+    };
+
     const soccerBallState = {
       x: PITCH_CENTER.x,
       y: SOCCER_BALL_RADIUS,
       z: PITCH_CENTER.z,
       vx: 0,
       vy: 0,
-      vz: 0
+      vz: 0,
+      spinY: 0,
+      possessor: 'none' as 'none' | 'player' | 'npc',
+      dribbleCooldown: 0,
+      kickoffResetTimer: 0,
+      pendingKickoffReset: false,
+      lastTouchBy: 'none' as 'none' | 'player' | 'ai'
     };
 
     // B. Era Tennis Court — Lakeside Center Court PBR at East Park (X = 74, Z = -23, right next to Era Football Club)
@@ -4821,13 +5754,6 @@ export function EraVerse() {
         maxX: TENNIS_CENTER.x + TENNIS_PLANE_W / 2 + 5.2,
         minZ: TENNIS_CENTER.z - 14.5,
         maxZ: TENNIS_CENTER.z + 14.5
-      },
-      // Football West Spectator Grandstand
-      {
-        minX: PITCH_CENTER.x - PITCH_HALF_W - 6.5,
-        maxX: PITCH_CENTER.x - PITCH_HALF_W - 1.5,
-        minZ: PITCH_CENTER.z - 14.5,
-        maxZ: PITCH_CENTER.z + 14.5
       }
     );
 
@@ -4995,143 +5921,35 @@ export function EraVerse() {
       }
     };
 
-    // A. NORTH HORIZON (-Z): Modern Downtown City Skyline
+    // A. NORTH HORIZON (-Z): ERA Town Village Green Tree & Garden Border (No inaccessible decorative skyscrapers)
     const buildNorthCitySkyline = () => {
-      const makeSkyscraperFacadeTexture = (
-        bodyHex: string,
-        frameHex: string,
-        glassHex: string,
-        litHex: string
-      ) => {
-        const c = document.createElement('canvas');
-        c.width = 256;
-        c.height = 512;
-        const ctx = c.getContext('2d')!;
-        ctx.fillStyle = bodyHex;
-        ctx.fillRect(0, 0, 256, 512);
-
-        const cols = 6;
-        const rows = 16;
-        const padX = 8;
-        const padY = 8;
-        const cellW = (256 - padX * 2) / cols;
-        const cellH = (512 - padY * 2) / rows;
-
-        for (let r = 0; r < rows; r++) {
-          ctx.fillStyle = frameHex;
-          ctx.fillRect(0, padY + r * cellH - 2, 256, 3);
-          for (let col = 0; col < cols; col++) {
-            const wx = padX + col * cellW + 3;
-            const wy = padY + r * cellH + 3;
-            const ww = cellW - 6;
-            const wh = cellH - 6;
-            const isWarmLit = (r * 7 + col * 11) % 5 === 0;
-            ctx.fillStyle = isWarmLit ? litHex : glassHex;
-            ctx.fillRect(wx, wy, ww, wh);
-            ctx.fillStyle = 'rgba(255,255,255,0.22)';
-            ctx.fillRect(wx, wy, ww * 0.35, wh);
-          }
+      const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
+      const flowerColors = [0xf43f5e, 0xfacc15, 0xa855f7, 0x38bdf8, 0xfb923c];
+      for (let tx = -138; tx <= 74; tx += 14) {
+        createStylizedTree(tx, -140, 1.05 + ((Math.abs(tx) % 3) * 0.12));
+        const hedge = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.1, 1.8), hedgeMat);
+        hedge.position.set(tx + 7, 0.55, -139.5);
+        hedge.castShadow = true;
+        scene.add(hedge);
+        for (let f = -2; f <= 2; f++) {
+          const blossom = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 8, 8),
+            new THREE.MeshBasicMaterial({ color: flowerColors[Math.abs(tx + f) % flowerColors.length] })
+          );
+          blossom.position.set(tx + 7 + f * 1.6, 1.15, -138.8);
+          scene.add(blossom);
         }
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.needsUpdate = true;
-        return tex;
-      };
-
-      const cityPalettes = [
-        { body: '#1e293b', frame: '#0f172a', glass: '#38bdf8', lit: '#fde68a', roof: 0x334155, accent: 0x38bdf8 },
-        { body: '#334155', frame: '#1e293b', glass: '#7dd3fc', lit: '#fef08a', roof: 0x475569, accent: 0xf59e0b },
-        { body: '#e2e8f0', frame: '#94a3b8', glass: '#0284c7', lit: '#bae6fd', roof: 0xcbd5e1, accent: 0x2563eb },
-        { body: '#1e1b4b', frame: '#0f172a', glass: '#60a5fa', lit: '#fcd34d', roof: 0x312e81, accent: 0x818cf8 },
-        { body: '#d6d3d1', frame: '#78716c', glass: '#0369a1', lit: '#fef3c7', roof: 0xa8a29e, accent: 0xd97706 }
-      ];
-
-      const facadeMaterials = cityPalettes.map((p) => {
-        const tex = makeSkyscraperFacadeTexture(p.body, p.frame, p.glass, p.lit);
-        return {
-          mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.35 }),
-          roofMat: new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.45, metalness: 0.25 }),
-          accentMat: new THREE.MeshStandardMaterial({
-            color: p.accent,
-            emissive: p.accent,
-            emissiveIntensity: 0.38,
-            roughness: 0.2
-          })
-        };
-      });
-
-      // North Metropolitan Boulevard & Podium Plaza along Z = -112
-      const northBlvd = new THREE.Mesh(
-        new THREE.BoxGeometry(270, 0.22, 12),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
-      );
-      northBlvd.position.set(-10, 0.11, -112);
-      northBlvd.receiveShadow = true;
-      scene.add(northBlvd);
-
-      // Dashed yellow boulevard center line
-      const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-      for (let lx = -135; lx <= 115; lx += 10) {
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.25, 0.35), dashMat);
-        dash.position.set(lx, 0.13, -112);
-        scene.add(dash);
       }
-
-      // Two tiered rows of North Downtown Skyscrapers (Z = -132 and Z = -168, X from -136 to +118)
-      const northRows = [
-        { zBase: -134, count: 14, hMin: 28, hStep: 7 },
-        { zBase: -172, count: 16, hMin: 44, hStep: 10 }
-      ];
-      northRows.forEach((row, rIdx) => {
-        for (let i = 0; i < row.count; i++) {
-          const frac = i / Math.max(1, row.count - 1);
-          const tx = -134 + frac * 252 + ((i % 2) - 0.5) * 4;
-          const tz = row.zBase - (i % 3) * 7;
-          const bw = 15 + (i % 4) * 4.5;
-          const bd = 14 + ((i + 1) % 3) * 4.5;
-          // Make central downtown towers tallest for a dramatic skyline silhouette
-          const centerPeakBoost = Math.max(0, 1 - Math.abs(tx) / 110) * 24;
-          const bh = row.hMin + ((i * 3 + rIdx) % 5) * row.hStep + centerPeakBoost;
-          const style = facadeMaterials[(i + rIdx * 2) % facadeMaterials.length];
-
-          const towerGroup = new THREE.Group();
-          towerGroup.position.set(tx, 0, tz);
-
-          const mainTower = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), style.mat);
-          mainTower.position.y = bh / 2 - 0.5;
-          mainTower.castShadow = true;
-          towerGroup.add(mainTower);
-
-          const crownBand = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.6, 1.1, bd + 0.6), style.accentMat);
-          crownBand.position.y = bh - 0.4;
-          towerGroup.add(crownBand);
-
-          const tierW = bw * 0.68;
-          const tierD = bd * 0.68;
-          const tierH = 5 + (i % 3) * 3.5;
-          const upperTier = new THREE.Mesh(new THREE.BoxGeometry(tierW, tierH, tierD), style.roofMat);
-          upperTier.position.y = bh + tierH / 2 - 0.4;
-          towerGroup.add(upperTier);
-
-          if ((i + rIdx) % 2 === 0) {
-            const spireH = 9 + (i % 3) * 4.5;
-            const spire = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.18, 0.44, spireH, 8),
-              style.roofMat
-            );
-            spire.position.y = bh + tierH + spireH / 2 - 0.5;
-            towerGroup.add(spire);
-
-            const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), style.accentMat);
-            beacon.position.y = bh + tierH + spireH - 0.3;
-            towerGroup.add(beacon);
-          }
-
-          scene.add(towerGroup);
-        }
-      });
     };
     buildNorthCitySkyline();
+
+    // A2. NORTH CAMPUS AVENUE: Two-Lane Middle Road, Green Bike Lane, Crosswalks, Pocket Parks, Moving & Parked Cars, Bike-Share Racks
+    const northAvenueDistrict = buildNorthCampusAvenueDistrict(
+      scene,
+      colliders,
+      maxAnisotropy,
+      createStylizedTree
+    );
 
     // B. WEST HORIZON (-X): Layered Snow-Capped Alpine Mountain Range, Natural Gorge Waterfall, Cable Car, Summit Sky Cafe & Paraglider
     const buildWestMountainRange = () => {
@@ -6482,15 +7300,22 @@ export function EraVerse() {
         parent.add(disc);
       };
 
-      // 1. South Beach Promenade Walk connecting Central Plaza past Era Gallery to the Beach Boardwalk (X = 14, Z = 0 to 88.5)
-      const southPromLen = 88.5;
+      // 1. South Beach Promenade Walk connecting Central Plaza perimeter past Era Gallery to the Beach Boardwalk (X = 14, Z = 13.5 to 88.5)
+      const southPromStartZ = 13.5;
+      const southPromEndZ = 88.5;
+      const southPromLen = southPromEndZ - southPromStartZ;
       const southPromBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, southPromLen), plazaMat);
-      southPromBed.position.set(14, 0.06, southPromLen / 2);
+      southPromBed.position.set(14, 0.06, (southPromStartZ + southPromEndZ) / 2);
       southPromBed.receiveShadow = true;
       beachGroup.add(southPromBed);
-      [-2.95, 2.95].forEach((cx) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, southPromLen), curbMatShared);
-        curb.position.set(14 + cx, 0.11, southPromLen / 2);
+      // West curb meets Central Plaza perimeter at (11.05, 16.85); East curb meets EraSHOP road curb at (16.95, 12.17)
+      [
+        { cx: -2.95, startZ: 16.85 },
+        { cx: 2.95, startZ: 12.17 }
+      ].forEach(({ cx, startZ }) => {
+        const cLen = southPromEndZ - startZ;
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, cLen), curbMatShared);
+        curb.position.set(14 + cx, 0.11, (startZ + southPromEndZ) / 2);
         beachGroup.add(curb);
       });
 
@@ -7759,27 +8584,30 @@ export function EraVerse() {
     const buildEastBeachAndFishingClub = () => {
       const eastGroup = new THREE.Group();
 
-      // 1. Extend East Sports Promenade Walkway Patch past Tennis & Football all the way to the East Beach & Fishing Pier (X = 16 to 122, Z = 0)
-      const eastPatchLen = 58;
+      // 1. Extend East Sports Promenade Walkway Patch past Tennis & Football up to the East Beach Boardwalk edge (X = 64 to 111.1, Z = 0)
+      const eastPatchLen = 47.1;
+      const eastPatchCenter = 64 + eastPatchLen / 2;
       const eastPatchBed = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.14, 6.4), plazaMat);
-      eastPatchBed.position.set(93, 0.07, 0);
+      eastPatchBed.position.set(eastPatchCenter, 0.07, 0);
       eastPatchBed.receiveShadow = true;
       eastGroup.add(eastPatchBed);
       [-3.36, 3.36].forEach((cz) => {
         const curb = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.24, 0.32), curbMatShared);
-        curb.position.set(93, 0.12, cz);
+        curb.position.set(eastPatchCenter, 0.12, cz);
         curb.receiveShadow = true;
         eastGroup.add(curb);
       });
 
-      // South-East Football Club Side Connector Patch (Z = 51, X = 78 to 118) directly behind the South Goal of Era Football Club
-      const fbSouthPatch = new THREE.Mesh(new THREE.BoxGeometry(42, 0.14, 5.2), plazaMat);
-      fbSouthPatch.position.set(98, 0.07, 51);
+      // South-East Football Club Side Connector Patch (Z = 51, X = 77 to 111.1) stopping cleanly at the East Beach Boardwalk edge
+      const fbSouthLen = 34.1;
+      const fbSouthCenter = 77 + fbSouthLen / 2;
+      const fbSouthPatch = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.14, 5.2), plazaMat);
+      fbSouthPatch.position.set(fbSouthCenter, 0.07, 51);
       fbSouthPatch.receiveShadow = true;
       eastGroup.add(fbSouthPatch);
       [-2.75, 2.75].forEach((cz) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(42, 0.24, 0.28), curbMatShared);
-        curb.position.set(98, 0.12, 51 + cz);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.24, 0.28), curbMatShared);
+        curb.position.set(fbSouthCenter, 0.12, 51 + cz);
         eastGroup.add(curb);
       });
 
@@ -8345,7 +9173,7 @@ export function EraVerse() {
 
     // Landscaped perimeter park groves — kept 100% clear of central plaza wedges, diagonal walkways & building doors
     const treeCoords = [
-      [-54, -44, 1.2], [-24, -56, 1.25], [24, -56, 1.25], [54, -44, 1.2],
+      [-54, -44, 1.2], [-13.5, -56.5, 1.15], [13.5, -56.5, 1.15], [54, -44, 1.2],
       [-56, -15, 1.15], [55, -15, 1.15],
       [-56, 44, 1.2], [-22, 62, 1.25], [22, 62, 1.25], [56, 44, 1.2],
       [-80, -40, 1.18], [-104, -40, 1.22], [-80, 40, 1.18], [-104, 40, 1.22]
@@ -8851,8 +9679,23 @@ export function EraVerse() {
       name: 'Keeper Max (GK)',
       cohort: 'IELTS 1'
     });
-    footballKeeperRig.root.position.set(PITCH_CENTER.x, 0, PITCH_CENTER.z - PITCH_L / 2 + 1.4);
+    footballKeeperRig.root.position.set(PITCH_CENTER.x + PITCH_HALF_L - 1.35, 0, PITCH_CENTER.z);
+    footballKeeperRig.root.rotation.y = -Math.PI / 2;
     scene.add(footballKeeperRig.root);
+
+    // Ally Goalkeeper protecting the West Goal (Player's Team)
+    const allyKeeperRig = buildCharacterAvatar({
+      shirtColor: '#0284c7',
+      hairColor: '#78350f',
+      skinColor: '#f5cba7',
+      hatType: 'cap',
+      accessoryType: 'none',
+      name: 'Keeper Sam (Ally GK)',
+      cohort: 'IELTS 2'
+    });
+    allyKeeperRig.root.position.set(PITCH_CENTER.x - PITCH_HALF_L + 1.35, 0, PITCH_CENTER.z);
+    allyKeeperRig.root.rotation.y = Math.PI / 2;
+    scene.add(allyKeeperRig.root);
 
     // Autonomous IELTS 1, IELTS 2 & Teacher Jan Classmates (Full Campus Multi-Activity AI)
     type NpcActivityType =
@@ -8940,22 +9783,36 @@ export function EraVerse() {
     };
 
     const spawnNpcActors = (profiles: IeltsCharacterProfile[]) => {
-      while (npcGroup.children.length > 0) {
-        npcGroup.remove(npcGroup.children[0]);
+      const filtered = profiles.filter((prof) => !isProfileMatchingCurrentPlayer(prof));
+      const wantedIds = new Set(filtered.map((p) => p.id));
+
+      // Reconcile in-place: remove only NPCs no longer in the filtered roster so live characters never vanish or pop/teleport on Firestore updates
+      for (let i = npcActors.length - 1; i >= 0; i--) {
+        if (!wantedIds.has(npcActors[i].profile.id)) {
+          npcGroup.remove(npcActors[i].rig.root);
+          npcActors.splice(i, 1);
+        }
       }
-      npcActors.length = 0;
-      clickableNpcMeshes = [];
+
+      const existingById = new Map<string, NpcActor>();
+      npcActors.forEach((a) => existingById.set(a.profile.id, a));
 
       const footballNames = new Set(['charlie', 'mike', 'tom', 'dragon', 'jack2', 'billy', 'dan', 'kai']);
       const tennisNames = new Set(['tim', 'kim', 'hannah', 'vinh', 'rustina', 'annie']);
       const gamesNames = new Set(['dat', 'uyen', 'sophia', 'hailey', 'loyd']);
 
-      let assignedFootballCount = 0;
-      let assignedTennisCount = 0;
-      let assignedGamesCount = 0;
+      let assignedFootballCount = npcActors.filter((a) => a.activity === 'football').length;
+      let assignedTennisCount = npcActors.filter((a) => a.activity === 'tennis').length;
+      let assignedGamesCount = npcActors.filter((a) => a.activity === 'play_games').length;
 
-      // Spawn all IELTS 1, IELTS 2 & Teacher Jan NPCs, excluding the currently logged-in user (no duplicate Teacher Jan or self-clones!)
-      profiles.filter((prof) => !isProfileMatchingCurrentPlayer(prof)).forEach((prof, idx) => {
+      // Spawn only newly added NPCs, keeping existing characters continuously walking in place
+      filtered.forEach((prof, idx) => {
+        const existing = existingById.get(prof.id);
+        if (existing) {
+          existing.profile = prof;
+          return;
+        }
+
         const rig = buildCharacterAvatar({
           shirtColor: prof.shirtColor,
           hairColor: prof.hairColor,
@@ -8977,7 +9834,6 @@ export function EraVerse() {
         hitbox.position.y = 1.65;
         hitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
         rig.root.add(hitbox);
-        clickableNpcMeshes.push(hitbox);
 
         // Attach a 3D tennis racket to right hand (shown whenever playing tennis)
         const racketMesh = createTennisRacketMesh(
@@ -9010,10 +9866,10 @@ export function EraVerse() {
           initialActivity = 'football';
           teamSide = assignedFootballCount % 2 === 0 ? 1 : -1;
           const slot = Math.floor(assignedFootballCount / 2);
-          startX = PITCH_CENTER.x + (slot - 1) * 5.5;
-          startZ = PITCH_CENTER.z + teamSide * (5.5 + slot * 3.2);
-          targetX = PITCH_CENTER.x + (Math.random() - 0.5) * 14;
-          targetZ = PITCH_CENTER.z + (Math.random() - 0.5) * 24;
+          startX = PITCH_CENTER.x - teamSide * (4.5 + slot * 3.4);
+          startZ = PITCH_CENTER.z + (slot - 1) * 5.2;
+          targetX = PITCH_CENTER.x - teamSide * (3.0 + Math.random() * 11.0);
+          targetZ = PITCH_CENTER.z + (Math.random() - 0.5) * 16;
           assignedFootballCount++;
         } else if (tennisNames.has(lowerName) && assignedTennisCount < 4) {
           initialActivity = 'tennis';
@@ -9036,38 +9892,23 @@ export function EraVerse() {
           assignedTennisCount++;
         } else if (gamesNames.has(lowerName) && assignedGamesCount < 4) {
           initialActivity = 'play_games';
-          // Playing outside EraGames Arcade Plaza
           const eraGamesB = BUILDINGS.find((b) => b.id === 'speaking') || targetB;
           const offsetSide = (assignedGamesCount - 1.5) * 2.2;
           startX = eraGamesB.doorX + offsetSide;
           startZ = eraGamesB.doorZ + eraGamesB.frontDir * 4.5;
           targetX = eraGamesB.doorX + offsetSide * 0.6;
-          targetZ = eraGamesB.doorZ + eraGamesB.frontDir * 3.4;
+          targetZ = eraGamesB.doorZ + eraGamesB.frontDir * 3.8;
           assignedGamesCount++;
         } else {
-          // Distribute across classrooms and hub doors (some walking in, some walking out, some heading to class)
+          // Distribute smoothly on open campus paths (never clipping inside doors or vanishing)
           const bChoice = pickNextBuildingForNpc(prof, idx);
-          if (idx % 4 === 0) {
-            initialActivity = 'entering_door';
-            startX = bChoice.doorX + (Math.random() - 0.5) * 1.5;
-            startZ = bChoice.doorZ + bChoice.frontDir * 3.2;
-            targetX = bChoice.doorX;
-            targetZ = bChoice.doorZ - bChoice.frontDir * 1.6;
-          } else if (idx % 4 === 1) {
-            initialActivity = 'exiting_door';
-            startX = bChoice.doorX;
-            startZ = bChoice.doorZ - bChoice.frontDir * 1.2;
-            targetX = bChoice.doorX + (Math.random() - 0.5) * 4.0;
-            targetZ = bChoice.doorZ + bChoice.frontDir * 5.2;
-          } else {
-            initialActivity = 'going_to_room';
-            const angle = (idx / Math.max(1, profiles.length)) * Math.PI * 2;
-            const radius = 16 + (idx % 4) * 9;
-            startX = Math.cos(angle) * radius;
-            startZ = Math.sin(angle) * radius;
-            targetX = bChoice.doorX + (Math.random() - 0.5) * 2.4;
-            targetZ = bChoice.doorZ + bChoice.frontDir * 3.6;
-          }
+          initialActivity = idx % 3 === 0 ? 'socialize' : 'going_to_room';
+          const angle = (idx / Math.max(1, filtered.length)) * Math.PI * 2;
+          const radius = 15 + (idx % 4) * 8;
+          startX = Math.cos(angle) * radius;
+          startZ = Math.sin(angle) * radius;
+          targetX = bChoice.doorX + (Math.random() - 0.5) * 3.2;
+          targetZ = bChoice.doorZ + bChoice.frontDir * 4.2;
         }
 
         rig.root.position.set(startX, 0, startZ);
@@ -9097,6 +9938,17 @@ export function EraVerse() {
           emoteType: 'none',
           emoteTimer: 0,
           breathPhase: idx * 0.9
+        });
+      });
+
+      // Refresh clickable hitbox references cleanly from live NPCs
+      clickableNpcMeshes = [];
+      npcActors.forEach((a) => {
+        a.rig.root.children.forEach((child) => {
+          if (child.userData?.clickableNpcId) {
+            child.userData.clickableNpcProfile = a.profile;
+            clickableNpcMeshes.push(child);
+          }
         });
       });
     };
@@ -9157,7 +10009,13 @@ export function EraVerse() {
     let interiorColliders: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [];
     let interiorPersonBlockers: Array<{ x: number; z: number; radius: number }> = [];
     let activeInteriorBuilding: BuildingZone | null = null;
-    let savedExteriorPos = { x: 0, z: 14, rotY: Math.PI };
+    let savedExteriorPos: { x: number; z: number; rotY: number; entrySide: 'front' | 'back'; outDir: 1 | -1 } = {
+      x: 0,
+      z: 14,
+      rotY: Math.PI,
+      entrySide: 'front',
+      outDir: 1
+    };
     let doorCooldownTimer = 0;
     let interiorExitLeftDoor: THREE.Group | null = null;
     let interiorExitRightDoor: THREE.Group | null = null;
@@ -9182,8 +10040,279 @@ export function EraVerse() {
       interiorPersonBlockers: Array<{ x: number; z: number; radius: number }>;
       exitLeftDoor: THREE.Group | null;
       exitRightDoor: THREE.Group | null;
+      shopInteriorHandle: BookshopInteriorHandle | null;
     }
     const cachedRoomsByBuildingId = new Map<string, CachedInteriorRoom>();
+    let bookshopInteriorHandle: BookshopInteriorHandle | null = null;
+    const bookshopSessionState = {
+      words: pickTenBookshopVocabWords(),
+      currentIndex: 0,
+      foundIds: [] as string[],
+      hintActive: false,
+      staffMessage: "Welcome to ERA Town! Let's learn 10 vocabulary words today!",
+      completedAll: false
+    };
+
+    const speakBookshopUtterance = (text: string) => {
+      if (!soundEngine.audioEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-US';
+        utter.rate = 0.96;
+        utter.pitch = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (_e) {}
+    };
+
+    const startNewBookshopVocabSession = (announceToast = true, buildingId?: string) => {
+      const targetBuildingId = buildingId || activeInteriorBuilding?.id || 'north_bookshop';
+      const shopCfg = getEraTownShopConfig(targetBuildingId);
+      const shopName = targetBuildingId === 'north_bookshop' ? 'ERA Bookshop' : shopCfg?.shopName || 'ERA Shop';
+      const nextWords =
+        targetBuildingId === 'north_bookshop'
+          ? pickTenBookshopVocabWords()
+          : pickTenTownShopVocabWords(targetBuildingId);
+      const firstWord = nextWords[0];
+      const greetLine = `Welcome to ${shopName}, ${playerProfileRef.current.name}! Find 10 objects to learn vocabulary!`;
+      bookshopSessionState.words = nextWords;
+      bookshopSessionState.currentIndex = 0;
+      bookshopSessionState.foundIds = [];
+      bookshopSessionState.hintActive = false;
+      bookshopSessionState.staffMessage = greetLine;
+      bookshopSessionState.completedAll = false;
+
+      setBookshopSessionWords(nextWords);
+      setBookshopCurrentIndex(0);
+      setBookshopFoundIds([]);
+      setBookshopHintActive(false);
+      setBookshopStaffMessage(greetLine);
+      setBookshopLastLearnedItem(null);
+      setBookshopWrongClickItem(null);
+
+      if (bookshopInteriorHandle && firstWord) {
+        bookshopInteriorHandle.triggerStaffWave();
+        bookshopInteriorHandle.updateSessionVisuals(
+          firstWord,
+          0,
+          nextWords.length,
+          [],
+          false,
+          greetLine,
+          false
+        );
+      }
+
+      if (announceToast && firstWord) {
+        speakBookshopUtterance(`Welcome to ${shopName}! Where's the ${firstWord.word}?`);
+      }
+    };
+
+    const toggleBookshopHint = () => {
+      if (bookshopSessionState.completedAll) return;
+      const target = bookshopSessionState.words[bookshopSessionState.currentIndex];
+      if (!target) return;
+      soundEngine.playUiClick();
+      const nextHint = !bookshopSessionState.hintActive;
+      bookshopSessionState.hintActive = nextHint;
+      const hintLine = nextHint
+        ? `Hint for “${target.word}” (${target.phonetic}): ${target.locationHint}`
+        : `Find & click the 3D ${target.word} in the shop!`;
+      bookshopSessionState.staffMessage = hintLine;
+      setBookshopHintActive(nextHint);
+      setBookshopStaffMessage(hintLine);
+      if (bookshopInteriorHandle) {
+        bookshopInteriorHandle.triggerStaffWave();
+        bookshopInteriorHandle.updateSessionVisuals(
+          target,
+          bookshopSessionState.currentIndex,
+          bookshopSessionState.words.length,
+          bookshopSessionState.foundIds,
+          nextHint,
+          hintLine,
+          false
+        );
+      }
+    };
+
+    const speakCurrentBookshopWord = () => {
+      const target = bookshopSessionState.words[bookshopSessionState.currentIndex];
+      const shopName = activeInteriorBuilding?.name || 'ERA Shop';
+      soundEngine.playUiClick();
+      if (target && !bookshopSessionState.completedAll) {
+        speakBookshopUtterance(`Where's the ${target.word}? ${target.word}. ${target.definition}`);
+      } else if (bookshopSessionState.words.length > 0) {
+        speakBookshopUtterance(`Congratulations! You found all 10 vocabulary objects in ${shopName}!`);
+      }
+    };
+
+    const handleBookshopStaffClick = () => {
+      soundEngine.playUiClick();
+      if (bookshopSessionState.completedAll) {
+        startNewBookshopVocabSession(true);
+        return;
+      }
+      const target = bookshopSessionState.words[bookshopSessionState.currentIndex];
+      if (!target) return;
+      const shopCfg = getEraTownShopConfig(activeInteriorBuilding?.id || '');
+      const staffShortName =
+        activeInteriorBuilding?.id === 'north_bookshop'
+          ? 'Ms. Clara'
+          : shopCfg?.staff.name.split('•')[0].trim() || 'Shop Staff';
+      bookshopSessionState.hintActive = true;
+      const clueLine = `Where's the ${target.word}? ${target.locationHint}`;
+      bookshopSessionState.staffMessage = clueLine;
+      setBookshopHintActive(true);
+      setBookshopStaffMessage(clueLine);
+      if (bookshopInteriorHandle) {
+        bookshopInteriorHandle.triggerStaffWave();
+        bookshopInteriorHandle.updateSessionVisuals(
+          target,
+          bookshopSessionState.currentIndex,
+          bookshopSessionState.words.length,
+          bookshopSessionState.foundIds,
+          true,
+          clueLine,
+          false
+        );
+      }
+      speakBookshopUtterance(`Where's the ${target.word}? ${target.locationHint}`);
+      showToast(
+        `👩‍🏫 ${staffShortName}: “Where's the ${target.word}?” (${bookshopSessionState.currentIndex + 1}/10)`,
+        `Golden 3D Spotlight Activated! ${target.locationHint}`,
+        '#D97706'
+      );
+    };
+
+    const handleBookshopObjectClick = (vocabId: string) => {
+      const currentShopCfg = getEraTownShopConfig(activeInteriorBuilding?.id || '');
+      const clickedItem =
+        BOOKSHOP_VOCAB_CATALOG.find((it) => it.id === vocabId) ||
+        currentShopCfg?.items.find((it) => it.id === vocabId);
+      if (!clickedItem) return;
+      const staffShortName =
+        activeInteriorBuilding?.id === 'north_bookshop'
+          ? 'Ms. Clara'
+          : currentShopCfg?.staff.name.split('•')[0].trim() || 'Shop Staff';
+
+      if (bookshopSessionState.completedAll) {
+        soundEngine.playUiClick();
+        setBookshopLastLearnedItem(clickedItem);
+        speakBookshopUtterance(`${clickedItem.word}. ${clickedItem.definition}`);
+        showToast(
+          `📖 ${clickedItem.word.toUpperCase()} (${clickedItem.phonetic})`,
+          `${clickedItem.definition} • Example: “${clickedItem.example}”`,
+          '#10B981'
+        );
+        return;
+      }
+
+      const target = bookshopSessionState.words[bookshopSessionState.currentIndex];
+      if (!target) return;
+
+      if (clickedItem.id === target.id) {
+        // Student clicked the CORRECT 3D vocabulary object!
+        soundEngine.playGoalCheer();
+        const nextFound = [...bookshopSessionState.foundIds, target.id];
+        const nextIdx = bookshopSessionState.currentIndex + 1;
+        const total = bookshopSessionState.words.length;
+        const finishedAll = nextIdx >= total;
+
+        bookshopSessionState.foundIds = nextFound;
+        bookshopSessionState.hintActive = false;
+        setBookshopFoundIds(nextFound);
+        setBookshopHintActive(false);
+        setBookshopLastLearnedItem(target);
+        setBookshopWrongClickItem(null);
+
+        if (finishedAll) {
+          bookshopSessionState.completedAll = true;
+          bookshopSessionState.currentIndex = total;
+          const finishLine = `Brilliant! You found the ${target.word} and completed all 10 vocabulary words! (+$25 Bonus & +175 XP)`;
+          bookshopSessionState.staffMessage = finishLine;
+          setBookshopCurrentIndex(total);
+          setBookshopStaffMessage(finishLine);
+          awardPlayerCurrencyRef.current(30, 0, 175, {
+            source: activeInteriorBuilding?.name || 'ERA Shop Hunt',
+            reason: `Completed 10/10 vocabulary hunt (${target.word} + $25 bonus)`
+          });
+          soundEngine.playGoalCheer();
+          if (bookshopInteriorHandle) {
+            bookshopInteriorHandle.triggerStaffWave();
+            bookshopInteriorHandle.updateSessionVisuals(
+              null,
+              total,
+              total,
+              nextFound,
+              false,
+              finishLine,
+              true
+            );
+          }
+          speakBookshopUtterance(
+            `Awesome! That's the ${target.word}! Congratulations, you found all 10 vocabulary objects!`
+          );
+          showToast(
+            `10 / 10 ${activeInteriorBuilding?.name || 'Shop'} Vocabulary Completed!`,
+            `Earned +$30 Era Dollars ($5 + $25 bonus) & +175 XP! Click "New 10 Words" for a fresh hunt.`,
+            '#10B981'
+          );
+        } else {
+          const nextTarget = bookshopSessionState.words[nextIdx];
+          bookshopSessionState.currentIndex = nextIdx;
+          const praiseLine = `Great job! That's the ${target.word} (${target.phonetic})!`;
+          bookshopSessionState.staffMessage = praiseLine;
+          setBookshopCurrentIndex(nextIdx);
+          setBookshopStaffMessage(praiseLine);
+          awardPlayerCurrencyRef.current(5, 0, 25, {
+            source: activeInteriorBuilding?.name || 'ERA Shop Hunt',
+            reason: `Found vocabulary word "${target.word}"`
+          });
+          if (bookshopInteriorHandle) {
+            bookshopInteriorHandle.triggerStaffWave();
+            bookshopInteriorHandle.updateSessionVisuals(
+              nextTarget,
+              nextIdx,
+              total,
+              nextFound,
+              false,
+              praiseLine,
+              false
+            );
+          }
+          speakBookshopUtterance(
+            `Correct! That's the ${target.word}. Next, task ${nextIdx + 1} of 10: Where's the ${nextTarget.word}?`
+          );
+          showToast(
+            `Found: ${target.word.toUpperCase()} (+$5 & +25 XP)`,
+            `Next (${nextIdx + 1}/10) — ${staffShortName}: “Where's the ${nextTarget.word}?”`,
+            '#10B981'
+          );
+        }
+      } else {
+        // Student clicked a DIFFERENT 3D object — teach them what they clicked and remind them of the target!
+        soundEngine.playUiClick();
+        if (bookshopInteriorHandle) {
+          bookshopInteriorHandle.flashWrongClickedItem(clickedItem.id);
+        }
+        setBookshopWrongClickItem(clickedItem);
+        const tryAgainLine = `That's the ${clickedItem.word} (${clickedItem.phonetic})! Keep looking — where's the ${target.word}?`;
+        bookshopSessionState.staffMessage = tryAgainLine;
+        setBookshopStaffMessage(tryAgainLine);
+        if (bookshopInteriorHandle) {
+          bookshopInteriorHandle.updateSessionVisuals(
+            target,
+            bookshopSessionState.currentIndex,
+            bookshopSessionState.words.length,
+            bookshopSessionState.foundIds,
+            bookshopSessionState.hintActive,
+            `That's the ${clickedItem.word}! Keep looking!`,
+            false
+          );
+        }
+        speakBookshopUtterance(`That's the ${clickedItem.word}. Keep looking! Where's the ${target.word}?`);
+      }
+    };
 
     // Bright High-Clarity Interactive Wall Board Texture
     const makeBrightInteriorBoardTexture = (spec: WallBoardSpec) => {
@@ -9353,6 +10482,7 @@ export function EraVerse() {
         interiorPersonBlockers = cached.interiorPersonBlockers;
         interiorExitLeftDoor = cached.exitLeftDoor;
         interiorExitRightDoor = cached.exitRightDoor;
+        bookshopInteriorHandle = cached.shopInteriorHandle;
         interiorExitOpenAmount = 0.85;
         if (interiorExitLeftDoor && interiorExitRightDoor) {
           interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
@@ -9488,13 +10618,27 @@ export function EraVerse() {
 
       // Domain-specific architectural floor textures (cached by style category)
       const createArchitecturalInteriorFloorTexture = () => {
+        const isPatisserieShop =
+          building.id === 'town_bakery' ||
+          building.id === 'town_cafe' ||
+          building.id === 'town_ice_cream_shop' ||
+          building.id === 'town_restaurant';
+        const isMarbleShop =
+          building.id === 'town_supermarket' ||
+          building.id === 'town_pharmacy' ||
+          building.id === 'town_bank' ||
+          building.id === 'town_gift_shop' ||
+          building.id === 'town_cinema';
         const floorTypeKey =
           building.id === 'speaking'
             ? 'esports'
+            : isPatisserieShop
+            ? 'patisserie_checker'
             : building.id === 'reading' ||
               building.id === 'listening' ||
               building.id === 'dashboard' ||
-              building.id === 'practice_tests'
+              building.id === 'practice_tests' ||
+              isMarbleShop
             ? 'marble'
             : 'parquet';
         const cachedFloor = floorTexCache.get(floorTypeKey);
@@ -9526,20 +10670,37 @@ export function EraVerse() {
               ctx.fill();
             }
           }
-        } else if (
-          building.id === 'reading' ||
-          building.id === 'listening' ||
-          building.id === 'dashboard' ||
-          building.id === 'practice_tests'
-        ) {
-          // Luxury Warm Travertine & Pearl Marble Tiles with Brushed Brass Inlays
-          ctx.fillStyle = '#f1ede4';
+        } else if (isPatisserieShop) {
+          // Warm European Patisserie & Bistro Checkerboard Terracotta/Cream Tiles with Brass Grout
+          ctx.fillStyle = '#78350f';
           ctx.fillRect(0, 0, 512, 512);
           for (let ty = 0; ty < 4; ty++) {
             for (let tx = 0; tx < 4; tx++) {
               const ox = tx * 128;
               const oy = ty * 128;
-              ctx.fillStyle = (tx + ty) % 2 === 0 ? '#f6f3ec' : '#ebe5d8';
+              const isWarmTile = (tx + ty) % 2 === 0;
+              ctx.fillStyle = isWarmTile ? '#f3e5ab' : '#b45309';
+              ctx.fillRect(ox + 3, oy + 3, 122, 122);
+              ctx.strokeStyle = isWarmTile ? 'rgba(180, 83, 9, 0.25)' : 'rgba(254, 243, 199, 0.22)';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(ox + 10, oy + 10, 108, 108);
+            }
+          }
+        } else if (
+          building.id === 'reading' ||
+          building.id === 'listening' ||
+          building.id === 'dashboard' ||
+          building.id === 'practice_tests' ||
+          isMarbleShop
+        ) {
+          // Luxury Warm Travertine & Pearl Marble Tiles with Brushed Brass Inlays
+          ctx.fillStyle = '#e5dec9';
+          ctx.fillRect(0, 0, 512, 512);
+          for (let ty = 0; ty < 4; ty++) {
+            for (let tx = 0; tx < 4; tx++) {
+              const ox = tx * 128;
+              const oy = ty * 128;
+              ctx.fillStyle = (tx + ty) % 2 === 0 ? '#ede6d6' : '#dfd6c3';
               ctx.fillRect(ox + 2, oy + 2, 124, 124);
               // Subtle marble veining
               ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
@@ -9567,7 +10728,7 @@ export function EraVerse() {
             ctx.stroke();
           }
         } else {
-          // Warm Honey-Oak Academic Parquet Flooring for Classrooms & Homework Library
+          // Warm Honey-Oak Academic Parquet Flooring for Classrooms & Heritage Boutiques
           const tones = ['#c98a4b', '#be7e3e', '#d49658', '#b57335'];
           const pw = 64;
           const ph = 16;
@@ -9599,6 +10760,7 @@ export function EraVerse() {
 
       // Floor
       const isMyDashboard = building.id === 'dashboard';
+      const isTownShop = isEraTownShopBuilding(building.id);
       const dormPalette = DORM_THEME_PALETTES[dormStateRef.current.theme];
       const floor = new THREE.Mesh(
         new THREE.BoxGeometry(roomW, 0.4, roomD),
@@ -9609,8 +10771,8 @@ export function EraVerse() {
             : isFacultyOffice
             ? createFacultyOfficeCarpetTexture()
             : createArchitecturalInteriorFloorTexture(),
-          roughness: isMyDashboard ? 0.52 : isFacultyOffice ? 0.78 : building.id === 'speaking' ? 0.34 : 0.32,
-          metalness: isFacultyOffice ? 0.02 : building.id === 'speaking' ? 0.14 : 0.08
+          roughness: isMyDashboard ? 0.52 : isFacultyOffice ? 0.78 : building.id === 'speaking' ? 0.34 : 0.38,
+          metalness: isFacultyOffice ? 0.02 : building.id === 'speaking' ? 0.14 : 0.06
         })
       );
       floor.position.set(0, -0.2, 0);
@@ -9655,21 +10817,23 @@ export function EraVerse() {
         interiorGroup.add(carpetGroup);
       }
 
-      // Warm Architectural Wall Colors (calibrated for crisp contrast against furniture & boards)
+      // Warm Architectural Wall Colors (calibrated for crisp contrast against furniture & shelves — zero white blowout)
       const isDarkLounge = building.id === 'speaking';
       const adjustedWallColor = isMyDashboard
         ? new THREE.Color(dormPalette.wall)
         : isDarkLounge
         ? new THREE.Color(0xf1effa)
-        : new THREE.Color(building.interiorWallColor).lerp(new THREE.Color(building.accentColor), 0.12);
+        : isTownShop
+        ? new THREE.Color(0xd8c198).lerp(new THREE.Color(building.accentColor), 0.24)
+        : new THREE.Color(building.interiorWallColor).lerp(new THREE.Color(building.accentColor), 0.16);
       const wallMat = new THREE.MeshStandardMaterial({
         color: isFacultyOffice ? 0xcfa050 : adjustedWallColor,
-        roughness: 0.72,
+        roughness: 0.78,
         metalness: 0.02
       });
       const rightOfficeWallMat = new THREE.MeshStandardMaterial({
         color: isFacultyOffice ? 0xbec8d4 : adjustedWallColor,
-        roughness: 0.72,
+        roughness: 0.78,
         metalness: 0.02
       });
 
@@ -9816,8 +10980,8 @@ export function EraVerse() {
         roughness: 0.52
       });
       const wainscotMat = new THREE.MeshStandardMaterial({
-        color: isDarkLounge ? 0xe0e7ff : 0xf8fafc,
-        roughness: 0.58
+        color: isDarkLounge ? 0xe0e7ff : isTownShop ? 0xe8d7b4 : 0xf8fafc,
+        roughness: 0.65
       });
 
       const backTrim = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.32, 0.58), trimMat);
@@ -9979,9 +11143,9 @@ export function EraVerse() {
         interiorGroup.add(wallClock);
       }
 
-      // Balanced Studio Illumination inside ALL rooms
+      // Balanced Studio Illumination inside ALL rooms (zero overexposure)
       const lightY = isFacultyOffice ? 6.4 : 8.8;
-      const lightIntensity = isFacultyOffice ? 0.35 : 0.44;
+      const lightIntensity = isFacultyOffice ? 0.32 : isTownShop ? 0.25 : 0.38;
       const roomLight1 = new THREE.PointLight(0xfffbeb, lightIntensity, 46);
       roomLight1.position.set(-6.5, lightY, -3.5);
       interiorGroup.add(roomLight1);
@@ -9990,12 +11154,12 @@ export function EraVerse() {
       roomLight2.position.set(6.5, lightY, -3.5);
       interiorGroup.add(roomLight2);
 
-      const roomLight3 = new THREE.PointLight(0xfff3d1, 0.34, 46);
+      const roomLight3 = new THREE.PointLight(0xfff3d1, isTownShop ? 0.22 : 0.3, 46);
       roomLight3.position.set(0, lightY, 5.5);
       interiorGroup.add(roomLight3);
 
       // Sculpted Ceramic Architectural Planters with Multi-Stem Ficus Foliage in All 4 Corners
-      if (!isFacultyOffice) {
+      if (!isFacultyOffice && !isEraTownShopBuilding(building.id)) {
         const ceramicPotMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32, metalness: 0.08 });
         const potRimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.65 });
         const stemMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
@@ -10229,7 +11393,9 @@ export function EraVerse() {
 
       // Interactive 3D Wall Boards (In Dashboard Hall: Back wall has Personal Overview; Left & Right walls have Listening, Reading, Writing, Speaking Activity)
       const isDashboardHall = building.id === 'dashboard';
-      const boards = INTERIOR_BOARDS_BY_BUILDING[building.id] || INTERIOR_BOARDS_BY_BUILDING['practice_tests'];
+      const boards = isEraTownShopBuilding(building.id)
+        ? []
+        : INTERIOR_BOARDS_BY_BUILDING[building.id] || INTERIOR_BOARDS_BY_BUILDING['practice_tests'];
       const slotTransforms: Record<
         WallBoardSpec['slot'],
         { x: number; y: number; z: number; rotY: number; standX: number; standZ: number }
@@ -10373,7 +11539,7 @@ export function EraVerse() {
       // ========================================================================
       // SPECIALIZED 3D INTERIOR FURNISHINGS FOR ERASHOP, ERA GALLERY & ERAGAMES
       // ========================================================================
-      if (building.id === 'reading') {
+      if (false && building.id === 'reading') {
         // EraSHOP Boutique Counter + Player "Candy" Assigned as Shopkeeper inside the Shop!
         const counterGroup = new THREE.Group();
         counterGroup.position.set(0, 0, -roomD / 2 + 5.8);
@@ -10413,7 +11579,7 @@ export function EraVerse() {
         candyRig.root.position.set(0, 0, -1.55);
         const candyWelcomeBubble = createSpeechBubbleSprite(
           'Candy (EraSHOP)',
-          'Welcome to EraSHOP! Spend your Era Gems on Bikes, Skateboards, Belts, Clothes & Boy/Girl Styles!',
+          'Welcome to EraSHOP! Spend your Era Dollars on Bikes, Skateboards, Belts, Clothes & Boy/Girl Styles!',
           false
         );
         candyWelcomeBubble.userData = { isCandyShop: true };
@@ -10452,7 +11618,7 @@ export function EraVerse() {
               skinColor: '#fcd34d',
               hatType: 'headphones',
               accessoryType: 'cyber_visor',
-              name: 'Turbo Bike • 220 💎',
+              name: 'Turbo Bike • $22 💵',
               cohort: 'ERASHOP',
               gender: 'boy',
               clothingType: 'cyber_jacket',
@@ -10469,7 +11635,7 @@ export function EraVerse() {
               skinColor: '#fef08a',
               hatType: 'halo',
               accessoryType: 'wings',
-              name: 'Skateboard • 120 💎',
+              name: 'Skateboard • $12 💵',
               cohort: 'ERASHOP',
               gender: 'girl',
               hairStyle: 'long',
@@ -10526,8 +11692,8 @@ export function EraVerse() {
           vGroup.add(rig.root);
           interiorGroup.add(vGroup);
         };
-        createExtraVehiclePedestal(-7.2, 5.2, 'gold_bike', 'Gold Cruiser Bike', '150 💎');
-        createExtraVehiclePedestal(7.2, 5.2, 'scooter', 'Pro Street Scooter', '95 💎');
+        createExtraVehiclePedestal(-7.2, 5.2, 'gold_bike', 'Gold Cruiser Bike', '$15 💵');
+        createExtraVehiclePedestal(7.2, 5.2, 'scooter', 'Pro Street Scooter', '$10 💵');
         addInteriorCollider(-9.1, -4.5, -1.8, 2.8);
         addInteriorCollider(4.5, 9.1, -1.8, 2.8);
         addInteriorCollider(-9.3, -5.1, 3.1, 7.3);
@@ -10797,7 +11963,7 @@ export function EraVerse() {
 
           ctx.fillStyle = '#fde047';
           ctx.font = '800 15px Plus Jakarta Sans, sans-serif';
-          ctx.fillText('CLICK TO PLAY • WIN 💎 GEMS', 128, 156);
+          ctx.fillText('CLICK TO PLAY • WIN 💵 DOLLARS', 128, 156);
 
           const tex = new THREE.CanvasTexture(c);
           tex.colorSpace = THREE.SRGBColorSpace;
@@ -10876,7 +12042,7 @@ export function EraVerse() {
         pixelHostRig.rightArm.rotation.x = -0.3;
         const pixelBubble = createSpeechBubbleSprite(
           'Pixel (EraGames)',
-          'Welcome to EraGames! Play Vocab Blitz, Word Scramble & Idiom Penalty to win Era Gems!',
+          'Welcome to EraGames! Play Vocab Blitz, Word Scramble & Idiom Penalty to win Era Dollars!',
           false
         );
         pixelBubble.userData = { isEraGames: true };
@@ -13113,66 +14279,114 @@ export function EraVerse() {
           });
         });
       } else if (!building.id.startsWith('class_')) {
-        // For non-classroom hub rooms (EraGames, EraSHOP, Era Gallery, Dashboard Hall, Practice Tests, Homework),
-        // also spawn dynamic IELTS 1 & IELTS 2 classmates walking in & out of the room and interacting!
-        const studentPool = npcActors
-          .map((n) => n.profile)
-          .filter((p) => p.cohort === 'IELTS 1' || p.cohort === 'IELTS 2');
-        const hubVisitorTargets = [
-          { x: -5.4, z: -3.2, prefName: 'Nhi' },
-          { x: 5.4, z: -3.2, prefName: 'Dan' },
-          { x: -3.8, z: 3.5, prefName: 'Tracy' },
-          { x: 3.8, z: 3.5, prefName: 'Vinh' }
-        ];
-        hubVisitorTargets.forEach((hv, hIdx) => {
-          const prof =
-            studentPool.find((p) => p.name.toLowerCase() === hv.prefName.toLowerCase()) ||
-            studentPool[(hIdx + 8) % Math.max(1, studentPool.length)] ||
-            DEFAULT_IELTS_CHARACTERS[(hIdx + 8) % DEFAULT_IELTS_CHARACTERS.length];
-          const hvRig = buildCharacterAvatar({
-            shirtColor: prof.shirtColor,
-            hairColor: prof.hairColor,
-            skinColor: prof.skinColor,
-            hatType: prof.hatType,
-            accessoryType: prof.accessoryType,
-            name: `${prof.name} • ${prof.cohort}`,
-            cohort: prof.cohort,
-            gender: prof.gender,
-            hairStyle: prof.hairStyle,
-            clothingType: prof.clothingType,
-            pantsColor: prof.pantsColor,
-            beltType: prof.beltType
+        if (building.id === 'north_bookshop') {
+          const claraRig = buildCharacterAvatar({
+            shirtColor: '#14532d',
+            hairColor: '#78350f',
+            skinColor: '#fde68a',
+            hatType: 'none',
+            accessoryType: 'glasses',
+            name: 'Ms. Clara • Bookshop Staff',
+            cohort: 'ERA BOOKSHOP',
+            gender: 'girl',
+            hairStyle: 'bun',
+            clothingType: 'skirt_outfit',
+            beltType: 'gold_belt'
           });
-          const enteringNow = hIdx % 2 === 0;
-          hvRig.root.position.set(enteringNow ? (hIdx === 0 ? -0.8 : 0.8) : hv.x, 0, enteringNow ? 12.4 : hv.z);
-          hvRig.root.rotation.y = Math.PI;
-          interiorGroup.add(hvRig.root);
-
-          const hvHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
-          hvHitbox.position.y = 1.65;
-          hvHitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
-          hvRig.root.add(hvHitbox);
-          clickableInteriorNpcMeshes.push(hvHitbox);
-
-          interiorNpcActors.push({
-            profile: prof,
-            rig: hvRig,
-            role: 'roaming_visitor',
-            state: enteringNow ? 'walking_in' : 'at_spot',
-            targetX: hv.x,
-            targetZ: hv.z,
-            spotX: hv.x,
-            spotZ: hv.z,
-            timer: 4.5 + hIdx * 3.0,
-            walkPhase: hIdx * 1.4,
-            handRaiseTimer: 0,
-            smoothRotY: Math.PI,
-            greetWaveTimer: 0,
-            greetCooldown: 3 + hIdx * 2.0,
-            emoteType: 'none',
-            emoteTimer: 0
+          bookshopInteriorHandle = buildBookshopVocabularyInterior({
+            interiorGroup,
+            clickableBoardMeshes,
+            addInteriorCollider,
+            addInteriorPerson,
+            staffRig: claraRig,
+            createSpeechBubbleSprite
           });
-        });
+        } else if (isEraTownShopBuilding(building.id)) {
+          const shopCfg = getEraTownShopConfig(building.id)!;
+          const shopStaffRig = buildCharacterAvatar({
+            shirtColor: shopCfg.staff.shirtColor,
+            hairColor: shopCfg.staff.hairColor,
+            skinColor: shopCfg.staff.skinColor,
+            hatType: shopCfg.staff.hatType,
+            accessoryType: shopCfg.staff.accessoryType,
+            name: `${shopCfg.staff.name} • ${shopCfg.staff.roleTitle}`,
+            cohort: shopCfg.shopName,
+            gender: shopCfg.staff.gender,
+            hairStyle: shopCfg.staff.hairStyle as any,
+            clothingType: shopCfg.staff.clothingType as any,
+            beltType: 'gold_belt'
+          });
+          bookshopInteriorHandle = buildTownShopVocabularyInterior({
+            buildingId: building.id,
+            interiorGroup,
+            clickableBoardMeshes,
+            addInteriorCollider,
+            addInteriorPerson,
+            staffRig: shopStaffRig,
+            createSpeechBubbleSprite
+          });
+        } else {
+          // For non-classroom hub rooms (EraGames, Era Gallery, Dashboard Hall, Practice Tests, Homework),
+          // also spawn dynamic IELTS 1 & IELTS 2 classmates walking in & out of the room and interacting!
+          const studentPool = npcActors
+            .map((n) => n.profile)
+            .filter((p) => p.cohort === 'IELTS 1' || p.cohort === 'IELTS 2');
+          const hubVisitorTargets = [
+            { x: -5.4, z: -3.2, prefName: 'Nhi' },
+            { x: 5.4, z: -3.2, prefName: 'Dan' },
+            { x: -3.8, z: 3.5, prefName: 'Tracy' },
+            { x: 3.8, z: 3.5, prefName: 'Vinh' }
+          ];
+          hubVisitorTargets.forEach((hv, hIdx) => {
+            const prof =
+              studentPool.find((p) => p.name.toLowerCase() === hv.prefName.toLowerCase()) ||
+              studentPool[(hIdx + 8) % Math.max(1, studentPool.length)] ||
+              DEFAULT_IELTS_CHARACTERS[(hIdx + 8) % DEFAULT_IELTS_CHARACTERS.length];
+            const hvRig = buildCharacterAvatar({
+              shirtColor: prof.shirtColor,
+              hairColor: prof.hairColor,
+              skinColor: prof.skinColor,
+              hatType: prof.hatType,
+              accessoryType: prof.accessoryType,
+              name: `${prof.name} • ${prof.cohort}`,
+              cohort: prof.cohort,
+              gender: prof.gender,
+              hairStyle: prof.hairStyle,
+              clothingType: prof.clothingType,
+              pantsColor: prof.pantsColor,
+              beltType: prof.beltType
+            });
+            const enteringNow = hIdx % 2 === 0;
+            hvRig.root.position.set(enteringNow ? (hIdx === 0 ? -0.8 : 0.8) : hv.x, 0, enteringNow ? 12.4 : hv.z);
+            hvRig.root.rotation.y = Math.PI;
+            interiorGroup.add(hvRig.root);
+
+            const hvHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
+            hvHitbox.position.y = 1.65;
+            hvHitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
+            hvRig.root.add(hvHitbox);
+            clickableInteriorNpcMeshes.push(hvHitbox);
+
+            interiorNpcActors.push({
+              profile: prof,
+              rig: hvRig,
+              role: 'roaming_visitor',
+              state: enteringNow ? 'walking_in' : 'at_spot',
+              targetX: hv.x,
+              targetZ: hv.z,
+              spotX: hv.x,
+              spotZ: hv.z,
+              timer: 4.5 + hIdx * 3.0,
+              walkPhase: hIdx * 1.4,
+              handRaiseTimer: 0,
+              smoothRotY: Math.PI,
+              greetWaveTimer: 0,
+              greetCooldown: 3 + hIdx * 2.0,
+              emoteType: 'none',
+              emoteTimer: 0
+            });
+          });
+        }
       }
 
       cachedRoomsByBuildingId.set(building.id, {
@@ -13185,7 +14399,8 @@ export function EraVerse() {
         interiorColliders: [...interiorColliders],
         interiorPersonBlockers: [...interiorPersonBlockers],
         exitLeftDoor: interiorExitLeftDoor,
-        exitRightDoor: interiorExitRightDoor
+        exitRightDoor: interiorExitRightDoor,
+        shopInteriorHandle: bookshopInteriorHandle
       });
       interiorExitOpenAmount = 0.85;
       if (interiorExitLeftDoor && interiorExitRightDoor) {
@@ -13230,6 +14445,17 @@ export function EraVerse() {
     let lastDetectedSportsZone: 'football' | 'tennis' | 'pickleball' | null = null;
     let keeperGoalCooldown = 0;
     let tennisScoreCooldown = 0;
+    let shotChargeActive = false;
+    let shotChargeValue = 0;
+    let lastHudShotPower = 0;
+    let playerGoalStreak = 0;
+    let keeperMaxDiveTimer = 0;
+    let keeperMaxDiveDir = 1;
+    let keeperMaxSaveCooldown = 0;
+    let allyKeeperDiveTimer = 0;
+    let allyKeeperDiveDir = 1;
+    let allyKeeperSaveCooldown = 0;
+    let woodworkToastCooldown = 0;
 
     const camState = {
       yaw: 0,
@@ -13258,10 +14484,7 @@ export function EraVerse() {
       playerState.vz = 0;
       playerState.vy = 0;
       playerState.rotY = Math.PI; // Face the front classroom chalkboard
-      playerRig.hipsGroup.position.y = 0.56;
       playerRig.vehicleGroup.visible = false;
-      playerRig.leftLeg.rotation.x = -1.12;
-      playerRig.rightLeg.rotation.x = -1.12;
       showToast(
         `Seated at ${desk.deskName}`,
         `Studying with ${desk.classCohort} class! Press [Space] or Move (W/A/S/D) to stand up.`,
@@ -13276,15 +14499,19 @@ export function EraVerse() {
       setIsSittingAtDesk(false);
       playerState.y = 0;
       playerState.z += 0.48;
-      playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
       playerRig.vehicleGroup.visible = true;
     };
 
-    const enterBuildingInterior = (b: BuildingZone) => {
+    const enterBuildingInterior = (b: BuildingZone, entrySide: 'front' | 'back' = 'front') => {
+      const actualSide: 'front' | 'back' = entrySide === 'back' && b.hasBackDoor ? 'back' : 'front';
+      const exitOutDir: 1 | -1 = actualSide === 'back' ? ((-b.frontDir) as 1 | -1) : b.frontDir;
+      const entryDoorX = actualSide === 'back' ? b.x : b.doorX;
+      const entryDoorZ = actualSide === 'back' ? b.z + (b.d / 2) * exitOutDir : b.doorZ;
+
       if (b.id === 'faculty_hq' && !isAuthorizedFacultyRef.current) {
         soundEngine.playDoorSlide(false);
         doorCooldownTimer = 1.6;
-        playerState.z = b.doorZ + b.frontDir * 3.8;
+        playerState.z = entryDoorZ + exitOutDir * 3.8;
         showToast(
           '🔒 ERA FACULTY — Teachers & Admin Only',
           'Only Teacher Jan and authorized Faculty can enter ERA FACULTY and operate AI Workstations.',
@@ -13292,15 +14519,23 @@ export function EraVerse() {
         );
         return;
       }
+      // Automatically park temporary Campus Bike-Share bicycle when stepping indoors
+      if (sharedBikeColorRef.current) {
+        sharedBikeColorRef.current = null;
+        setSharedBikeColor(null);
+        gameActionsRef.current?.applyAvatarAppearance(playerProfileRef.current);
+      }
       soundEngine.playDoorSlide(true);
       spatialAudio.playDoorChime(true);
       soundEngine.startRoomMusic(b.id);
       doorCooldownTimer = 1.1;
       if (!activeInteriorBuilding) {
         savedExteriorPos = {
-          x: b.doorX,
-          z: b.doorZ + b.frontDir * 3.6,
-          rotY: b.frontDir === 1 ? 0 : Math.PI
+          x: entryDoorX,
+          z: entryDoorZ + exitOutDir * 3.6,
+          rotY: exitOutDir === 1 ? 0 : Math.PI,
+          entrySide: actualSide,
+          outDir: exitOutDir
         };
       }
       activeInteriorBuilding = b;
@@ -13340,7 +14575,9 @@ export function EraVerse() {
         lastDetectedSportsZone = null;
         setInSportsZone('none');
       }
-      if (b.id === 'dashboard') {
+      if (isEraTownShopBuilding(b.id)) {
+        startNewBookshopVocabSession(true, b.id);
+      } else if (b.id === 'dashboard') {
         showToast(
           `Welcome to ${dashboardDataRef.current.myStats.name}'s Dashboard Hall!`,
           `Inspect your Personal Overview, Class Scoreboard, plus Listening, Reading, Writing & Speaking walls!`,
@@ -13380,10 +14617,14 @@ export function EraVerse() {
       playerRig.hipsGroup.position.y = playerRig.defaultHipsY;
       playerRig.vehicleGroup.visible = true;
       setNearClassroomDesk(null);
+      setShowBookshopGuideModal(false);
       interiorGroup.visible = false;
 
-      // Pre-open the exterior building's sliding glass doors so the student walks smoothly out of the open doorway!
-      const extDoorCtrl = doorControllers.find((d) => d.building.id === exitedBuilding.id);
+      // Pre-open the matching exterior sliding glass doors (front or North back door) so the student walks smoothly out!
+      const extDoorCtrl =
+        doorControllers.find(
+          (d) => d.building.id === exitedBuilding.id && d.entrySide === savedExteriorPos.entrySide
+        ) || doorControllers.find((d) => d.building.id === exitedBuilding.id);
       if (extDoorCtrl) {
         extDoorCtrl.isOpen = true;
         extDoorCtrl.openAmount = 1.0;
@@ -13392,12 +14633,13 @@ export function EraVerse() {
         extDoorCtrl.rightDoor.position.x = extDoorCtrl.rightClosedX + slideOffset;
       }
 
+      const exitDir = savedExteriorPos.outDir || exitedBuilding.frontDir;
       playerState.x = savedExteriorPos.x;
       playerState.y = 0;
       playerState.z = savedExteriorPos.z;
       playerState.rotY = savedExteriorPos.rotY;
       playerState.vx = 0;
-      playerState.vz = exitedBuilding.frontDir * 3.8; // Gentle walk-out momentum onto the campus promenade
+      playerState.vz = exitDir * 3.8; // Gentle walk-out momentum onto the campus promenade or North walkway
       playerState.vy = 0;
       camState.yaw = savedExteriorPos.rotY === 0 ? Math.PI : 0;
       camState.distance = 13.5;
@@ -13416,9 +14658,9 @@ export function EraVerse() {
       );
       camera.fov = 59.5;
       camera.updateProjectionMatrix();
-      camera.lookAt(playerState.x, playerState.y + 1.85, playerState.z + exitedBuilding.frontDir * 3.0);
+      camera.lookAt(playerState.x, playerState.y + 1.85, playerState.z + exitDir * 3.0);
 
-      showToast('Back on EraVerse Campus', 'Visit the Football Field & Era Tennis Court in the Sports Park!', '#2563EB');
+      showToast('Back on EraVerse Campus', 'Explore North Campus Avenue, Bike Lanes, Venues & Sports Park!', '#2563EB');
     };
 
     const teleportToBuilding = (buildingId: string) => {
@@ -13436,20 +14678,66 @@ export function EraVerse() {
       camState.yaw = b.frontDir === 1 ? 0 : Math.PI;
     };
 
+    const toggleSharedBike = (rack?: BikeShareRackSpec | null) => {
+      soundEngine.playUiClick();
+      if (sharedBikeColorRef.current) {
+        sharedBikeColorRef.current = null;
+        setSharedBikeColor(null);
+        gameActionsRef.current?.applyAvatarAppearance(playerProfileRef.current);
+        showToast('🚲 Bike Parked', 'You dismounted the Campus Bike-Share bicycle.', '#059669');
+        return;
+      }
+      const chosenColor = rack?.bikeColor || '#10b981';
+      sharedBikeColorRef.current = chosenColor;
+      setSharedBikeColor(chosenColor);
+      gameActionsRef.current?.applyAvatarAppearance({
+        ...playerProfileRef.current,
+        vehicleType: 'bike',
+        bikeColor: chosenColor
+      } as any);
+      showToast(
+        '🚲 Riding Campus Bike!',
+        'Cruise along the green North Avenue Bike Lane — press [E] or tap Dismount anytime.',
+        '#10B981'
+      );
+    };
+
     gameActionsRef.current = {
       teleportToBuilding,
       enterBuildingInterior,
       exitBuildingInterior,
+      toggleSharedBike,
       sitAtClassroomDesk,
       standUpFromDesk,
+      startNewBookshopVocabSession: () => startNewBookshopVocabSession(true),
+      toggleBookshopHint,
+      speakCurrentBookshopWord,
       applyAvatarAppearance: (prof) => {
         const oldPos = playerRig.root.position.clone();
         const oldRot = playerRig.root.rotation.y;
+        const oldHipsY = playerRig.hipsGroup.position.y;
+        const oldBodyPosY = playerRig.bodyGroup.position.y;
+        const oldBodyRot = playerRig.bodyGroup.rotation.clone();
+        const oldLeftLegRot = playerRig.leftLeg.rotation.clone();
+        const oldRightLegRot = playerRig.rightLeg.rotation.clone();
+        const oldLeftArmRot = playerRig.leftArm.rotation.clone();
+        const oldRightArmRot = playerRig.rightArm.rotation.clone();
+        const oldHeadRot = playerRig.headGroup ? playerRig.headGroup.rotation.clone() : null;
         const wasPoleVisible = playerFishingPole.group.visible;
         scene.remove(playerRig.root);
         playerRig = buildCharacterAvatar({ ...prof, hideNameplate: true });
         playerRig.root.position.copy(oldPos);
         playerRig.root.rotation.y = oldRot;
+        playerRig.hipsGroup.position.y = oldHipsY;
+        playerRig.bodyGroup.position.y = oldBodyPosY;
+        playerRig.bodyGroup.rotation.copy(oldBodyRot);
+        playerRig.leftLeg.rotation.copy(oldLeftLegRot);
+        playerRig.rightLeg.rotation.copy(oldRightLegRot);
+        playerRig.leftArm.rotation.copy(oldLeftArmRot);
+        playerRig.rightArm.rotation.copy(oldRightArmRot);
+        if (playerRig.headGroup && oldHeadRot) {
+          playerRig.headGroup.rotation.copy(oldHeadRot);
+        }
         playerFishingPole = createPlayerFishingPoleMesh();
         playerFishingPole.group.visible = wasPoleVisible;
         playerRig.rightArm.add(playerFishingPole.group);
@@ -13520,12 +14808,12 @@ export function EraVerse() {
           return;
         }
         if (landmarkId === 'sports_football') {
-          playerState.x = 78;
+          playerState.x = PITCH_CENTER.x - 9.0;
           playerState.y = 0;
-          playerState.z = 25;
+          playerState.z = PITCH_CENTER.z;
           playerState.vy = 0;
-          playerState.rotY = 0;
-          camState.yaw = Math.PI;
+          playerState.rotY = Math.PI / 2;
+          camState.yaw = -Math.PI / 2;
           return;
         }
         if (landmarkId === 'mega_stadium') {
@@ -13608,28 +14896,117 @@ export function EraVerse() {
         soundEngine.playBallKick();
         if (!activeInteriorBuilding) {
           const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          if (distToBall < 4.5) {
-            // Aim shot toward the facing direction (or North Goal if facing North)
+          if (soccerBallState.possessor === 'player' || distToBall < 4.4) {
             const faceX = Math.sin(playerState.rotY);
             const faceZ = Math.cos(playerState.rotY);
             const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
             const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
-            const shotX = faceX * 0.65 + toBallX * 0.35;
-            const shotZ = faceZ * 0.65 + toBallZ * 0.35;
+            let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.72 + toBallX * 0.28;
+            let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.72 + toBallZ * 0.28;
+            // Subtle corner aim-assist when shooting toward East Goal
+            if (shotX > 0.7 && soccerBallState.x > PITCH_CENTER.x - 10) {
+              const openCornerZ =
+                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.35 : PITCH_CENTER.z + 2.35;
+              const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
+              const toGoalZ = openCornerZ - soccerBallState.z;
+              const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
+              shotX = shotX * 0.78 + (toGoalX / gLen) * 0.22;
+              shotZ = shotZ * 0.78 + (toGoalZ / gLen) * 0.22;
+            }
             const norm = Math.hypot(shotX, shotZ) || 1;
-            soccerBallState.vx = (shotX / norm) * 24.5;
-            soccerBallState.vz = (shotZ / norm) * 24.5;
-            soccerBallState.vy = 7.4;
-            showToast('Power Kick! ⚽', 'Blasted the football downfield!', '#16A34A');
+            const steer = (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+            soccerBallState.possessor = 'none';
+            soccerBallState.dribbleCooldown = 0.34;
+            soccerBallState.lastTouchBy = 'player';
+            soccerBallState.vx = (shotX / norm) * 23.0;
+            soccerBallState.vz = (shotZ / norm) * 23.0;
+            soccerBallState.vy = 4.2;
+            soccerBallState.spinY = steer * 3.2;
+            showToast('Driven Shot! ⚽', 'Hold KICK (F) to charge curving top-corner strikes!', '#16A34A');
           }
         }
       },
+      startKickCharge: () => {
+        if (activeInteriorBuilding) return;
+        shotChargeActive = true;
+        shotChargeValue = Math.max(shotChargeValue, 0.1);
+        lastHudShotPower = 10;
+        setFootballShotPower(10);
+      },
+      releaseKickCharge: () => {
+        const power = Math.min(1, Math.max(0.08, shotChargeValue));
+        shotChargeActive = false;
+        shotChargeValue = 0;
+        if (lastHudShotPower !== 0) {
+          lastHudShotPower = 0;
+          setFootballShotPower(0);
+        }
+        playerState.kickTimer = 0.45;
+        soundEngine.playBallKick();
+        if (!activeInteriorBuilding) {
+          const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
+          if (soccerBallState.possessor === 'player' || distToBall < 4.5) {
+            const faceX = Math.sin(playerState.rotY);
+            const faceZ = Math.cos(playerState.rotY);
+            const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
+            const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
+            let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.78 + toBallX * 0.22;
+            let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.78 + toBallZ * 0.22;
+            if (shotX > 0.68 && soccerBallState.x > PITCH_CENTER.x - 12) {
+              const openCornerZ =
+                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.45 : PITCH_CENTER.z + 2.45;
+              const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
+              const toGoalZ = openCornerZ - soccerBallState.z;
+              const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
+              shotX = shotX * 0.76 + (toGoalX / gLen) * 0.24;
+              shotZ = shotZ * 0.76 + (toGoalZ / gLen) * 0.24;
+            }
+            const norm = Math.hypot(shotX, shotZ) || 1;
+            const steer = (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+            const strikeSpeed = 19.0 + power * 14.5;
+            const strikeLift = 2.4 + power * 7.2;
+            soccerBallState.possessor = 'none';
+            soccerBallState.dribbleCooldown = 0.36;
+            soccerBallState.lastTouchBy = 'player';
+            soccerBallState.vx = (shotX / norm) * strikeSpeed;
+            soccerBallState.vz = (shotZ / norm) * strikeSpeed;
+            soccerBallState.vy = strikeLift;
+            soccerBallState.spinY = steer * (2.6 + power * 4.8);
+            if (power >= 0.72) {
+              showToast('Rocket Power Strike! 🚀⚽', `${Math.round(power * 100)}% power shot fired toward goal!`, '#F59E0B');
+            }
+          }
+        }
+      },
+      resetFootballMatch: () => {
+        soccerBallState.x = PITCH_CENTER.x;
+        soccerBallState.y = 1.8;
+        soccerBallState.z = PITCH_CENTER.z;
+        soccerBallState.vx = 0;
+        soccerBallState.vy = 0;
+        soccerBallState.vz = 0;
+        soccerBallState.spinY = 0;
+        soccerBallState.possessor = 'none';
+        soccerBallState.dribbleCooldown = 0;
+        soccerBallState.pendingKickoffReset = false;
+        soccerBallState.kickoffResetTimer = 0;
+        shotChargeActive = false;
+        shotChargeValue = 0;
+        lastHudShotPower = 0;
+        playerGoalStreak = 0;
+        setFootballShotPower(0);
+        setFootballGoals(0);
+        setAiFootballGoals(0);
+        setFootballStreak(0);
+        soundEngine.playUiClick();
+        showToast('Match Reset! ⚽', 'Ball dropped at the center spot for kickoff!', '#16A34A');
+      },
       triggerHit: () => {
         playerState.hitTimer = 0.42;
-        soundEngine.playTennisHit(true);
         if (!activeInteriorBuilding) {
           const distTennis = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
-          if (distTennis < 6.8) {
+          if (lastDetectedSportsZone !== 'football' && distTennis < 6.8) {
+            soundEngine.playTennisHit(true);
             pickleBallState.vz = -Math.abs(pickleBallState.vz) * 1.15 - 2.5;
             pickleBallState.vx = (Math.random() - 0.5) * 7.5;
             pickleBallState.phase = 0.35;
@@ -13638,12 +15015,23 @@ export function EraVerse() {
             showToast('Tennis Ace Return! 🎾 +30 XP', 'Crushed the forehand winner past the net!', '#10B981');
             tennisScoreCooldown = 1.0;
           } else {
-            // Also allow hitting soccer ball if right next to it
+            // Lofted Chip / Lob Pass on the Football Pitch (beats a rushing goalkeeper!)
             const distSoccer = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-            if (distSoccer < 3.4) {
-              soccerBallState.vx = Math.sin(playerState.rotY) * 18;
-              soccerBallState.vz = Math.cos(playerState.rotY) * 18;
-              soccerBallState.vy = 6.0;
+            if (soccerBallState.possessor === 'player' || distSoccer < 4.2) {
+              soundEngine.playBallKick();
+              const faceX = Math.sin(playerState.rotY);
+              const faceZ = Math.cos(playerState.rotY);
+              const steer = (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+              soccerBallState.possessor = 'none';
+              soccerBallState.dribbleCooldown = 0.36;
+              soccerBallState.lastTouchBy = 'player';
+              soccerBallState.vx = faceX * 15.8;
+              soccerBallState.vz = faceZ * 15.8;
+              soccerBallState.vy = 11.4;
+              soccerBallState.spinY = steer * 2.8;
+              showToast('Lofted Chip Pass! ⚽', 'Arcing chip shot over the defense!', '#10B981');
+            } else {
+              soundEngine.playTennisHit(true);
             }
           }
         }
@@ -13935,7 +15323,6 @@ export function EraVerse() {
       },
       reelInFish: () => {
         if (fishingSimState.phase !== 'bite_ready' && fishingSimState.phase !== 'bobbing') return;
-        soundEngine.playCrystalCollect();
         fishingSimState.phase = 'reeling_in';
         fishingSimState.timer = 0;
         fishingSimState.splashTimer = 0.55;
@@ -13974,8 +15361,11 @@ export function EraVerse() {
         }
 
         // Deduct $5 Era Dollars at the Ticket Booth (Free/Unlimited for Admin Teacher Jan)
-        soundEngine.playCrystalCollect();
-        awardPlayerCurrencyRef.current(-5, 0, 0);
+        soundEngine.playUiClick();
+        awardPlayerCurrencyRef.current(-5, 0, 0, {
+          source: 'Summit Cable Car',
+          reason: 'Purchased Summit Cable Car ride ticket'
+        });
         hasCableCarTicketRef.current = true;
         setHasCableCarTicket(true);
 
@@ -14033,7 +15423,10 @@ export function EraVerse() {
               return;
             }
             // Auto-deduct $5 Era Dollars at the Ticket Booth Turnstile for the ride UP
-            awardPlayerCurrencyRef.current(-5, 0, 0);
+            awardPlayerCurrencyRef.current(-5, 0, 0, {
+              source: 'Summit Cable Car',
+              reason: 'Summit Cable Car turnstile fare'
+            });
           }
         }
 
@@ -14230,7 +15623,13 @@ export function EraVerse() {
         gameActionsRef.current?.toggleCrouch();
       } else if (code === 'KeyF') {
         e.preventDefault();
-        gameActionsRef.current?.triggerKick();
+        if (lastDetectedSportsZone === 'football') {
+          if (!e.repeat) {
+            gameActionsRef.current?.startKickCharge();
+          }
+        } else {
+          gameActionsRef.current?.triggerKick();
+        }
       } else if (code === 'KeyG') {
         e.preventDefault();
         gameActionsRef.current?.triggerHit();
@@ -14398,17 +15797,33 @@ export function EraVerse() {
             }
             return;
           }
-          let closestB: BuildingZone | null = null;
+          // Check nearest front or North back door across all campus buildings & North venues
+          let closestDoor: AnimatedDoorController | null = null;
           let minD = 6.5;
-          BUILDINGS.forEach((b) => {
-            const d = Math.hypot(playerState.x - b.doorX, playerState.z - b.doorZ);
+          doorControllers.forEach((dc) => {
+            const d = Math.hypot(playerState.x - dc.doorX, playerState.z - dc.doorZ);
             if (d < minD) {
               minD = d;
-              closestB = b;
+              closestDoor = dc;
             }
           });
-          if (closestB) {
-            enterBuildingInterior(closestB);
+          if (closestDoor) {
+            const chosen = closestDoor as AnimatedDoorController;
+            enterBuildingInterior(chosen.building, chosen.entrySide);
+            return;
+          }
+          // Check Campus Bike-Share Docking Racks (Mount / Park Rideable Bike)
+          let closestRack: BikeShareRackSpec | null = null;
+          let minRackD = 5.0;
+          NORTH_BIKE_SHARE_RACKS.forEach((r) => {
+            const d = Math.hypot(playerState.x - r.x, playerState.z - r.z);
+            if (d < minRackD) {
+              minRackD = d;
+              closestRack = r;
+            }
+          });
+          if (closestRack || sharedBikeColorRef.current) {
+            toggleSharedBike(closestRack);
           }
         }
       } else if (code === 'KeyT') {
@@ -14430,6 +15845,8 @@ export function EraVerse() {
       keys[e.code] = false;
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         playerState.sprinting = false;
+      } else if (e.code === 'KeyF' && shotChargeActive) {
+        gameActionsRef.current?.releaseKickCharge();
       }
     };
 
@@ -14488,6 +15905,14 @@ export function EraVerse() {
             const hitData = hits[0].object.userData;
             if (hitData.isExitDoor) {
               exitBuildingInterior();
+            } else if (hitData.isEraBankTerminal) {
+              soundEngine.playUiClick();
+              setBankWalletInitialTab('overview');
+              setShowBankWalletModal(true);
+            } else if (hitData.isBookshopVocabItem && hitData.vocabId) {
+              handleBookshopObjectClick(hitData.vocabId);
+            } else if (hitData.isBookshopStaff) {
+              handleBookshopStaffClick();
             } else if (hitData.isClassroomDesk) {
               sitAtClassroomDesk({
                 seatX: hitData.seatX,
@@ -14558,7 +15983,11 @@ export function EraVerse() {
             const bId = hitUserData?.buildingId;
             const foundB = BUILDINGS.find((item) => item.id === bId);
             if (foundB) {
-              enterBuildingInterior(foundB);
+              const explicitSide = hitUserData?.entrySide as 'front' | 'back' | undefined;
+              const clickedEntrySide: 'front' | 'back' =
+                explicitSide ||
+                (foundB.hasBackDoor && (bHits[0].point.z - foundB.z) * foundB.frontDir < 0 ? 'back' : 'front');
+              enterBuildingInterior(foundB, clickedEntrySide);
             }
           } else if (clickedCharacterRef.current) {
             setClickedCharacter(null);
@@ -14653,6 +16082,8 @@ export function EraVerse() {
       boardKey: '' as string,
       deskKey: '' as string,
       buildingId: '' as string,
+      buildingSide: 'front' as 'front' | 'back',
+      bikeRackId: '' as string,
       nearFishing: false,
       cableStation: null as 'base' | 'summit' | null,
       nearTelescope: false,
@@ -14768,14 +16199,14 @@ export function EraVerse() {
         });
       }
 
-      // AUTOMATIC SLIDING DOORS (Exterior & Interior Exit Door)
+      // AUTOMATIC SLIDING DOORS (Exterior Front & North Back Doors + Interior Exit Door)
       if (!activeInteriorBuilding) {
         doorControllers.forEach((dc) => {
-          const distPlayer = Math.hypot(playerState.x - dc.building.doorX, playerState.z - dc.building.doorZ);
+          const distPlayer = Math.hypot(playerState.x - dc.doorX, playerState.z - dc.doorZ);
           let distNpc = 999;
           for (const npc of npcActors) {
             if (!npc.rig.root.visible) continue;
-            const d = Math.hypot(npc.rig.root.position.x - dc.building.doorX, npc.rig.root.position.z - dc.building.doorZ);
+            const d = Math.hypot(npc.rig.root.position.x - dc.doorX, npc.rig.root.position.z - dc.doorZ);
             if (d < distNpc) distNpc = d;
           }
 
@@ -14797,10 +16228,10 @@ export function EraVerse() {
           if (
             doorCooldownTimer <= 0 &&
             dc.openAmount > 0.55 &&
-            Math.abs(playerState.x - dc.building.doorX) < 1.85 &&
-            Math.abs(playerState.z - dc.building.doorZ) < 1.35
+            Math.abs(playerState.x - dc.doorX) < 1.85 &&
+            Math.abs(playerState.z - dc.doorZ) < 1.35
           ) {
-            enterBuildingInterior(dc.building);
+            enterBuildingInterior(dc.building, dc.entrySide);
           }
         });
       } else if (interiorExitLeftDoor && interiorExitRightDoor) {
@@ -14850,10 +16281,20 @@ export function EraVerse() {
         setActiveEmote('none');
       }
 
+      const effectiveVehicle = sharedBikeColorRef.current ? 'bike' : playerVehicleRef.current;
+      const onGreenBikeLane =
+        !activeInteriorBuilding &&
+        effectiveVehicle === 'bike' &&
+        playerState.z > -71.0 &&
+        playerState.z < -67.4 &&
+        playerState.x > -148 &&
+        playerState.x < 46;
       const vehicleBoost =
-        playerVehicleRef.current === 'bike'
-          ? 1.55
-          : playerVehicleRef.current === 'skateboard'
+        effectiveVehicle === 'bike'
+          ? onGreenBikeLane
+            ? 1.72
+            : 1.55
+          : effectiveVehicle === 'skateboard'
           ? 1.35
           : 1.0;
       const baseSpeed = (playerState.isCrouching ? 5.6 : playerState.sprinting ? 15.2 : 10.2) * vehicleBoost;
@@ -15015,7 +16456,11 @@ export function EraVerse() {
               const curSq = (playerState.x - px) * (playerState.x - px) + (playerState.z - pz) * (playerState.z - pz);
               if (dSq < minDSq && dSq < curSq) return true;
             }
-            const specialRigs = [pickleOpponentRig.root.position, footballKeeperRig.root.position];
+            const specialRigs = [
+              pickleOpponentRig.root.position,
+              footballKeeperRig.root.position,
+              allyKeeperRig.root.position
+            ];
             for (const sp of specialRigs) {
               const dSq = (tx - sp.x) * (tx - sp.x) + (tz - sp.z) * (tz - sp.z);
               const curSq = (playerState.x - sp.x) * (playerState.x - sp.x) + (playerState.z - sp.z) * (playerState.z - sp.z);
@@ -15028,7 +16473,7 @@ export function EraVerse() {
           if (!blockedZ && checkExteriorPersonHit(playerState.x, nextZ)) blockedZ = true;
 
           if (!blockedX) playerState.x = Math.max(-158, Math.min(161, nextX));
-          if (!blockedZ) playerState.z = Math.max(-106, Math.min(170, nextZ));
+          if (!blockedZ) playerState.z = Math.max(-142, Math.min(170, nextZ));
         }
 
         playerState.walkCycle += dt * (speedNow * 1.12);
@@ -15152,56 +16597,55 @@ export function EraVerse() {
       playerRig.bodyGroup.rotation.x = playerState.crouchLerp * 0.24 + playerState.bodyLeanX;
       playerRig.bodyGroup.rotation.z = playerState.bodyBankZ;
       if (playerState.crouchLerp > 0.05 && speedNow <= 0.2) {
-        playerRig.leftLeg.rotation.x = -playerState.crouchLerp * 0.48;
-        playerRig.rightLeg.rotation.x = playerState.crouchLerp * 0.48;
+        playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, -playerState.crouchLerp * 0.48, 12, dt);
+        playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, playerState.crouchLerp * 0.48, 12, dt);
       }
 
-      // Active Emote Animations (Wave, Cheer, Dance, High-Five)
+      // Active Emote Animations (Wave, Cheer, Dance, High-Five) — smoothly damped to prevent sudden pose snaps
       if (playerState.emoteType !== 'none' && playerState.emoteType !== 'sit') {
         playerState.emoteTimer -= dt;
         if (playerState.emoteType === 'wave') {
-          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.45, 14, dt);
-          playerRig.rightArm.rotation.z = Math.sin(elapsed * 13) * 0.34 - 0.28;
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.45, 12, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, Math.sin(elapsed * 13) * 0.34 - 0.28, 12, dt);
           if (playerRig.headGroup) {
-            playerRig.headGroup.rotation.z = Math.sin(elapsed * 6.5) * 0.08;
+            playerRig.headGroup.rotation.z = THREE.MathUtils.damp(playerRig.headGroup.rotation.z, Math.sin(elapsed * 6.5) * 0.08, 10, dt);
           }
         } else if (playerState.emoteType === 'cheer') {
           const bounce = Math.abs(Math.sin(elapsed * 9.5));
-          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + bounce * 0.22;
-          playerRig.leftArm.rotation.x = -2.65 + Math.sin(elapsed * 11) * 0.28;
-          playerRig.rightArm.rotation.x = -2.65 + Math.cos(elapsed * 11) * 0.28;
-          playerRig.leftArm.rotation.z = 0.28;
-          playerRig.rightArm.rotation.z = -0.28;
+          playerRig.hipsGroup.position.y = THREE.MathUtils.damp(playerRig.hipsGroup.position.y, playerRig.defaultHipsY + bounce * 0.22, 12, dt);
+          playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -2.65 + Math.sin(elapsed * 11) * 0.28, 12, dt);
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.65 + Math.cos(elapsed * 11) * 0.28, 12, dt);
+          playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.28, 10, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.28, 10, dt);
           if (playerRig.headGroup) {
-            playerRig.headGroup.rotation.x = -0.14;
+            playerRig.headGroup.rotation.x = THREE.MathUtils.damp(playerRig.headGroup.rotation.x, -0.14, 10, dt);
           }
         } else if (playerState.emoteType === 'dance') {
           const groove = Math.sin(elapsed * 8.2);
           const doubleBeat = Math.abs(Math.sin(elapsed * 8.2));
-          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + doubleBeat * 0.14;
-          playerRig.bodyGroup.rotation.z = groove * 0.16;
-          playerRig.bodyGroup.rotation.y = Math.cos(elapsed * 4.1) * 0.24;
-          playerRig.leftArm.rotation.x = -1.35 + groove * 0.72;
-          playerRig.rightArm.rotation.x = -1.35 - groove * 0.72;
-          playerRig.leftArm.rotation.z = 0.38 + groove * 0.22;
-          playerRig.rightArm.rotation.z = -0.38 + groove * 0.22;
-          playerRig.leftLeg.rotation.x = groove * 0.28;
-          playerRig.rightLeg.rotation.x = -groove * 0.28;
+          playerRig.hipsGroup.position.y = THREE.MathUtils.damp(playerRig.hipsGroup.position.y, playerRig.defaultHipsY + doubleBeat * 0.14, 12, dt);
+          playerRig.bodyGroup.rotation.z = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.z, groove * 0.16, 12, dt);
+          playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, Math.cos(elapsed * 4.1) * 0.24, 10, dt);
+          playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -1.35 + groove * 0.72, 12, dt);
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -1.35 - groove * 0.72, 12, dt);
+          playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.38 + groove * 0.22, 10, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.38 + groove * 0.22, 10, dt);
+          playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, groove * 0.28, 12, dt);
+          playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -groove * 0.28, 12, dt);
           if (playerRig.headGroup) {
-            playerRig.headGroup.rotation.z = -groove * 0.12;
+            playerRig.headGroup.rotation.z = THREE.MathUtils.damp(playerRig.headGroup.rotation.z, -groove * 0.12, 10, dt);
           }
         } else if (playerState.emoteType === 'highfive') {
           const p = 1 - Math.max(0, playerState.emoteTimer) / 1.45;
           const slapArc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
-          playerRig.hipsGroup.position.y = playerRig.defaultHipsY + slapArc * 0.18;
-          playerRig.rightArm.rotation.x = -2.35 * slapArc;
-          playerRig.rightArm.rotation.z = -0.18 * slapArc;
-          playerRig.bodyGroup.rotation.x = 0.14 * slapArc;
+          playerRig.hipsGroup.position.y = THREE.MathUtils.damp(playerRig.hipsGroup.position.y, playerRig.defaultHipsY + slapArc * 0.18, 14, dt);
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.35 * slapArc, 14, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.18 * slapArc, 14, dt);
+          playerRig.bodyGroup.rotation.x = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.x, 0.14 * slapArc, 12, dt);
         }
         if (playerState.emoteTimer <= 0) {
           playerState.emoteType = 'none';
           setActiveEmote('none');
-          if (playerRig.headGroup) playerRig.headGroup.rotation.z = 0;
         }
       } else if (playerRig.headGroup) {
         playerRig.headGroup.rotation.z = THREE.MathUtils.damp(playerRig.headGroup.rotation.z, 0, 10, dt);
@@ -15210,24 +16654,24 @@ export function EraVerse() {
       // Kick leg swing animation
       if (playerState.kickTimer > 0) {
         playerState.kickTimer -= dt;
-        const kickPhase = Math.sin((playerState.kickTimer / 0.42) * Math.PI);
-        playerRig.rightLeg.rotation.x = -kickPhase * 1.35;
-        playerRig.leftArm.rotation.x = -kickPhase * 0.85;
+        const kickPhase = Math.sin((Math.max(0, playerState.kickTimer) / 0.42) * Math.PI);
+        playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -kickPhase * 1.35, 18, dt);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -kickPhase * 0.85, 16, dt);
       }
 
       // Hit / Smash arm swing animation
       if (playerState.hitTimer > 0) {
         playerState.hitTimer -= dt;
-        const hitPhase = Math.sin((playerState.hitTimer / 0.42) * Math.PI);
-        playerRig.rightArm.rotation.x = -hitPhase * 2.25;
-        playerRig.rightArm.rotation.z = -hitPhase * 0.45;
+        const hitPhase = Math.sin((Math.max(0, playerState.hitTimer) / 0.42) * Math.PI);
+        playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -hitPhase * 2.25, 18, dt);
+        playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -hitPhase * 0.45, 16, dt);
       }
 
       if (playerState.waveTimer > 0) {
         playerState.waveTimer -= dt;
         if (playerState.emoteType === 'none') {
-          playerRig.rightArm.rotation.x = -2.5;
-          playerRig.rightArm.rotation.z = Math.sin(elapsed * 14) * 0.35 - 0.3;
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.5, 12, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, Math.sin(elapsed * 14) * 0.35 - 0.3, 12, dt);
         }
       }
 
@@ -15558,10 +17002,25 @@ export function EraVerse() {
               6,
               dt
             );
-            // Friendly welcoming wave with right arm & gesture to booth with left arm
-            cableCarSim.attendantRig.rightArm.rotation.x = -2.35 + Math.sin(elapsed * 8.5) * 0.22;
-            cableCarSim.attendantRig.rightArm.rotation.z = -0.35 + Math.sin(elapsed * 11.0) * 0.28;
-            cableCarSim.attendantRig.leftArm.rotation.x = -0.55 + Math.cos(elapsed * 4.0) * 0.15;
+            // Smooth welcoming wave with right arm & gesture to booth with left arm
+            cableCarSim.attendantRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              cableCarSim.attendantRig.rightArm.rotation.x,
+              -2.35 + Math.sin(elapsed * 8.5) * 0.22,
+              8,
+              dt
+            );
+            cableCarSim.attendantRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              cableCarSim.attendantRig.rightArm.rotation.z,
+              -0.35 + Math.sin(elapsed * 11.0) * 0.28,
+              8,
+              dt
+            );
+            cableCarSim.attendantRig.leftArm.rotation.x = THREE.MathUtils.damp(
+              cableCarSim.attendantRig.leftArm.rotation.x,
+              -0.55 + Math.cos(elapsed * 4.0) * 0.15,
+              8,
+              dt
+            );
 
             cableCarSim.clerkSpeechTimer -= dt;
             if (cableCarSim.clerkSpeechTimer <= 0 && cableCarSim.phase === 'idle') {
@@ -15618,8 +17077,18 @@ export function EraVerse() {
               6,
               dt
             );
-            cableCarSim.baristaRig.rightArm.rotation.x = -2.2 + Math.sin(elapsed * 9.0) * 0.2;
-            cableCarSim.baristaRig.rightArm.rotation.z = -0.3 + Math.sin(elapsed * 10.5) * 0.24;
+            cableCarSim.baristaRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.rightArm.rotation.x,
+              -2.2 + Math.sin(elapsed * 9.0) * 0.2,
+              8,
+              dt
+            );
+            cableCarSim.baristaRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.rightArm.rotation.z,
+              -0.3 + Math.sin(elapsed * 10.5) * 0.24,
+              8,
+              dt
+            );
 
             cableCarSim.baristaSpeechTimer -= dt;
             if (cableCarSim.baristaSpeechTimer <= 0) {
@@ -15644,8 +17113,18 @@ export function EraVerse() {
               4,
               dt
             );
-            cableCarSim.baristaRig.rightArm.rotation.x = -0.5 + Math.sin(elapsed * 3.0) * 0.15;
-            cableCarSim.baristaRig.rightArm.rotation.z = 0;
+            cableCarSim.baristaRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.rightArm.rotation.x,
+              -0.5 + Math.sin(elapsed * 3.0) * 0.15,
+              6,
+              dt
+            );
+            cableCarSim.baristaRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              cableCarSim.baristaRig.rightArm.rotation.z,
+              0,
+              6,
+              dt
+            );
             cableCarSim.baristaSpeechTimer = Math.min(cableCarSim.baristaSpeechTimer, 1.2);
           }
         }
@@ -15986,11 +17465,11 @@ export function EraVerse() {
       playerRig.root.position.set(playerState.x, playerState.y, playerState.z);
       playerRig.root.rotation.y = playerState.rotY;
 
-      // Detect whether player is in Football Field or Era Tennis Court
+      // Detect whether player is on the Relocated Beachside Football Pitch or Era Tennis Court
       if (!activeInteriorBuilding) {
         const inFootball =
-          Math.abs(playerState.x - PITCH_CENTER.x) < PITCH_W / 2 + 5 &&
-          Math.abs(playerState.z - PITCH_CENTER.z) < PITCH_L / 2 + 5;
+          Math.abs(playerState.x - PITCH_CENTER.x) < PITCH_HALF_L + 5.5 &&
+          Math.abs(playerState.z - PITCH_CENTER.z) < PITCH_HALF_W + 5.5;
         const inTennis =
           Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 4.0 &&
           Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 4.0;
@@ -16001,7 +17480,13 @@ export function EraVerse() {
           : null;
         if (nextZone !== lastDetectedSportsZone) {
           lastDetectedSportsZone = nextZone;
-          setInSportsZone(nextZone);
+          setInSportsZone(nextZone ?? 'none');
+          if (nextZone !== 'football' && shotChargeActive) {
+            shotChargeActive = false;
+            shotChargeValue = 0;
+            lastHudShotPower = 0;
+            setFootballShotPower(0);
+          }
         }
 
         // Animate Mega Battle Stadium Arena next to Era Tennis Court & trigger AI battle on walk-in
@@ -16035,141 +17520,427 @@ export function EraVerse() {
       }
 
       // ============================================================================
-      // SPORTS PARK SIMULATION: PLAYABLE FOOTBALL MATCH & PICKLEBALL RALLY
+      // SPORTS PARK SIMULATION: UPGRADED BEACHSIDE FOOTBALL MATCH & TENNIS RALLY
       // ============================================================================
       if (!activeInteriorBuilding) {
-        // 1. Football Physics, Dribbling & AI Goalkeeper (Keeper Max)
-        const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-        if (distToBall < 1.68 && playerState.y < 1.8) {
-          const kickDirX = (soccerBallState.x - playerState.x) / Math.max(0.2, distToBall);
-          const kickDirZ = (soccerBallState.z - playerState.z) / Math.max(0.2, distToBall);
-          const isPowerKick = playerState.kickTimer > 0;
-          const kickPower = isPowerKick ? 24.0 : Math.max(11.5, speedNow * 1.45);
-          soccerBallState.vx = kickDirX * kickPower;
-          soccerBallState.vz = kickDirZ * kickPower;
-          soccerBallState.vy = isPowerKick ? 7.0 : 3.6;
-          soundEngine.playBallKick();
-        }
+        if (soccerBallState.dribbleCooldown > 0) soccerBallState.dribbleCooldown -= dt;
+        if (keeperMaxSaveCooldown > 0) keeperMaxSaveCooldown -= dt;
+        if (allyKeeperSaveCooldown > 0) allyKeeperSaveCooldown -= dt;
+        if (woodworkToastCooldown > 0) woodworkToastCooldown -= dt;
 
-        // AI Goalkeeper (Keeper Max) patrols the North Goal line and dives to save or counter-kick!
-        const northGoalZ = PITCH_CENTER.z - PITCH_HALF_L + 1.35;
-        const keeperTargetX = THREE.MathUtils.clamp(
-          soccerBallState.x,
-          PITCH_CENTER.x - (GOAL_WIDTH / 2 - 0.4),
-          PITCH_CENTER.x + (GOAL_WIDTH / 2 - 0.4)
-        );
-        footballKeeperRig.root.position.x = THREE.MathUtils.damp(
-          footballKeeperRig.root.position.x,
-          keeperTargetX,
-          5.2,
-          dt
-        );
-        footballKeeperRig.root.position.z = northGoalZ;
-        footballKeeperRig.leftLeg.rotation.x = Math.sin(elapsed * 6) * 0.25;
-        footballKeeperRig.rightLeg.rotation.x = -Math.sin(elapsed * 6) * 0.25;
-
-        const distKeeperToBall = Math.hypot(
-          footballKeeperRig.root.position.x - soccerBallState.x,
-          footballKeeperRig.root.position.z - soccerBallState.z
-        );
-        if (distKeeperToBall < 1.45 && soccerBallState.y < 2.3 && soccerBallState.vz < 0) {
-          // Keeper Max blocks and counter-attacks toward South Goal!
-          soccerBallState.vz = 17.5 + Math.random() * 5;
-          soccerBallState.vx = (Math.random() - 0.5) * 10;
-          soccerBallState.vy = 5.5;
-          soundEngine.playBallKick();
-          showToast('Saved by Keeper Max! 🧤', 'Use KICK (F) from an angle to beat the goalkeeper!', '#F59E0B');
-        }
-
-        soccerBallState.vy -= 18 * dt;
-        soccerBallState.x += soccerBallState.vx * dt;
-        soccerBallState.y += soccerBallState.vy * dt;
-        soccerBallState.z += soccerBallState.vz * dt;
-
-        if (soccerBallState.y <= SOCCER_BALL_RADIUS) {
-          soccerBallState.y = SOCCER_BALL_RADIUS;
-          if (Math.abs(soccerBallState.vy) > 1.5) {
-            soccerBallState.vy = -soccerBallState.vy * 0.55;
-          } else {
-            soccerBallState.vy = 0;
+        // Shot power charge progression while holding F or KICK button
+        if (shotChargeActive) {
+          shotChargeValue = Math.min(1, shotChargeValue + dt / 0.85);
+          const pct = Math.round(shotChargeValue * 25) * 4;
+          if (pct !== lastHudShotPower) {
+            lastHudShotPower = pct;
+            setFootballShotPower(pct);
           }
         }
 
-        // Turf rolling friction
-        soccerBallState.vx *= Math.pow(0.22, dt);
-        soccerBallState.vz *= Math.pow(0.22, dt);
-
-        // Keep ball near pitch bounds & check for GOAL!
-        const minPitchX = PITCH_CENTER.x - PITCH_HALF_W;
-        const maxPitchX = PITCH_CENTER.x + PITCH_HALF_W;
-        const minPitchZ = PITCH_CENTER.z - PITCH_HALF_L;
-        const maxPitchZ = PITCH_CENTER.z + PITCH_HALF_L;
-
-        if (soccerBallState.x < minPitchX) {
-          soccerBallState.x = minPitchX;
-          soccerBallState.vx = Math.abs(soccerBallState.vx) * 0.7;
-        }
-        if (soccerBallState.x > maxPitchX) {
-          soccerBallState.x = maxPitchX;
-          soccerBallState.vx = -Math.abs(soccerBallState.vx) * 0.7;
-        }
-
-        // Check Goal Scored (Within goalposts at North/South ends)
-        if (Math.abs(soccerBallState.x - PITCH_CENTER.x) < GOAL_WIDTH / 2 && keeperGoalCooldown <= 0) {
-          if (soccerBallState.z < minPitchZ + 1.2) {
-            // Player scored in North Goal past Keeper Max!
-            keeperGoalCooldown = 1.8;
-            soundEngine.playGoalCheer();
-            setFootballGoals((g) => g + 1);
-            if (footballGoalNets[0]) {
-              footballGoalNets[0].userData.rippleIntensity = 1.0;
-            }
-            awardPlayerCurrencyRef.current(40, 25, 100);
-            showToast('GOOOOAL! ⚽ +25 💎 Gems & +$40 💵!', 'You beat Keeper Max in Era Football Club!', '#16A34A');
+        // Delayed smooth kickoff reset after goal celebration
+        if (soccerBallState.pendingKickoffReset) {
+          soccerBallState.kickoffResetTimer -= dt;
+          if (soccerBallState.kickoffResetTimer <= 0) {
+            soccerBallState.pendingKickoffReset = false;
             soccerBallState.x = PITCH_CENTER.x;
-            soccerBallState.y = 2.0;
+            soccerBallState.y = 1.9;
             soccerBallState.z = PITCH_CENTER.z;
             soccerBallState.vx = 0;
             soccerBallState.vy = 0;
             soccerBallState.vz = 0;
-          } else if (soccerBallState.z > maxPitchZ - 1.2) {
-            // South goal scored!
-            keeperGoalCooldown = 1.8;
+            soccerBallState.spinY = 0;
+            soccerBallState.possessor = 'none';
+          }
+        }
+
+        // 1. Close-Control Dribbling, Jumping Headers & Free-Ball Physics
+        const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
+        if (!soccerBallState.pendingKickoffReset) {
+          // Jumping aerial header
+          if (
+            !playerState.isGrounded &&
+            playerState.y > 0.35 &&
+            distToBall < 1.65 &&
+            Math.abs(soccerBallState.y - (playerState.y + 1.55)) < 1.15 &&
+            soccerBallState.dribbleCooldown <= 0
+          ) {
+            const faceX = Math.sin(playerState.rotY);
+            const faceZ = Math.cos(playerState.rotY);
+            soccerBallState.possessor = 'none';
+            soccerBallState.dribbleCooldown = 0.42;
+            soccerBallState.lastTouchBy = 'player';
+            soccerBallState.vx = faceX * 22.0;
+            soccerBallState.vz = faceZ * 22.0;
+            soccerBallState.vy = 4.4;
+            soccerBallState.spinY = 0;
+            soundEngine.playBallKick();
+            showToast('Jumping Header! ⚽', 'Directed the aerial ball cleanly toward goal!', '#10B981');
+          } else if (
+            soccerBallState.possessor !== 'player' &&
+            soccerBallState.dribbleCooldown <= 0 &&
+            distToBall < 1.55 &&
+            soccerBallState.y < 1.25
+          ) {
+            // Smooth magnetic close-control dribble pickup!
+            soccerBallState.possessor = 'player';
+            soccerBallState.lastTouchBy = 'player';
+            soccerBallState.spinY = 0;
+          }
+        }
+
+        if (soccerBallState.possessor === 'player') {
+          if (distToBall > 2.75 || lastDetectedSportsZone !== 'football' || soccerBallState.pendingKickoffReset) {
+            soccerBallState.possessor = 'none';
+          } else {
+            const faceX = Math.sin(playerState.rotY);
+            const faceZ = Math.cos(playerState.rotY);
+            const dribbleDist = playerState.sprinting ? 1.32 : 1.04;
+            const targetBallX = THREE.MathUtils.clamp(
+              playerState.x + faceX * dribbleDist,
+              PITCH_CENTER.x - PITCH_HALF_L + 0.55,
+              PITCH_CENTER.x + PITCH_HALF_L - 0.55
+            );
+            const targetBallZ = THREE.MathUtils.clamp(
+              playerState.z + faceZ * dribbleDist,
+              PITCH_CENTER.z - PITCH_HALF_W + 0.55,
+              PITCH_CENTER.z + PITCH_HALF_W - 0.55
+            );
+            const prevBx = soccerBallState.x;
+            const prevBz = soccerBallState.z;
+            soccerBallState.x = THREE.MathUtils.damp(soccerBallState.x, targetBallX, 16, dt);
+            soccerBallState.z = THREE.MathUtils.damp(soccerBallState.z, targetBallZ, 16, dt);
+            soccerBallState.y = SOCCER_BALL_RADIUS + Math.abs(Math.sin(elapsed * 14)) * (speedNow > 1.2 ? 0.08 : 0.0);
+            const safeDt = Math.max(0.008, dt);
+            soccerBallState.vx = (soccerBallState.x - prevBx) / safeDt;
+            soccerBallState.vz = (soccerBallState.z - prevBz) / safeDt;
+            soccerBallState.vy = 0;
+          }
+        } else {
+          // Free-ball flight & turf physics with Magnus curve spin
+          if (Math.abs(soccerBallState.spinY) > 0.05) {
+            const magAx = -soccerBallState.vz * soccerBallState.spinY * 0.16;
+            const magAz = soccerBallState.vx * soccerBallState.spinY * 0.16;
+            soccerBallState.vx += magAx * dt;
+            soccerBallState.vz += magAz * dt;
+            soccerBallState.spinY *= Math.pow(0.45, dt);
+          }
+
+          soccerBallState.vy -= 18.5 * dt;
+          soccerBallState.x += soccerBallState.vx * dt;
+          soccerBallState.y += soccerBallState.vy * dt;
+          soccerBallState.z += soccerBallState.vz * dt;
+
+          const onTurf = soccerBallState.y <= SOCCER_BALL_RADIUS + 0.02;
+          if (soccerBallState.y <= SOCCER_BALL_RADIUS) {
+            soccerBallState.y = SOCCER_BALL_RADIUS;
+            if (Math.abs(soccerBallState.vy) > 1.45) {
+              soccerBallState.vy = -soccerBallState.vy * 0.56;
+            } else {
+              soccerBallState.vy = 0;
+            }
+          }
+
+          // Realistic drag: light air resistance aloft, natural grass rolling friction on turf
+          const dragPow = onTurf ? 0.28 : 0.84;
+          soccerBallState.vx *= Math.pow(dragPow, dt);
+          soccerBallState.vz *= Math.pow(dragPow, dt);
+        }
+
+        // 2. Predictive Diving AI Goalkeepers (Keeper Max at East Goal, Ally Keeper Sam at West Goal)
+        const minPitchX = PITCH_CENTER.x - PITCH_HALF_L;
+        const maxPitchX = PITCH_CENTER.x + PITCH_HALF_L;
+        const minPitchZ = PITCH_CENTER.z - PITCH_HALF_W;
+        const maxPitchZ = PITCH_CENTER.z + PITCH_HALF_W;
+
+        const updateGoalkeeper = (
+          rig: ReturnType<typeof buildCharacterAvatar>,
+          goalX: number,
+          defendDirX: number, // -1 for East Goal (Keeper Max faces West), +1 for West Goal (Keeper Sam faces East)
+          isEnemyKeeper: boolean
+        ) => {
+          const lineX = goalX + defendDirX * 1.35;
+          const ballApproaching = defendDirX === -1 ? soccerBallState.vx > 2.2 : soccerBallState.vx < -2.2;
+          let targetZ = PITCH_CENTER.z;
+          if (ballApproaching && !soccerBallState.pendingKickoffReset) {
+            const distToLine = Math.abs(lineX - soccerBallState.x);
+            const tIntercept = Math.min(1.1, distToLine / Math.max(2.0, Math.abs(soccerBallState.vx)));
+            targetZ = soccerBallState.z + soccerBallState.vz * tIntercept * 0.72;
+          } else {
+            targetZ = PITCH_CENTER.z + (soccerBallState.z - PITCH_CENTER.z) * 0.35;
+          }
+          targetZ = THREE.MathUtils.clamp(
+            targetZ,
+            PITCH_CENTER.z - (GOAL_WIDTH / 2 - 0.55),
+            PITCH_CENTER.z + (GOAL_WIDTH / 2 - 0.55)
+          );
+
+          const maxMoveSpeed = isEnemyKeeper ? 4.35 : 4.6;
+          const dzKeeper = targetZ - rig.root.position.z;
+          const stepZ = THREE.MathUtils.clamp(dzKeeper, -maxMoveSpeed * dt, maxMoveSpeed * dt);
+          rig.root.position.z += stepZ;
+          rig.root.position.x = lineX;
+          rig.root.rotation.y = defendDirX === -1 ? -Math.PI / 2 : Math.PI / 2;
+
+          let diveTimer = isEnemyKeeper ? keeperMaxDiveTimer : allyKeeperDiveTimer;
+          let diveDir = isEnemyKeeper ? keeperMaxDiveDir : allyKeeperDiveDir;
+          let saveCd = isEnemyKeeper ? keeperMaxSaveCooldown : allyKeeperSaveCooldown;
+
+          if (diveTimer > 0) {
+            diveTimer = Math.max(0, diveTimer - dt);
+            const diveArc = Math.sin((diveTimer / 0.65) * Math.PI);
+            rig.hipsGroup.rotation.z = diveDir * diveArc * 0.95;
+            rig.leftArm.rotation.x = -2.2 * diveArc;
+            rig.rightArm.rotation.x = -2.2 * diveArc;
+            rig.root.position.y = diveArc * 0.42;
+          } else {
+            rig.hipsGroup.rotation.z = THREE.MathUtils.damp(rig.hipsGroup.rotation.z, 0, 10, dt);
+            rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0, 10, dt);
+            rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, 0, 10, dt);
+            rig.root.position.y = 0;
+            const shuffle = Math.abs(stepZ) > 0.01 ? Math.sin(elapsed * 12) * 0.3 : Math.sin(elapsed * 4.5) * 0.12;
+            rig.leftLeg.rotation.x = shuffle;
+            rig.rightLeg.rotation.x = -shuffle;
+          }
+
+          const distK = Math.hypot(rig.root.position.x - soccerBallState.x, rig.root.position.z - soccerBallState.z);
+          if (
+            !soccerBallState.pendingKickoffReset &&
+            saveCd <= 0 &&
+            ballApproaching &&
+            distK < 1.52 &&
+            soccerBallState.y < 2.15
+          ) {
+            diveTimer = 0.65;
+            diveDir = soccerBallState.z >= rig.root.position.z ? 1 : -1;
+            saveCd = 0.65;
+            // Parry / clear out toward the wing so rebounds create exciting second chances!
+            soccerBallState.possessor = 'none';
+            soccerBallState.vx = defendDirX * (13.5 + Math.random() * 5.5);
+            soccerBallState.vz = diveDir * (5.0 + Math.random() * 6.5);
+            soccerBallState.vy = 4.2 + Math.random() * 1.8;
+            soccerBallState.spinY = 0;
+            soundEngine.playBallKick();
+            if (isEnemyKeeper && lastDetectedSportsZone === 'football') {
+              showToast(
+                'Diving Save by Keeper Max! 🧤',
+                'Aim for the far corners or chip with [G] to beat him!',
+                '#F59E0B'
+              );
+            } else if (!isEnemyKeeper && lastDetectedSportsZone === 'football') {
+              showToast('Great Save by Keeper Sam! 🧤', 'Your teammate cleared the danger — counter-attack!', '#0EA5E9');
+            }
+          }
+
+          if (isEnemyKeeper) {
+            keeperMaxDiveTimer = diveTimer;
+            keeperMaxDiveDir = diveDir;
+            keeperMaxSaveCooldown = saveCd;
+          } else {
+            allyKeeperDiveTimer = diveTimer;
+            allyKeeperDiveDir = diveDir;
+            allyKeeperSaveCooldown = saveCd;
+          }
+        };
+
+        updateGoalkeeper(footballKeeperRig, maxPitchX, -1, true);
+        updateGoalkeeper(allyKeeperRig, minPitchX, 1, false);
+
+        // 3. Goalpost & Crossbar 3D Woodwork Collisions
+        if (!soccerBallState.pendingKickoffReset) {
+          const goalLineXs = [minPitchX, maxPitchX];
+          const postZs = [PITCH_CENTER.z - GOAL_WIDTH / 2, PITCH_CENTER.z + GOAL_WIDTH / 2];
+          for (const gx of goalLineXs) {
+            // Upright posts
+            if (soccerBallState.y <= GOAL_HEIGHT + SOCCER_BALL_RADIUS * 0.5) {
+              for (const pz of postZs) {
+                const dx = soccerBallState.x - gx;
+                const dz = soccerBallState.z - pz;
+                const d = Math.hypot(dx, dz);
+                const minD = SOCCER_BALL_RADIUS + 0.14;
+                if (d < minD && d > 0.0001) {
+                  const nx = dx / d;
+                  const nz = dz / d;
+                  soccerBallState.x = gx + nx * minD;
+                  soccerBallState.z = pz + nz * minD;
+                  const dot = soccerBallState.vx * nx + soccerBallState.vz * nz;
+                  if (dot < 0) {
+                    soccerBallState.vx = (soccerBallState.vx - 2 * dot * nx) * 0.78;
+                    soccerBallState.vz = (soccerBallState.vz - 2 * dot * nz) * 0.78;
+                    soundEngine.playBallKick();
+                    if (woodworkToastCooldown <= 0 && lastDetectedSportsZone === 'football') {
+                      woodworkToastCooldown = 1.2;
+                      showToast('CLANG! Off the Post! 🔔', 'So close — inches away from the corner!', '#F59E0B');
+                    }
+                  }
+                }
+              }
+            }
+            // Crossbar
+            if (Math.abs(soccerBallState.z - PITCH_CENTER.z) <= GOAL_WIDTH / 2 + 0.12) {
+              const dx = soccerBallState.x - gx;
+              const dy = soccerBallState.y - GOAL_HEIGHT;
+              const d = Math.hypot(dx, dy);
+              const minD = SOCCER_BALL_RADIUS + 0.14;
+              if (d < minD && d > 0.0001) {
+                const nx = dx / d;
+                const ny = dy / d;
+                soccerBallState.x = gx + nx * minD;
+                soccerBallState.y = GOAL_HEIGHT + ny * minD;
+                const dot = soccerBallState.vx * nx + soccerBallState.vy * ny;
+                if (dot < 0) {
+                  soccerBallState.vx = (soccerBallState.vx - 2 * dot * nx) * 0.76;
+                  soccerBallState.vy = (soccerBallState.vy - 2 * dot * ny) * 0.76;
+                  soundEngine.playBallKick();
+                  if (woodworkToastCooldown <= 0 && lastDetectedSportsZone === 'football') {
+                    woodworkToastCooldown = 1.2;
+                    showToast('Off the Crossbar! 🔔', 'What a thunderbolt off the bar!', '#F59E0B');
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 4. Touchline Bounds & Accurate 3D Goal Detection (West Goal = AI Target, East Goal = Player Target)
+        if (soccerBallState.z < minPitchZ) {
+          soccerBallState.z = minPitchZ;
+          soccerBallState.vz = Math.abs(soccerBallState.vz) * 0.72;
+        }
+        if (soccerBallState.z > maxPitchZ) {
+          soccerBallState.z = maxPitchZ;
+          soccerBallState.vz = -Math.abs(soccerBallState.vz) * 0.72;
+        }
+
+        const withinGoalMouth =
+          Math.abs(soccerBallState.z - PITCH_CENTER.z) < GOAL_WIDTH / 2 - 0.14 &&
+          soccerBallState.y < GOAL_HEIGHT - 0.06;
+
+        if (withinGoalMouth && !soccerBallState.pendingKickoffReset && keeperGoalCooldown <= 0) {
+          if (soccerBallState.x > maxPitchX + 0.12) {
+            // PLAYER TEAM SCORED IN EAST GOAL PAST KEEPER MAX!
+            keeperGoalCooldown = 2.0;
+            soccerBallState.pendingKickoffReset = true;
+            soccerBallState.kickoffResetTimer = 1.35;
+            soccerBallState.possessor = 'none';
+            soccerBallState.vx *= 0.22;
+            soccerBallState.vz *= 0.35;
             soundEngine.playGoalCheer();
+            playerGoalStreak += 1;
+            setFootballGoals((g) => g + 1);
+            setFootballStreak(playerGoalStreak);
             if (footballGoalNets[1]) {
               footballGoalNets[1].userData.rippleIntensity = 1.0;
             }
-            if (playerState.z > PITCH_CENTER.z) {
-              setFootballGoals((g) => g + 1);
-              awardPlayerCurrencyRef.current(40, 25, 100);
-              showToast('GOOOOAL! ⚽ +25 💎 Gems & +$40 💵!', 'Awesome shot into the South Goal!', '#16A34A');
-            } else {
-              setAiFootballGoals((g) => g + 1);
-              showToast('Keeper Max Scored! ⚽', 'Defend the South Goal and counter-attack!', '#EF4444');
+            triggerGoalConfettiBurst(maxPitchX + 0.8, soccerBallState.z);
+            const bonusCash = playerGoalStreak >= 2 ? 5 : 0;
+            awardPlayerCurrencyRef.current(10 + bonusCash, 0, 50, {
+              source: 'Beachside Football',
+              reason:
+                playerGoalStreak >= 2
+                  ? `Goal scored (${playerGoalStreak}x streak bonus)`
+                  : 'Goal scored at Beachside Pitch'
+            });
+            showToast(
+              playerGoalStreak >= 2
+                ? `GOOOOAL! ${playerGoalStreak}x Streak! +$${10 + bonusCash}`
+                : 'GOOOOAL! +$10 Era Dollars',
+              'Clinical finish past Keeper Max at Beachside Pitch!',
+              '#16A34A'
+            );
+          } else if (soccerBallState.x < minPitchX - 0.12) {
+            // AI SCORED IN WEST GOAL!
+            keeperGoalCooldown = 2.0;
+            soccerBallState.pendingKickoffReset = true;
+            soccerBallState.kickoffResetTimer = 1.35;
+            soccerBallState.possessor = 'none';
+            soccerBallState.vx *= 0.22;
+            soccerBallState.vz *= 0.35;
+            soundEngine.playGoalCheer();
+            playerGoalStreak = 0;
+            setFootballStreak(0);
+            setAiFootballGoals((g) => g + 1);
+            if (footballGoalNets[0]) {
+              footballGoalNets[0].userData.rippleIntensity = 1.0;
             }
-            soccerBallState.x = PITCH_CENTER.x;
-            soccerBallState.y = 2.0;
-            soccerBallState.z = PITCH_CENTER.z;
-            soccerBallState.vx = 0;
-            soccerBallState.vy = 0;
-            soccerBallState.vz = 0;
+            triggerGoalConfettiBurst(minPitchX - 0.8, soccerBallState.z);
+            showToast('AI Team Scored! ⚽', 'Kickoff at center — strike back toward the East Goal!', '#EF4444');
           }
+        } else if (soccerBallState.pendingKickoffReset) {
+          // Keep ball nestled inside the back net during the 1.35s goal celebration
+          soccerBallState.x = THREE.MathUtils.clamp(
+            soccerBallState.x,
+            minPitchX - GOAL_DEPTH + 0.45,
+            maxPitchX + GOAL_DEPTH - 0.45
+          );
+          soccerBallState.z = THREE.MathUtils.clamp(
+            soccerBallState.z,
+            PITCH_CENTER.z - GOAL_WIDTH / 2 + 0.45,
+            PITCH_CENTER.z + GOAL_WIDTH / 2 - 0.45
+          );
         } else {
-          if (soccerBallState.z < minPitchZ) {
-            soccerBallState.z = minPitchZ;
-            soccerBallState.vz = Math.abs(soccerBallState.vz) * 0.7;
+          // End-line rebound when wide of the posts or sailing over the crossbar
+          if (soccerBallState.x < minPitchX) {
+            soccerBallState.x = minPitchX;
+            soccerBallState.vx = Math.abs(soccerBallState.vx) * 0.65;
           }
-          if (soccerBallState.z > maxPitchZ) {
-            soccerBallState.z = maxPitchZ;
-            soccerBallState.vz = -Math.abs(soccerBallState.vz) * 0.7;
+          if (soccerBallState.x > maxPitchX) {
+            soccerBallState.x = maxPitchX;
+            soccerBallState.vx = -Math.abs(soccerBallState.vx) * 0.65;
           }
         }
 
+        // Sync Soccer Ball Mesh, Ground Shadow & 3D Aim Arrow / Power Ring
         soccerBallMesh.position.set(soccerBallState.x, soccerBallState.y, soccerBallState.z);
-        soccerBallMesh.rotation.x += soccerBallState.vz * dt * 1.2;
-        soccerBallMesh.rotation.z -= soccerBallState.vx * dt * 1.2;
+        soccerBallMesh.rotation.x += soccerBallState.vz * dt * 1.3;
+        soccerBallMesh.rotation.z -= soccerBallState.vx * dt * 1.3;
+        soccerBallMesh.rotation.y += soccerBallState.spinY * dt * 2.2;
 
-        // Animate Corner Flags fluttering in the breeze
+        ballShadowMesh.position.set(soccerBallState.x, 0.105, soccerBallState.z);
+        const heightAboveTurf = Math.max(0, soccerBallState.y - SOCCER_BALL_RADIUS);
+        const shadowScale = THREE.MathUtils.clamp(1.0 - heightAboveTurf * 0.11, 0.34, 1.0);
+        ballShadowMesh.scale.set(shadowScale, shadowScale, 1);
+        ballShadowMat.opacity = 0.42 * shadowScale;
+
+        const showAimArrow =
+          lastDetectedSportsZone === 'football' &&
+          !soccerBallState.pendingKickoffReset &&
+          (soccerBallState.possessor === 'player' || distToBall < 3.6);
+        footballAimGroup.visible = showAimArrow;
+        if (showAimArrow) {
+          footballAimGroup.position.set(soccerBallState.x, 0.125, soccerBallState.z);
+          footballAimGroup.rotation.y = playerState.rotY;
+          const stretch = 1.0 + shotChargeValue * 1.2;
+          aimStemMesh.scale.set(1, stretch, 1);
+          aimStemMesh.position.z = 0.8 + 0.65 * stretch;
+          aimHeadMesh.position.z = 0.8 + 1.38 * stretch;
+          if (shotChargeValue > 0.75) {
+            aimColorMat.color.setHex(0xf43f5e);
+          } else if (shotChargeValue > 0.35) {
+            aimColorMat.color.setHex(0xf59e0b);
+          } else {
+            aimColorMat.color.setHex(0x34d399);
+          }
+        }
+
+        // Update Goal Celebration Confetti Pool
+        for (let ci = 0; ci < goalConfettiPool.length; ci++) {
+          const p = goalConfettiPool[ci];
+          if (p.life <= 0) continue;
+          p.life -= dt;
+          if (p.life <= 0) {
+            p.mesh.visible = false;
+            continue;
+          }
+          p.vy -= 9.5 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(0.14, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += p.rx * dt;
+          p.mesh.rotation.y += p.ry * dt;
+        }
+
+        // Animate Corner Flags fluttering in the beach breeze
         footballCornerFlags.forEach((cloth, idx) => {
           cloth.rotation.y = Math.sin(elapsed * 6 + idx) * 0.28;
         });
@@ -16178,34 +17949,34 @@ export function EraVerse() {
         footballGoalNets.forEach((net) => {
           const ud = net.userData;
           if (!ud || ud.rippleIntensity <= 0.01) return;
-          ud.rippleIntensity = Math.max(0, ud.rippleIntensity - dt * 1.2);
+          ud.rippleIntensity = Math.max(0, ud.rippleIntensity - dt * 1.15);
           const posAttr = net.geometry.attributes.position;
           const baseAttr = ud.basePos;
           for (let i = 0; i < posAttr.count; i++) {
             const bx = baseAttr.getX(i);
             const by = baseAttr.getY(i);
-            const isEdge = Math.abs(bx) > (GOAL_WIDTH / 2 - 0.1) || Math.abs(by) > (GOAL_HEIGHT / 2 - 0.1);
+            const isEdge = Math.abs(bx) > GOAL_WIDTH / 2 - 0.1 || Math.abs(by) > GOAL_HEIGHT / 2 - 0.1;
             if (isEdge) {
               posAttr.setZ(i, 0);
             } else {
               const wave = Math.sin(elapsed * 24 - Math.hypot(bx, by) * 3.0) * 0.45 * ud.rippleIntensity;
-              const bulge = ud.zSign * 0.65 * ud.rippleIntensity;
+              const bulge = (ud.bulgeSign ?? -1) * 0.65 * ud.rippleIntensity;
               posAttr.setZ(i, bulge + wave);
             }
           }
           posAttr.needsUpdate = true;
         });
 
-        // 3D Spectators cheering & ball-tracking
+        // 3D Spectators cheering & tracking the ball across the East–West pitch
         for (let i = 0; i < stadiumSpectators.length; i++) {
           const s = stadiumSpectators[i];
           if (keeperGoalCooldown > 0) {
-            s.position.y = s.userData.baseY + Math.abs(Math.sin(elapsed * 12 + s.userData.phase)) * 0.32;
+            s.position.y = s.userData.baseY + Math.abs(Math.sin(elapsed * 12 + s.userData.phase)) * 0.34;
           } else {
             s.position.y = s.userData.baseY;
           }
-          const lookZ = (soccerBallState.z - s.position.z) * 0.02;
-          s.userData.headPivot.rotation.y = THREE.MathUtils.clamp(lookZ, -0.45, 0.45);
+          const lookX = -(soccerBallState.x - s.position.x) * 0.025;
+          s.userData.headPivot.rotation.y = THREE.MathUtils.clamp(lookX, -0.48, 0.48);
         }
 
         // 2. Era Tennis Court Match & Rally Simulation
@@ -16311,8 +18082,8 @@ export function EraVerse() {
           npc.activity = 'football';
           npc.activityTimer = 28 + Math.random() * 18;
           npc.teamSide = activeFootballers % 2 === 0 ? 1 : -1;
-          npc.targetX = PITCH_CENTER.x + (Math.random() - 0.5) * 16;
-          npc.targetZ = PITCH_CENTER.z + npc.teamSide * (4 + Math.random() * 12);
+          npc.targetX = PITCH_CENTER.x - npc.teamSide * (3 + Math.random() * 12);
+          npc.targetZ = PITCH_CENTER.z + (Math.random() - 0.5) * 16;
         } else if (activeTennis < 4 && roll < 0.48) {
           npc.activity = 'tennis';
           npc.activityTimer = 25 + Math.random() * 16;
@@ -16362,93 +18133,108 @@ export function EraVerse() {
           playerState.x - npc.rig.root.position.x,
           playerState.z - npc.rig.root.position.z
         );
-        const isFarNpc = distToPlayerNpc > 55;
-        if (isFarNpc && (tickFrameCount + idx) % 3 !== 0) {
+        const isFarNpc = distToPlayerNpc > 125;
+        if (isFarNpc && (tickFrameCount + idx) % 2 !== 0) {
           return;
         }
-        const stepDt = isFarNpc ? dt * 3 : dt;
+        const stepDt = isFarNpc ? dt * 2 : dt;
 
         npc.activityTimer -= stepDt;
         if (npc.kickTimer > 0) npc.kickTimer -= stepDt;
         if (npc.swingTimer > 0) npc.swingTimer -= stepDt;
         if (npc.chatCooldown > 0) npc.chatCooldown -= stepDt;
 
-        // 1. INSIDE A CLASSROOM OR BUILDING ROOM (Hidden on exterior while studying/playing inside)
-        if (npc.activity === 'inside_room') {
-          npc.rig.root.visible = false;
-          npc.racketMesh.visible = false;
-          if (npc.activityTimer <= 0) {
-            const b = npc.targetBuilding;
-            npc.rig.root.visible = true;
-            npc.rig.root.position.set(b.doorX + (Math.random() - 0.5) * 0.8, 0, b.doorZ - b.frontDir * 1.2);
-            npc.targetX = b.doorX + (Math.random() - 0.5) * 4.5;
-            npc.targetZ = b.doorZ + b.frontDir * 5.2;
-            npc.activity = 'exiting_door';
-            npc.activityTimer = 8.0;
-          }
-          return;
+        // Keep every campus NPC continuously visible (never hiding/teleporting characters into thin air)
+        if (npc.activity === 'inside_room' || npc.activity === 'entering_door' || npc.activity === 'exiting_door') {
+          assignNextExteriorActivity(npc, idx);
         }
 
         npc.rig.root.visible = true;
         npc.racketMesh.visible = npc.activity === 'tennis';
 
-        // 2. PLAYING FOOTBALL ON THE PITCH
+        // 2. PLAYING FOOTBALL ON THE BEACHSIDE EAST–WEST PITCH
         if (npc.activity === 'football') {
           const isChaser = npc === closestFootballer1 || npc === closestFootballer2;
-          if (isChaser) {
+          if (isChaser && !soccerBallState.pendingKickoffReset) {
             npc.targetX = THREE.MathUtils.clamp(
               soccerBallState.x,
-              PITCH_CENTER.x - PITCH_HALF_W + 1.2,
-              PITCH_CENTER.x + PITCH_HALF_W - 1.2
+              PITCH_CENTER.x - PITCH_HALF_L + 1.8,
+              PITCH_CENTER.x + PITCH_HALF_L - 1.8
             );
             npc.targetZ = THREE.MathUtils.clamp(
               soccerBallState.z,
-              PITCH_CENTER.z - PITCH_HALF_L + 1.5,
-              PITCH_CENTER.z + PITCH_HALF_L - 1.5
+              PITCH_CENTER.z - PITCH_HALF_W + 1.4,
+              PITCH_CENTER.z + PITCH_HALF_W - 1.4
             );
           } else if (Math.hypot(npc.targetX - npc.rig.root.position.x, npc.targetZ - npc.rig.root.position.z) < 1.8) {
-            // Tactical positioning on pitch
-            const wingOffset = ((idx % 3) - 1) * 7.5;
+            // Tactical East–West positioning on pitch
+            const wingOffset = ((idx % 3) - 1) * 6.5;
+            const targetHalfX = PITCH_CENTER.x - npc.teamSide * (3.0 + Math.random() * 11.5);
             npc.targetX = THREE.MathUtils.clamp(
-              PITCH_CENTER.x + wingOffset + (Math.random() - 0.5) * 4.0,
-              PITCH_CENTER.x - PITCH_HALF_W + 1.8,
-              PITCH_CENTER.x + PITCH_HALF_W - 1.8
+              targetHalfX,
+              PITCH_CENTER.x - PITCH_HALF_L + 2.5,
+              PITCH_CENTER.x + PITCH_HALF_L - 2.5
             );
-            const targetHalfZ = PITCH_CENTER.z + npc.teamSide * (3.5 + Math.random() * 11.5);
             npc.targetZ = THREE.MathUtils.clamp(
-              targetHalfZ,
-              PITCH_CENTER.z - PITCH_HALF_L + 2.5,
-              PITCH_CENTER.z + PITCH_HALF_L - 2.5
+              PITCH_CENTER.z + wingOffset + (Math.random() - 0.5) * 3.8,
+              PITCH_CENTER.z - PITCH_HALF_W + 1.6,
+              PITCH_CENTER.z + PITCH_HALF_W - 1.6
             );
           }
 
-          // Kick / Pass / Shoot the soccer ball when close (yields priority if human player is right on the ball)
+          // Kick / Pass / Tackle the soccer ball (Team +1 attacks East +X & passes to player; Team -1 attacks West -X)
           const distToSoccer = Math.hypot(
             npc.rig.root.position.x - soccerBallState.x,
             npc.rig.root.position.z - soccerBallState.z
           );
           const playerDistToSoccer = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          if (distToSoccer < 1.85 && npc.kickTimer <= 0 && playerDistToSoccer > 2.4) {
-            npc.kickTimer = 0.55;
-            const goalZ = npc.teamSide === 1 ? PITCH_CENTER.z - PITCH_HALF_L : PITCH_CENTER.z + PITCH_HALF_L;
-            const goalX = PITCH_CENTER.x + (Math.random() - 0.5) * 4.2;
-            const dirX = goalX - soccerBallState.x;
-            const dirZ = goalZ - soccerBallState.z;
+          const canChallengePlayer =
+            npc.teamSide === -1 &&
+            soccerBallState.possessor === 'player' &&
+            distToSoccer < 1.35 &&
+            soccerBallState.dribbleCooldown <= 0;
+          const canStrikeLooseBall =
+            soccerBallState.possessor !== 'player' && distToSoccer < 1.8 && playerDistToSoccer > 2.2;
+
+          if (!soccerBallState.pendingKickoffReset && npc.kickTimer <= 0 && (canStrikeLooseBall || canChallengePlayer)) {
+            npc.kickTimer = canChallengePlayer ? 1.35 : 0.72;
+            let aimX = npc.teamSide === 1 ? PITCH_CENTER.x + PITCH_HALF_L : PITCH_CENTER.x - PITCH_HALF_L;
+            let aimZ = PITCH_CENTER.z + (Math.random() - 0.5) * 4.6;
+            let power = 15.0 + Math.random() * 5.2;
+            let loft = 3.8 + Math.random() * 2.2;
+
+            // Teammate (teamSide === 1) passes smoothly to the human player if the player is open on the pitch!
+            if (
+              npc.teamSide === 1 &&
+              lastDetectedSportsZone === 'football' &&
+              playerDistToSoccer > 4.0 &&
+              playerDistToSoccer < 18.0 &&
+              Math.random() < 0.52
+            ) {
+              aimX = playerState.x + Math.sin(playerState.rotY) * 2.5;
+              aimZ = playerState.z + Math.cos(playerState.rotY) * 2.5;
+              power = Math.min(16.5, playerDistToSoccer * 1.15);
+              loft = 2.0;
+            }
+
+            const dirX = aimX - soccerBallState.x;
+            const dirZ = aimZ - soccerBallState.z;
             const len = Math.hypot(dirX, dirZ) || 1;
-            const power = 15.5 + Math.random() * 5.5;
+            soccerBallState.possessor = 'none';
+            soccerBallState.dribbleCooldown = canChallengePlayer ? 0.5 : 0.25;
+            soccerBallState.lastTouchBy = npc.teamSide === 1 ? 'player' : 'ai';
             soccerBallState.vx = (dirX / len) * power;
             soccerBallState.vz = (dirZ / len) * power;
-            soccerBallState.vy = 4.2 + Math.random() * 2.6;
+            soccerBallState.vy = loft;
+            soccerBallState.spinY = 0;
             if (playerDistToSoccer < 26) {
               soundEngine.playBallKick();
             }
             if (npc.chatCooldown <= 0 && Math.random() < 0.45) {
-              const fbLines = [
-                'Pass to the wing! ⚽',
-                `Shooting for ${npc.profile.cohort}! ⚽`,
-                'Counter-attack! Let’s go! ⚽',
-                'Top corner shot! ⚽'
-              ];
+              const fbLines =
+                npc.teamSide === 1
+                  ? ['Passing it up to you! ⚽', 'Push for the East Goal! ⚽', 'Great run! Take the shot! ⚽']
+                  : [`Defending for ${npc.profile.cohort}! ⚽`, 'Counter-attack West! ⚽', 'Top corner shot! ⚽'];
               attachSpeechBubble(npc.rig.root, npc.profile.name, fbLines[idx % fbLines.length], false);
               npc.chatCooldown = 14 + Math.random() * 10;
             }
@@ -16509,75 +18295,44 @@ export function EraVerse() {
             npc.rig.root.position.z - npc.targetZ
           );
           if (dArcade < 1.6) {
-            npc.rig.root.position.y = Math.abs(Math.sin(elapsed * 6.5 + idx)) * 0.35;
             if (npc.chatCooldown <= 0) {
               attachSpeechBubble(
                 npc.rig.root,
                 npc.profile.name,
-                'Going inside EraGames to play Bubble Island! 🫧🎮',
+                'Let’s play Bubble Island in EraGames! 🫧🎮',
                 false
               );
               npc.chatCooldown = 16;
             }
-            if (npc.activityTimer <= 12) {
-              const eraGamesB = BUILDINGS.find((b) => b.id === 'speaking') || npc.targetBuilding;
-              npc.targetBuilding = eraGamesB;
-              npc.activity = 'entering_door';
-              npc.targetX = eraGamesB.doorX;
-              npc.targetZ = eraGamesB.doorZ - eraGamesB.frontDir * 1.5;
-            }
           }
           if (npc.activityTimer <= 0) {
-            npc.rig.root.position.y = 0;
             assignNextExteriorActivity(npc, idx);
           }
         }
 
-        // 5. WALKING TO A CLASSROOM OR OTHER ROOM -> ENTERING DOOR -> EXITING DOOR
+        // 5. WALKING TO A CLASSROOM OR CAMPUS BUILDING (Pauses outside naturally instead of vanishing)
         else if (npc.activity === 'going_to_room') {
           const dDoor = Math.hypot(
             npc.targetX - npc.rig.root.position.x,
             npc.targetZ - npc.rig.root.position.z
           );
-          if (dDoor < 1.35) {
-            const b = npc.targetBuilding;
-            npc.activity = 'entering_door';
-            npc.targetX = b.doorX;
-            npc.targetZ = b.doorZ - b.frontDir * 1.5;
-            npc.activityTimer = 7.0;
-          }
-        } else if (npc.activity === 'entering_door') {
-          const dInside = Math.hypot(
-            npc.targetX - npc.rig.root.position.x,
-            npc.targetZ - npc.rig.root.position.z
-          );
-          if (dInside < 0.85 || npc.activityTimer <= 0) {
-            npc.activity = 'inside_room';
-            npc.activityTimer = 9.0 + Math.random() * 9.0;
-            npc.rig.root.visible = false;
-            return;
-          }
-        } else if (npc.activity === 'exiting_door') {
-          const dOut = Math.hypot(
-            npc.targetX - npc.rig.root.position.x,
-            npc.targetZ - npc.rig.root.position.z
-          );
-          if (dOut < 1.35 || npc.activityTimer <= 0) {
-            if (npc.chatCooldown <= 0 && Math.random() < 0.55) {
+          if (dDoor < 1.6 || npc.activityTimer <= 0) {
+            if (npc.chatCooldown <= 0 && Math.random() < 0.45) {
               const bId = npc.targetBuilding.id;
-              const exitMsg =
+              const arrivalMsg =
                 bId === 'speaking'
                   ? 'Just won +$35 in Bubble Island! 🫧'
                   : bId.startsWith('class_')
-                  ? `Finished ${npc.targetBuilding.name} class! 📚`
+                  ? `Heading to ${npc.targetBuilding.name} class! 📚`
                   : bId === 'dashboard'
-                  ? `Checked our ${npc.profile.cohort} leaderboard! 🏆`
+                  ? `Checking our ${npc.profile.cohort} leaderboard! 🏆`
                   : bId === 'reading'
-                  ? 'Got cool new gear at EraSHOP! 🛍️'
+                  ? 'Checking out cool gear at EraSHOP! 🛍️'
                   : 'Ready for football & tennis! ⚽🎾';
-              attachSpeechBubble(npc.rig.root, npc.profile.name, exitMsg, false);
-              npc.chatCooldown = 15 + Math.random() * 10;
+              attachSpeechBubble(npc.rig.root, npc.profile.name, arrivalMsg, false);
+              npc.chatCooldown = 18 + Math.random() * 10;
             }
+            npc.pauseTimer = 3.0 + Math.random() * 2.5;
             assignNextExteriorActivity(npc, idx);
           }
         } else {
@@ -16592,7 +18347,7 @@ export function EraVerse() {
           }
         }
 
-        // Locomotion, Smooth Turning, Idle Breathing & Friendly Approach Greetings for Exterior NPCs
+        // Locomotion, Smooth Turning & Idle Breathing for Exterior NPCs (no abrupt auto-freeze or sudden wave snap)
         if (npc.greetCooldown > 0) npc.greetCooldown -= stepDt;
         if (npc.greetWaveTimer > 0) npc.greetWaveTimer -= stepDt;
         if (npc.emoteTimer > 0) {
@@ -16602,29 +18357,12 @@ export function EraVerse() {
 
         const isBusyInSport =
           npc.activity === 'football' ||
-          npc.activity === 'tennis' ||
-          npc.activity === 'entering_door' ||
-          npc.activity === 'exiting_door';
+          npc.activity === 'tennis';
 
         const isGreetingPlayer =
           !isBusyInSport &&
           playerState.y < 10 &&
-          (distToPlayerNpc < 5.4 || npc.emoteTimer > 0 || npc.greetWaveTimer > 0);
-
-        if (isGreetingPlayer && distToPlayerNpc < 5.2 && npc.greetCooldown <= 0 && npc.emoteType === 'none') {
-          npc.greetWaveTimer = 2.1;
-          npc.greetCooldown = 28 + (idx % 5) * 4;
-          if (npc.chatCooldown <= 0 && distToPlayerNpc < 4.8) {
-            const greetLines = [
-              `Hi ${playerProfileRef.current.name.split(' ')[0]}! Nice to see you! 👋`,
-              `Hello! How is your English practice going? 😊`,
-              `Hey there! Want to chat in English?`,
-              `Hi! Great day on the EraVerse campus! ☀️`
-            ];
-            attachSpeechBubble(npc.rig.root, npc.profile.name, greetLines[idx % greetLines.length], false);
-            npc.chatCooldown = 22 + (idx % 4) * 5;
-          }
-        }
+          (npc.emoteTimer > 0 || npc.greetWaveTimer > 0);
 
         let desiredNpcRotY = npc.smoothRotY;
         let isNpcWalking = false;
@@ -16664,11 +18402,10 @@ export function EraVerse() {
             const curZ = npc.rig.root.position.z;
             const nextX = curX + Math.sin(ang) * moveSpeed * stepDt;
             const nextZ = curZ + Math.cos(ang) * moveSpeed * stepDt;
-            const isDoorTransit = npc.activity === 'entering_door' || npc.activity === 'exiting_door';
 
             let blockedNpcX = false;
             let blockedNpcZ = false;
-            if (!isDoorTransit && !isFarNpc) {
+            if (!isFarNpc) {
               for (const c of colliders) {
                 if (nextX > c.minX - 0.35 && nextX < c.maxX + 0.35 && curZ > c.minZ - 0.35 && curZ < c.maxZ + 0.35) {
                   blockedNpcX = true;
@@ -16677,8 +18414,6 @@ export function EraVerse() {
                   blockedNpcZ = true;
                 }
               }
-            }
-            if (!isFarNpc) {
               const dPlayerNext = (nextX - playerState.x) * (nextX - playerState.x) + (nextZ - playerState.z) * (nextZ - playerState.z);
               const dPlayerCur = (curX - playerState.x) * (curX - playerState.x) + (curZ - playerState.z) * (curZ - playerState.z);
               if (dPlayerNext < 1.05 * 1.05 && dPlayerNext < dPlayerCur) {
@@ -16737,22 +18472,22 @@ export function EraVerse() {
           npc.rig.headGroup.rotation.y = THREE.MathUtils.damp(npc.rig.headGroup.rotation.y, targetHeadY, 7, stepDt);
         }
 
-        // Apply Social Emotes (Wave, Cheer, High-Five) & Sports Action Overrides
+        // Apply Social Emotes (Wave, Cheer, High-Five) & Sports Action Overrides — all smoothly damped
         if (npc.emoteType === 'highfive' && npc.emoteTimer > 0) {
           const p = 1 - Math.max(0, npc.emoteTimer) / 1.45;
           const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
-          npc.rig.hipsGroup.position.y = npc.rig.defaultHipsY + arc * 0.18;
-          npc.rig.rightArm.rotation.x = -2.35 * arc;
-          npc.rig.rightArm.rotation.z = -0.18 * arc;
+          npc.rig.hipsGroup.position.y = THREE.MathUtils.damp(npc.rig.hipsGroup.position.y, npc.rig.defaultHipsY + arc * 0.18, 12, stepDt);
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.35 * arc, 12, stepDt);
+          npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, -0.18 * arc, 12, stepDt);
         } else if (npc.emoteType === 'cheer' && npc.emoteTimer > 0) {
-          npc.rig.hipsGroup.position.y = npc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.2;
-          npc.rig.leftArm.rotation.x = -2.55 + Math.sin(elapsed * 11 + idx) * 0.25;
-          npc.rig.rightArm.rotation.x = -2.55 + Math.cos(elapsed * 11 + idx) * 0.25;
-          npc.rig.leftArm.rotation.z = 0.24;
-          npc.rig.rightArm.rotation.z = -0.24;
+          npc.rig.hipsGroup.position.y = THREE.MathUtils.damp(npc.rig.hipsGroup.position.y, npc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.2, 12, stepDt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, -2.55 + Math.sin(elapsed * 11 + idx) * 0.25, 12, stepDt);
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.55 + Math.cos(elapsed * 11 + idx) * 0.25, 12, stepDt);
+          npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.24, 10, stepDt);
+          npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, -0.24, 10, stepDt);
         } else if ((npc.greetWaveTimer > 0 || npc.emoteType === 'wave') && npc.swingTimer <= 0) {
-          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.4, 12, stepDt);
-          npc.rig.rightArm.rotation.z = Math.sin(elapsed * 12.5 + idx) * 0.34 - 0.28;
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -2.4, 10, stepDt);
+          npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, Math.sin(elapsed * 12.5 + idx) * 0.34 - 0.28, 10, stepDt);
           npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, stepDt);
         } else {
           npc.rig.leftArm.rotation.z = THREE.MathUtils.damp(npc.rig.leftArm.rotation.z, 0.05, 8, stepDt);
@@ -16762,19 +18497,19 @@ export function EraVerse() {
         }
 
         if (npc.kickTimer > 0) {
-          npc.rig.rightLeg.rotation.x = -1.25 * Math.sin((npc.kickTimer / 0.55) * Math.PI);
-          npc.rig.leftArm.rotation.x = -0.65;
+          npc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(npc.rig.rightLeg.rotation.x, -1.25 * Math.sin((npc.kickTimer / 0.55) * Math.PI), 16, stepDt);
+          npc.rig.leftArm.rotation.x = THREE.MathUtils.damp(npc.rig.leftArm.rotation.x, -0.65, 14, stepDt);
         }
         if (npc.swingTimer > 0) {
-          npc.rig.rightArm.rotation.x = -1.85 * Math.sin((npc.swingTimer / 0.42) * Math.PI);
-          npc.rig.rightArm.rotation.z = 0.35;
+          npc.rig.rightArm.rotation.x = THREE.MathUtils.damp(npc.rig.rightArm.rotation.x, -1.85 * Math.sin((npc.swingTimer / 0.42) * Math.PI), 16, stepDt);
+          npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, 0.35, 14, stepDt);
         }
 
-        if (npc.activity === 'football' && keeperGoalCooldown > 1.1) {
-          npc.rig.root.position.y = Math.abs(Math.sin(elapsed * 10 + idx)) * 0.75;
-        } else if (npc.activity !== 'play_games') {
-          npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, 0, 10, stepDt);
-        }
+        const targetRootY =
+          npc.activity === 'football' && keeperGoalCooldown > 1.1
+            ? Math.abs(Math.sin(elapsed * 10 + idx)) * 0.55
+            : 0;
+        npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, targetRootY, 10, stepDt);
 
         if (npc.rig.root.visible) {
           if (distToPlayerNpc < closestNpcDist) {
@@ -16826,18 +18561,18 @@ export function EraVerse() {
             if (inpc.emoteType === 'highfive' && inpc.emoteTimer > 0) {
               const p = 1 - Math.max(0, inpc.emoteTimer) / 1.45;
               const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
-              inpc.rig.rightArm.rotation.x = -2.2 * arc;
-              inpc.rig.rightArm.rotation.z = -0.2 * arc;
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.2 * arc, 12, dt);
+              inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, -0.2 * arc, 12, dt);
             } else if (inpc.greetWaveTimer > 0 || inpc.emoteType === 'wave') {
               inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.35, 10, dt);
-              inpc.rig.rightArm.rotation.z = Math.sin(elapsed * 12 + idx) * 0.3 - 0.25;
+              inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, Math.sin(elapsed * 12 + idx) * 0.3 - 0.25, 10, dt);
             } else if (inpc.handRaiseTimer > 0) {
               inpc.handRaiseTimer -= dt;
               inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 2.65, 8, dt);
               inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -0.25, 8, dt);
             } else {
               inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 0, 6, dt);
-              inpc.rig.rightArm.rotation.x = Math.sin(elapsed * 4.5 + idx) * 0.15 - 0.35;
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, Math.sin(elapsed * 4.5 + idx) * 0.15 - 0.35, 8, dt);
               if (inpc.timer <= 0) {
                 inpc.timer = 7 + Math.random() * 9;
                 if (Math.random() < 0.45) {
@@ -16853,26 +18588,16 @@ export function EraVerse() {
               }
             }
           } else {
-            // Roaming classmates walking IN through the room door, greeting player smoothly, and walking OUT
-            if (inpc.state === 'outside_wait') {
-              inpc.rig.root.visible = false;
-              if (inpc.timer <= 0) {
-                inpc.rig.root.visible = true;
-                inpc.rig.root.position.set((Math.random() - 0.5) * 1.2, 0, 12.8);
-                inpc.targetX = inpc.spotX + (Math.random() - 0.5) * 2.4;
-                inpc.targetZ = inpc.spotZ + (Math.random() - 0.5) * 2.0;
-                inpc.state = 'walking_in';
-                inpc.timer = 8.0;
-              }
-              return;
+            // Roaming classmates stay smoothly visible inside the room (no blinking invisible or popping in at doorways)
+            if (inpc.state === 'outside_wait' || inpc.state === 'walking_out') {
+              inpc.state = 'at_spot';
+              inpc.targetX = inpc.spotX + (Math.random() - 0.5) * 2.4;
+              inpc.targetZ = inpc.spotZ + (Math.random() - 0.5) * 2.0;
+              inpc.timer = 6.0 + Math.random() * 4.5;
             }
 
             inpc.rig.root.visible = true;
-            const isInteriorGreeting = dToPlayer < 4.5 || inpc.emoteTimer > 0 || inpc.greetWaveTimer > 0;
-            if (isInteriorGreeting && dToPlayer < 4.4 && inpc.greetCooldown <= 0 && inpc.emoteType === 'none') {
-              inpc.greetWaveTimer = 2.0;
-              inpc.greetCooldown = 26 + idx * 4;
-            }
+            const isInteriorGreeting = inpc.emoteTimer > 0 || inpc.greetWaveTimer > 0;
 
             let desiredIntRotY = inpc.smoothRotY;
             if (isInteriorGreeting) {
@@ -16906,13 +18631,13 @@ export function EraVerse() {
                 inpc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.rightLeg.rotation.x, -sw, 14, dt);
                 inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, -sw * 0.58, 14, dt);
                 inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, sw * 0.58, 14, dt);
-                inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.abs(Math.sin(inpc.walkPhase)) * 0.04;
+                inpc.rig.hipsGroup.position.y = THREE.MathUtils.damp(inpc.rig.hipsGroup.position.y, inpc.rig.defaultHipsY + Math.abs(Math.sin(inpc.walkPhase)) * 0.04, 12, dt);
               } else {
                 inpc.rig.leftLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.leftLeg.rotation.x, 0, 10, dt);
                 inpc.rig.rightLeg.rotation.x = THREE.MathUtils.damp(inpc.rig.rightLeg.rotation.x, 0, 10, dt);
                 inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, 0, 10, dt);
                 inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, 0, 10, dt);
-                inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.sin(elapsed * 2.1 + idx) * 0.015;
+                inpc.rig.hipsGroup.position.y = THREE.MathUtils.damp(inpc.rig.hipsGroup.position.y, inpc.rig.defaultHipsY + Math.sin(elapsed * 2.1 + idx) * 0.015, 10, dt);
 
                 if (inpc.state === 'walking_in') {
                   inpc.state = 'at_spot';
@@ -16920,21 +18645,10 @@ export function EraVerse() {
                   desiredIntRotY = Math.PI;
                 } else if (inpc.state === 'at_spot') {
                   if (inpc.timer <= 0) {
-                    if (Math.random() < 0.48) {
-                      inpc.targetX = (Math.random() - 0.5) * 8.5;
-                      inpc.targetZ = 4.2 + Math.random() * 4.2;
-                      inpc.timer = 5.5 + Math.random() * 4.5;
-                    } else {
-                      inpc.state = 'walking_out';
-                      inpc.targetX = (Math.random() - 0.5) * 0.8;
-                      inpc.targetZ = 12.8;
-                      inpc.timer = 6.5;
-                    }
+                    inpc.targetX = (Math.random() - 0.5) * 8.5;
+                    inpc.targetZ = 3.2 + Math.random() * 5.2;
+                    inpc.timer = 6.0 + Math.random() * 5.0;
                   }
-                } else if (inpc.state === 'walking_out') {
-                  inpc.state = 'outside_wait';
-                  inpc.rig.root.visible = false;
-                  inpc.timer = 3.5 + Math.random() * 4.5;
                 }
               }
             }
@@ -16948,16 +18662,16 @@ export function EraVerse() {
             if (inpc.emoteType === 'highfive' && inpc.emoteTimer > 0) {
               const p = 1 - Math.max(0, inpc.emoteTimer) / 1.45;
               const arc = Math.sin(Math.min(1, p * 1.25) * Math.PI);
-              inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + arc * 0.16;
-              inpc.rig.rightArm.rotation.x = -2.35 * arc;
-              inpc.rig.rightArm.rotation.z = -0.18 * arc;
+              inpc.rig.hipsGroup.position.y = THREE.MathUtils.damp(inpc.rig.hipsGroup.position.y, inpc.rig.defaultHipsY + arc * 0.16, 12, dt);
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.35 * arc, 12, dt);
+              inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, -0.18 * arc, 12, dt);
             } else if (inpc.emoteType === 'cheer' && inpc.emoteTimer > 0) {
-              inpc.rig.hipsGroup.position.y = inpc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.18;
-              inpc.rig.leftArm.rotation.x = -2.5;
-              inpc.rig.rightArm.rotation.x = -2.5;
+              inpc.rig.hipsGroup.position.y = THREE.MathUtils.damp(inpc.rig.hipsGroup.position.y, inpc.rig.defaultHipsY + Math.abs(Math.sin(elapsed * 9.5 + idx)) * 0.18, 12, dt);
+              inpc.rig.leftArm.rotation.x = THREE.MathUtils.damp(inpc.rig.leftArm.rotation.x, -2.5, 10, dt);
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.5, 10, dt);
             } else if (inpc.greetWaveTimer > 0 || inpc.emoteType === 'wave') {
-              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.4, 12, dt);
-              inpc.rig.rightArm.rotation.z = Math.sin(elapsed * 12 + idx) * 0.34 - 0.28;
+              inpc.rig.rightArm.rotation.x = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.x, -2.4, 10, dt);
+              inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, Math.sin(elapsed * 12 + idx) * 0.34 - 0.28, 10, dt);
             } else {
               inpc.rig.rightArm.rotation.z = THREE.MathUtils.damp(inpc.rig.rightArm.rotation.z, 0, 8, dt);
             }
@@ -17111,6 +18825,9 @@ export function EraVerse() {
 
       // Proximity Prompts (Cached so React state only updates when proximity target actually changes)
       if (activeInteriorBuilding) {
+        if (isEraTownShopBuilding(activeInteriorBuilding.id) && bookshopInteriorHandle) {
+          bookshopInteriorHandle.updateAnimation(elapsed, dt);
+        }
         let nearBoard: WallBoardSpec | null = null;
         let minBoardDist = 4.6;
         currentInteriorBoards.forEach((cb) => {
@@ -17153,7 +18870,7 @@ export function EraVerse() {
               slot: 'back-center',
               category: 'ERAGAMES ARCADE HOST',
               title: 'EraGames Arcade & Arena',
-              subtitle: 'Play Mini-Games with Pixel, Kai & Sophia to win Era Gems',
+              subtitle: 'Play Mini-Games with Pixel, Kai & Sophia to earn Era Dollars',
               badge: 'PLAY ERAGAMES',
               accentHex: '#9333EA',
               bgLightHex: '#F3E8FF',
@@ -17206,19 +18923,39 @@ export function EraVerse() {
           hudSyncCache.deskKey = '';
           setNearClassroomDesk(null);
         }
-        let nearB: BuildingZone | null = null;
+        let nearDoor: AnimatedDoorController | null = null;
         let minDoorDist = 6.5;
-        BUILDINGS.forEach((b) => {
-          const d = Math.hypot(playerState.x - b.doorX, playerState.z - b.doorZ);
+        doorControllers.forEach((dc) => {
+          const d = Math.hypot(playerState.x - dc.doorX, playerState.z - dc.doorZ);
           if (d < minDoorDist) {
             minDoorDist = d;
-            nearB = b;
+            nearDoor = dc;
           }
         });
-        const nextBId = nearB ? (nearB as BuildingZone).id : '';
-        if (nextBId !== hudSyncCache.buildingId) {
+        const nextBId = nearDoor ? (nearDoor as AnimatedDoorController).building.id : '';
+        const nextBSide: 'front' | 'back' = nearDoor ? (nearDoor as AnimatedDoorController).entrySide : 'front';
+        if (nextBId !== hudSyncCache.buildingId || nextBSide !== hudSyncCache.buildingSide) {
           hudSyncCache.buildingId = nextBId;
-          setNearBuildingPrompt(nearB);
+          hudSyncCache.buildingSide = nextBSide;
+          setNearBuildingPrompt(nearDoor ? (nearDoor as AnimatedDoorController).building : null);
+          setNearBuildingEntrySide(nextBSide);
+        }
+
+        // Detect proximity to any North Campus Avenue Bike-Share Docking Rack
+        let closestRack: BikeShareRackSpec | null = null;
+        let minRackDist = 5.0;
+        for (let ri = 0; ri < NORTH_BIKE_SHARE_RACKS.length; ri++) {
+          const r = NORTH_BIKE_SHARE_RACKS[ri];
+          const rd = Math.hypot(playerState.x - r.x, playerState.z - r.z);
+          if (rd < minRackDist) {
+            minRackDist = rd;
+            closestRack = r;
+          }
+        }
+        const nextRackId = closestRack ? closestRack.id : '';
+        if (nextRackId !== hudSyncCache.bikeRackId) {
+          hudSyncCache.bikeRackId = nextRackId;
+          setNearBikeRack(closestRack);
         }
 
         const isNearAnyBeachFishingSpot =
@@ -17427,6 +19164,9 @@ export function EraVerse() {
       const isIndoorNow = Boolean(activeInteriorBuilding);
       const activeZoneId = activeInteriorBuilding ? activeInteriorBuilding.id : 'campus';
       dynamicSky.update(dt, elapsed, playerState.x, playerState.z, isIndoorNow);
+      if (!isIndoorNow) {
+        northAvenueDistrict.update(dt, elapsed, playerState.x, playerState.z, playerState.y);
+      }
       questBeacon.update(elapsed, isIndoorNow);
 
       const playerSpeedSq = playerState.vx * playerState.vx + playerState.vz * playerState.vz;
@@ -17487,6 +19227,7 @@ export function EraVerse() {
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       dynamicSky.dispose();
+      northAvenueDistrict.dispose();
       questBeacon.dispose();
       peerManager.dispose();
       mpClient.dispose();
@@ -17655,19 +19396,40 @@ export function EraVerse() {
       <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
         {/* Left Scrollable Action & Wallet Strip */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-[calc(100vw-6.5rem)] sm:max-w-none pointer-events-auto">
-          {/* Compact Wallet: Era Dollar (Shows $∞ for Admin Teacher Jan) */}
-          <div className="flex items-center bg-slate-950/95 border border-white/15 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2 text-white shadow-xl shrink-0">
-            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35">
+          {/* Compact Interactive Wallet: Click to open ERA Bank & Wallet (Shows $∞ for Admin Teacher Jan) */}
+          <div className="relative flex items-center bg-slate-950/95 border border-white/15 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2 text-white shadow-xl shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setBankWalletInitialTab('overview');
+                setShowBankWalletModal(true);
+              }}
+              title="Open ERA Bank, Vault & Transaction History"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 hover:border-emerald-300/60 transition-colors cursor-pointer"
+            >
               <span className="text-sm sm:text-base leading-none">💵</span>
-              <div className="flex flex-col">
+              <div className="flex flex-col text-left">
                 <span className="hidden sm:block text-[9px] font-extrabold uppercase tracking-wider text-emerald-300 leading-none">
-                  Era Dollar
+                  Era Dollar · Bank
                 </span>
-                <span className="text-xs sm:text-sm font-black text-white leading-tight tabular-nums whitespace-nowrap">
+                <span className="text-xs sm:text-sm font-black font-mono text-white leading-tight tabular-nums whitespace-nowrap">
                   {isSuperAdminTeacherJan || eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
                 </span>
               </div>
-            </div>
+              {walletDeltaPopup && (
+                <span
+                  key={walletDeltaPopup.key}
+                  className={`ml-1 text-xs font-black font-mono tabular-nums whitespace-nowrap ${
+                    walletDeltaPopup.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {walletDeltaPopup.amount >= 0
+                    ? `+$${walletDeltaPopup.amount}`
+                    : `-$${Math.abs(walletDeltaPopup.amount)}`}
+                </span>
+              )}
+            </button>
             <div className="hidden sm:flex items-center gap-1.5 pl-2.5 pr-1.5 text-xs font-extrabold text-amber-300 tabular-nums whitespace-nowrap">
               <span>Lv.{Math.floor(lifeProfile.campusXp / 200) + 1}</span>
               <span className="text-slate-600">·</span>
@@ -17819,6 +19581,10 @@ export function EraVerse() {
                     setShowFacultyModal(true);
                     return;
                   }
+                  if (isEraTownShopBuilding(insideBuilding.id)) {
+                    setShowBookshopGuideModal((prev) => !prev);
+                    return;
+                  }
                   if (insideBuilding.id.startsWith('class_')) {
                     const firstBoard = INTERIOR_BOARDS_BY_BUILDING[insideBuilding.id]?.[0];
                     if (firstBoard) {
@@ -17828,13 +19594,19 @@ export function EraVerse() {
                   }
                   setActiveBuildingModal(insideBuilding.id);
                 }}
-                className="min-h-[44px] flex items-center gap-1.5 sm:gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-2xl shadow-xl border border-blue-400/30 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] flex items-center gap-1.5 sm:gap-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-2xl shadow-xl border border-amber-400/40 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="w-4 h-4 shrink-0" />
                 <span className="hidden md:inline">
-                  {insideBuilding.id === 'faculty_hq' ? 'Open ERA Faculty' : `Open ${insideBuilding.name}`}
+                  {insideBuilding.id === 'faculty_hq'
+                    ? 'Open ERA Faculty'
+                    : isEraTownShopBuilding(insideBuilding.id)
+                    ? `10-Word Vocab List (${bookshopFoundIds.length}/10)`
+                    : `Open ${insideBuilding.name}`}
                 </span>
-                <span className="md:hidden">Open</span>
+                <span className="md:hidden">
+                  {isEraTownShopBuilding(insideBuilding.id) ? `Vocab (${bookshopFoundIds.length}/10)` : 'Open'}
+                </span>
               </button>
               <button
                 type="button"
@@ -17890,11 +19662,202 @@ export function EraVerse() {
         </div>
       </div>
 
+      {/* 2A-BOOKSHOP. SIMPLE, CLEAN PICTURE-FIRST ERA TOWN SHOP VOCABULARY HUNT HUD */}
+      {insideBuilding && isEraTownShopBuilding(insideBuilding.id) && bookshopSessionWords.length > 0 && (() => {
+        const isSessionComplete = bookshopCurrentIndex >= bookshopSessionWords.length;
+        const currentVocabTarget = !isSessionComplete
+          ? bookshopSessionWords[bookshopCurrentIndex]
+          : null;
+        const getVocabPicUrl = (item: BookshopVocabItem) =>
+          insideBuilding.id === 'north_bookshop'
+            ? getBookshopVocabPictureDataUrl(item.id)
+            : getTownShopVocabPictureDataUrl(item);
+        return (
+          <div className="absolute top-16 sm:top-20 inset-x-0 z-20 flex justify-center pointer-events-none px-3">
+            <div className="pointer-events-auto w-auto min-w-[min(95vw,560px)] max-w-3xl bg-slate-950/95 backdrop-blur-md border-2 border-amber-400/80 rounded-2xl shadow-2xl px-4 py-3 text-white">
+              {currentVocabTarget ? (
+                <div className="flex items-center justify-between gap-4">
+                  {/* Left: Target Object Picture + Full Un-Truncated Question & Clue */}
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <img
+                      src={getVocabPicUrl(currentVocabTarget)}
+                      alt={currentVocabTarget.word}
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border-2 border-amber-300 shadow-md shrink-0 bg-amber-50 object-contain"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-500 text-slate-950">
+                          {bookshopCurrentIndex + 1} / {bookshopSessionWords.length}
+                        </span>
+                        {/* 10 simple progress dots */}
+                        <div className="flex items-center gap-1">
+                          {bookshopSessionWords.map((item, idx) => {
+                            const isFound = bookshopFoundIds.includes(item.id);
+                            const isCurrent = idx === bookshopCurrentIndex;
+                            return (
+                              <span
+                                key={item.id}
+                                className={`w-2 h-2 rounded-full transition-all ${
+                                  isFound
+                                    ? 'bg-emerald-400'
+                                    : isCurrent
+                                    ? 'bg-amber-400 scale-125 ring-2 ring-white/80'
+                                    : 'bg-slate-700'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        {currentVocabTarget.phonetic ? (
+                          <span className="text-xs font-mono text-sky-300/90">
+                            {currentVocabTarget.phonetic}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-1 text-lg sm:text-xl font-black text-amber-300 leading-snug break-words">
+                        “Can you find the {currentVocabTarget.word.toLowerCase()}? Where&apos;s the {currentVocabTarget.word.toLowerCase()}?”
+                      </div>
+
+                      <div className="mt-0.5 text-xs sm:text-sm font-medium text-slate-200 leading-snug break-words">
+                        {currentVocabTarget.definition}
+                      </div>
+
+                      {bookshopWrongClickItem ? (
+                        <div className="mt-1 text-xs font-bold text-rose-300 leading-snug break-words">
+                          That&apos;s the <span className="text-amber-200">{bookshopWrongClickItem.word}</span>! Keep looking — where&apos;s the <span className="text-amber-300">{currentVocabTarget.word.toLowerCase()}</span>?
+                        </div>
+                      ) : bookshopHintActive ? (
+                        <div className="mt-1 text-xs font-semibold text-amber-200 leading-snug break-words">
+                          💡 Hint: {currentVocabTarget.locationHint}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Right: Compact Action Buttons */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => gameActionsRef.current?.speakCurrentBookshopWord()}
+                      className="p-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white border border-sky-300/40 cursor-pointer transition-colors"
+                      title="Listen"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => gameActionsRef.current?.toggleBookshopHint()}
+                      className={`px-3 py-2 rounded-xl font-bold text-xs border flex items-center gap-1 cursor-pointer transition-colors ${
+                        bookshopHintActive
+                          ? 'bg-amber-400 text-slate-950 border-white'
+                          : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-amber-400/50'
+                      }`}
+                      title="Show Hint Spotlight"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Hint</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 py-1">
+                  <div className="text-sm sm:text-base font-black text-emerald-300">
+                    🎉 10 / 10 Objects Found! Great job!
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      gameActionsRef.current?.startNewBookshopVocabSession();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs border border-emerald-300/50 cursor-pointer transition-colors shrink-0"
+                  >
+                    New 10 Words
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 2A-BOOKSHOP-MODAL. SIMPLE PICTURE & WORD LIST MODAL */}
+      {showBookshopGuideModal && insideBuilding && isEraTownShopBuilding(insideBuilding.id) && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border-2 border-amber-400/70 rounded-2xl max-w-2xl w-full max-h-[82vh] flex flex-col shadow-2xl overflow-hidden text-white">
+            <div className="px-5 py-3.5 bg-slate-950 border-b border-white/10 flex items-center justify-between gap-3">
+              <h3 className="text-base sm:text-lg font-black text-amber-300">
+                {insideBuilding.name} • 10 Vocabulary Words ({bookshopFoundIds.length} / {bookshopSessionWords.length})
+              </h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    gameActionsRef.current?.startNewBookshopVocabSession();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                >
+                  New 10 Words
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBookshopGuideModal(false)}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {bookshopSessionWords.map((item, idx) => {
+                const isFound = bookshopFoundIds.includes(item.id);
+                const isCurrent = idx === bookshopCurrentIndex;
+                const picUrl =
+                  insideBuilding.id === 'north_bookshop'
+                    ? getBookshopVocabPictureDataUrl(item.id)
+                    : getTownShopVocabPictureDataUrl(item);
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-2.5 rounded-xl border flex flex-col items-center text-center gap-1.5 ${
+                      isFound
+                        ? 'bg-emerald-950/50 border-emerald-400'
+                        : isCurrent
+                        ? 'bg-amber-500/20 border-amber-400 ring-2 ring-amber-300/60'
+                        : 'bg-slate-950/70 border-white/10'
+                    }`}
+                  >
+                    <img
+                      src={picUrl}
+                      alt={item.word}
+                      className="w-16 h-16 rounded-lg border border-amber-300/60 bg-amber-50 object-contain"
+                    />
+                    <div className="text-xs font-black text-white leading-tight">
+                      {idx + 1}. {item.word}
+                    </div>
+                    {isFound && (
+                      <span className="text-[10px] font-extrabold text-emerald-300">
+                        ✓ Found
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 2B. SPORTS PARK SIDE ACTIONS HUD (EMOTES, KICK, JUMP, HIT, CROUCH + LIVE MATCH SCOREBOARD) */}
       <SportsSideActionsHud
         inSportsZone={inSportsZone}
         footballGoals={footballGoals}
         aiFootballGoals={aiFootballGoals}
+        footballShotPower={footballShotPower}
+        footballStreak={footballStreak}
         pickleballScore={pickleballScore}
         aiPickleballScore={aiPickleballScore}
         isCrouching={isCrouching}
@@ -17905,6 +19868,9 @@ export function EraVerse() {
           gameActionsRef.current?.setZoomDistance(val);
         }}
         onKick={() => gameActionsRef.current?.triggerKick()}
+        onKickChargeStart={() => gameActionsRef.current?.startKickCharge()}
+        onKickChargeRelease={() => gameActionsRef.current?.releaseKickCharge()}
+        onResetFootball={() => gameActionsRef.current?.resetFootballMatch()}
         onJump={() => gameActionsRef.current?.triggerJump()}
         onHit={() => gameActionsRef.current?.triggerHit()}
         onToggleCrouch={() => gameActionsRef.current?.toggleCrouch()}
@@ -18282,17 +20248,48 @@ export function EraVerse() {
           <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
-                AUTOMATIC DOORS OPEN
+                {nearBuildingEntrySide === 'back' ? 'NORTH BACK DOORS OPEN' : 'AUTOMATIC DOORS OPEN'}
               </div>
               <div className="text-sm sm:text-base font-extrabold truncate">{nearBuildingPrompt.name}</div>
             </div>
             <button
               type="button"
-              onClick={() => gameActionsRef.current?.enterBuildingInterior(nearBuildingPrompt)}
+              onClick={() =>
+                gameActionsRef.current?.enterBuildingInterior(nearBuildingPrompt, nearBuildingEntrySide)
+              }
               className="min-h-[44px] bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Enter (E)</span>
               <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 6A. CAMPUS BIKE-SHARE MOUNT / DISMOUNT PROMPT ALONG NORTH CAMPUS AVENUE */}
+      {!insideBuilding && !nearBuildingPrompt && (nearBikeRack || sharedBikeColor) && (
+        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                {sharedBikeColor ? 'CAMPUS BIKE-SHARE ACTIVE' : 'FREE CAMPUS BIKE-SHARE'}
+              </div>
+              <div className="text-sm font-extrabold truncate">
+                {sharedBikeColor
+                  ? 'Cruising on Bicycle • Bike Lane Boost Ready'
+                  : nearBikeRack?.label || 'Campus Bike Rack'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => gameActionsRef.current?.toggleSharedBike(nearBikeRack)}
+              className={`min-h-[42px] font-extrabold text-xs px-4 py-2 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                sharedBikeColor
+                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+              }`}
+            >
+              <span>{sharedBikeColor ? 'Dismount (E)' : 'Ride Bike (E)'}</span>
             </button>
           </div>
         </div>
@@ -18694,9 +20691,12 @@ export function EraVerse() {
                       <button
                         type="button"
                         onClick={() => {
-                          const canPay = eraDollars >= activeDrink.price;
+                          const canPay = eraDollarsRef.current >= activeDrink.price;
                           if (canPay) {
-                            awardPlayerCurrency(-activeDrink.price, 0, 25);
+                            awardPlayerCurrency(-activeDrink.price, 0, 25, {
+                              source: 'Summit Skywalk Cafe',
+                              reason: `Ordered ${activeDrink.name}`
+                            });
                           } else {
                             setXp((prev) => prev + 25);
                           }
@@ -18802,7 +20802,10 @@ export function EraVerse() {
                           sellSingleFishFromBasket(idx);
                         } else {
                           soundEngine.playGoalCheer();
-                          awardPlayerCurrency(activeCatchCard.price, 0, activeCatchCard.xpReward || 10);
+                          awardPlayerCurrency(activeCatchCard.price, 0, activeCatchCard.xpReward || 10, {
+                            source: 'Era Fish Market',
+                            reason: `Sold ${activeCatchCard.name}`
+                          });
                           showToast(
                             `Sold ${activeCatchCard.emoji} ${activeCatchCard.name} (+$${activeCatchCard.price} 💵)!`,
                             `Added +$${activeCatchCard.price} Era Dollars to your wallet!`,
@@ -19436,46 +21439,51 @@ export function EraVerse() {
             setPlayerProfile(nextProfile);
             persistAvatarCustomization(nextProfile, eraGems, ownedShopItems, eraDollars);
           }}
-          onBuyItem={(item: EraShopItem, currency: 'gems' | 'dollars' = 'gems') => {
-            if (!isSuperAdminTeacherJan) {
-              if (currency === 'dollars') {
-                if (eraDollarsRef.current < item.price) {
-                  showToast(
-                    'Not Enough Era Dollars! 💵',
-                    `You need $${item.price - eraDollarsRef.current} more 💵 Era Dollars! Sell fish or answer quiz questions to earn more!`,
-                    '#10B981'
-                  );
-                  return;
-                }
-              } else {
-                if (eraGemsRef.current < item.price) {
-                  showToast(
-                    'Not Enough Era Gems! 💎',
-                    `You need ${item.price - eraGemsRef.current} more 💎 Era Gems! Collect popping Era Gems on campus or play EraGames!`,
-                    '#EC4899'
-                  );
-                  return;
-                }
-              }
+          onBuyItem={async (item: EraShopItem) => {
+            if (purchaseBusyRef.current) return;
+            const dollarCost = item.dollarPrice || Math.max(1, item.price);
+            if (!isSuperAdminTeacherJan && eraDollarsRef.current < dollarCost) {
+              showToast(
+                'Not Enough Era Dollars!',
+                `You need $${dollarCost - eraDollarsRef.current} more Era Dollars. Complete shop hunts, sell fish, or play EraGames to earn more.`,
+                '#F59E0B'
+              );
+              return;
             }
-            const nextGems = isSuperAdminTeacherJan
-              ? INFINITE_ADMIN_BALANCE
-              : currency === 'gems'
-              ? Math.max(0, eraGemsRef.current - item.price)
-              : eraGemsRef.current;
-            const nextDollars = isSuperAdminTeacherJan
-              ? INFINITE_ADMIN_BALANCE
-              : currency === 'dollars'
-              ? Math.max(0, eraDollarsRef.current - item.price)
-              : eraDollarsRef.current;
-            eraGemsRef.current = nextGems;
-            eraDollarsRef.current = nextDollars;
-            setEraGems(nextGems);
-            setEraDollars(nextDollars);
+
+            const activeUid = resolveActiveWalletUid();
+            if (activeUid) {
+              purchaseBusyRef.current = true;
+              const res = await transactWallet({
+                uid: activeUid,
+                type: 'spend',
+                amount: dollarCost,
+                source: 'EraSHOP',
+                reason: `Purchased ${item.name}`,
+                actorName: playerProfile.name || 'Student',
+                itemIdToOwn: item.id,
+                isSuperAdmin: isSuperAdminTeacherJan
+              });
+              purchaseBusyRef.current = false;
+              if (!res.ok) {
+                showToast('Purchase Not Completed', res.error || 'Insufficient Era Dollars.', '#F43F5E');
+                return;
+              }
+              if (!isSuperAdminTeacherJan) {
+                eraDollarsRef.current = res.balance;
+                setEraDollars(res.balance);
+                triggerWalletDeltaPopup(-dollarCost);
+              }
+            } else if (!isSuperAdminTeacherJan) {
+              const nextDollars = Math.max(0, eraDollarsRef.current - dollarCost);
+              eraDollarsRef.current = nextDollars;
+              setEraDollars(nextDollars);
+              triggerWalletDeltaPopup(-dollarCost);
+            }
 
             const nextOwned = ownedShopItems.includes(item.id) ? ownedShopItems : [...ownedShopItems, item.id];
             setOwnedShopItems(nextOwned);
-            soundEngine.playCrystalCollect();
+            soundEngine.playUiClick();
             const nextProfile = {
               ...playerProfile,
               [item.applyKey]: item.applyValue,
@@ -19484,10 +21492,10 @@ export function EraVerse() {
               ...(item.pantsColorOverride ? { pantsColor: item.pantsColorOverride } : {})
             };
             setPlayerProfile(nextProfile);
-            persistAvatarCustomization(nextProfile, nextGems, nextOwned, nextDollars);
+            persistAvatarCustomization(nextProfile, eraGemsRef.current, nextOwned);
             showToast(
-              `Purchased & Equipped ${item.name}!`,
-              `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your Student Dashboard!"`,
+              `Purchased & Equipped ${item.name} (-$${dollarCost})`,
+              `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your wallet and dashboard!"`,
               '#EC4899'
             );
           }}
@@ -19507,25 +21515,28 @@ export function EraVerse() {
               ...(!isCurrentlyEquipped && item.pantsColorOverride ? { pantsColor: item.pantsColorOverride } : {})
             };
             setPlayerProfile(nextProfile);
-            persistAvatarCustomization(nextProfile, eraGemsRef.current, ownedShopItems, eraDollarsRef.current);
+            persistAvatarCustomization(nextProfile, eraGemsRef.current, ownedShopItems);
             showToast(
               isCurrentlyEquipped ? `Unequipped ${item.name}` : `Equipped ${item.name}!`,
               `Candy: "Updated your 3D character in EraVerse & your Student Dashboard!"`,
               '#EC4899'
             );
           }}
-          onRewardGems={(gemsWon, dollarsWon, reason) => {
+          onRewardGems={(_gemsWon, dollarsWon, reason) => {
             soundEngine.playGoalCheer();
-            awardPlayerCurrency(dollarsWon, gemsWon, 25);
+            awardPlayerCurrency(dollarsWon, 0, 25, {
+              source: 'EraSHOP Reward',
+              reason
+            });
             showToast(
-              `+${gemsWon} 💎 Era Gems & +$${dollarsWon} 💵!`,
+              `+$${dollarsWon} Era Dollars!`,
               reason,
               '#F59E0B'
             );
           }}
           onSaveAndSync={() => {
             soundEngine.playUiClick();
-            persistAvatarCustomization(playerProfile, eraGemsRef.current, ownedShopItems, eraDollarsRef.current);
+            persistAvatarCustomization(playerProfile, eraGemsRef.current, ownedShopItems);
             setShowCustomizerModal(false);
             if (activeBuildingModal === 'reading') setActiveBuildingModal(null);
             showToast(
@@ -19573,11 +21584,14 @@ export function EraVerse() {
             setEraShopInitialCat('all');
             setActiveBuildingModal('reading');
           }}
-          onRewardGems={(gemsWon, xpWon, dollarsWon, gameTitle) => {
+          onRewardGems={(_gemsWon, xpWon, dollarsWon, gameTitle) => {
             soundEngine.playGoalCheer();
-            awardPlayerCurrency(dollarsWon, gemsWon, xpWon);
+            awardPlayerCurrency(dollarsWon, 0, xpWon, {
+              source: 'EraGames Arcade',
+              reason: gameTitle || 'Completed game round'
+            });
             showToast(
-              `+${gemsWon} 💎 Era Gems & +$${dollarsWon} 💵!`,
+              `+$${dollarsWon} Era Dollars!`,
               `${gameTitle} — Spend your rewards in EraSHOP with Candy!`,
               '#9333EA'
             );
@@ -19702,11 +21716,14 @@ export function EraVerse() {
         isAuthorizedFaculty={isAuthorizedFaculty}
         eraGems={eraGems}
         eraDollars={eraDollars}
-        onRewardCurrency={(gemsDelta, dollarsDelta, reason) => {
+        onRewardCurrency={(_gemsDelta, dollarsDelta, reason) => {
           soundEngine.playGoalCheer();
-          awardPlayerCurrency(dollarsDelta, gemsDelta, 0);
+          awardPlayerCurrency(dollarsDelta, 0, 0, {
+            source: 'ERA Faculty HQ',
+            reason
+          });
           showToast(
-            `${gemsDelta >= 0 ? `+${gemsDelta}` : gemsDelta} 💎 Gems • ${dollarsDelta >= 0 ? `+$${dollarsDelta}` : `-$${Math.abs(dollarsDelta)}`} 💵`,
+            `${dollarsDelta >= 0 ? `+$${dollarsDelta}` : `-$${Math.abs(dollarsDelta)}`} Era Dollars`,
             reason,
             '#D97706'
           );
@@ -19745,10 +21762,13 @@ export function EraVerse() {
         }}
         onEarnDollars={(dollarsWon, xpWon, reason) => {
           soundEngine.playGoalCheer();
-          awardPlayerCurrency(dollarsWon, 0, xpWon);
+          awardPlayerCurrency(dollarsWon, 0, xpWon, {
+            source: 'Era Fishing Club Quiz',
+            reason
+          });
           updateQuestProgressByKind('campus_life', 1, 'fishing_quiz');
           showToast(
-            `+$${dollarsWon} 💵 Era Dollars & +${xpWon} XP!`,
+            `+$${dollarsWon} Era Dollars & +${xpWon} XP!`,
             reason,
             '#10B981'
           );
@@ -19843,7 +21863,10 @@ export function EraVerse() {
           if (correctCount > 0) {
             const dollars = correctCount * 4;
             const gainedXp = correctCount * 15;
-            awardPlayerCurrency(dollars, 0, gainedXp);
+            awardPlayerCurrency(dollars, 0, gainedXp, {
+              source: 'Classroom English Sprint',
+              reason: `Answered ${correctCount} sprint questions correctly`
+            });
             updateQuestProgressByKind('classroom_sprint', 3);
             spatialAudioRef.current?.playQuestFanfare();
           }
@@ -19855,7 +21878,10 @@ export function EraVerse() {
         open={showWordGoalModal}
         onClose={() => setShowWordGoalModal(false)}
         onGoalScored={() => {
-          awardPlayerCurrency(4, 0, 12);
+          awardPlayerCurrency(4, 0, 12, {
+            source: 'Football Word-Goal',
+            reason: 'Scored English Word-Goal challenge'
+          });
           setFootballGoals((g) => g + 1);
           soundEngine.playGoalCheer();
           updateQuestProgressByKind('campus_life', 1, 'word_goal');
@@ -19911,14 +21937,33 @@ export function EraVerse() {
         userId={user?.uid || null}
         isAdmin={isAdmin}
         onFinishMatch={(result) => {
-          awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned);
+          awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned, {
+            source: 'Mega Battle Stadium',
+            reason: result.teamWon ? 'Match victory vs Computer AI' : 'Match completed vs Computer AI'
+          });
           updateQuestProgressByKind('campus_life', 1, 'word_goal');
           showToast(
-            `${result.teamWon ? '🏆 Mega Stadium Victory!' : '🏟️ Mega Stadium Match Complete!'} +$${result.dollarsEarned} & +${result.xpEarned} XP`,
+            `${result.teamWon ? 'Mega Stadium Victory!' : 'Mega Stadium Match Complete!'} +$${result.dollarsEarned} & +${result.xpEarned} XP`,
             `Score: ${result.playerScore} pts • ${result.playerKos} Splat KOs vs Computer AI`,
             '#EC4899'
           );
         }}
+      />
+
+      {/* ERA BANK, SAVINGS VAULT, TRANSACTION LEDGER & TEACHER CONTROLS MODAL */}
+      <EraBankWalletModal
+        isOpen={showBankWalletModal}
+        onClose={() => setShowBankWalletModal(false)}
+        activeUid={activeWalletUid}
+        playerName={playerProfile.name}
+        eraDollars={eraDollars}
+        bankVaultDollars={bankVaultDollars}
+        isSuperAdmin={isSuperAdminTeacherJan}
+        isAdmin={isAdmin}
+        transactions={walletTransactions}
+        firestoreUsers={firestoreUsers}
+        initialTab={bankWalletInitialTab}
+        onStatusToast={(title, desc, color) => showToast(title, desc, color || '#10B981')}
       />
 
       {/* WEBGL CONTEXT RECOVERY OVERLAY */}

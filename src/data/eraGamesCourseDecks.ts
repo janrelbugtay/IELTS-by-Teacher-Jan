@@ -1,5 +1,3 @@
-import { doc, getDoc, increment, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import type { EslCourseLevel, GameDeck } from '../types';
 
 export const ESL_COURSES: EslCourseLevel[] = [
@@ -734,92 +732,32 @@ export async function awardStudentWallet(options: {
   dollarsDelta: number;
   gemsDelta?: number;
   xpDelta?: number;
+  source?: string;
+  reason?: string;
 }): Promise<{ nextDollars: number; nextGems: number }> {
-  const { userId, dollarsDelta, gemsDelta = 0, xpDelta = 0 } = options;
+  const {
+    userId,
+    dollarsDelta,
+    gemsDelta = 0,
+    xpDelta = 0,
+    source = 'EraGames',
+    reason = 'Game reward'
+  } = options;
   const uid = userId || (typeof window !== 'undefined' ? localStorage.getItem('studentUid') : null) || '';
-
-  let nextDollars = Math.max(0, dollarsDelta);
-  let nextGems = Math.max(0, gemsDelta);
-
-  const INFINITE_THRESHOLD = 90000000;
-  let prevDollars = 0;
-  let prevGems = 0;
-
-  if (typeof window !== 'undefined') {
-    prevDollars = parseInt(localStorage.getItem('eraverse_dollars_v2') || '0', 10) || 0;
-    prevGems = parseInt(localStorage.getItem('eraverse_gems_v2') || '0', 10) || 0;
-    nextDollars = prevDollars >= INFINITE_THRESHOLD ? prevDollars : Math.max(0, prevDollars + dollarsDelta);
-    nextGems = prevGems >= INFINITE_THRESHOLD ? prevGems : Math.max(0, prevGems + gemsDelta);
-    try {
-      localStorage.setItem('eraverse_dollars_v2', String(nextDollars));
-      localStorage.setItem('eraverse_gems_v2', String(nextGems));
-    } catch {
-      // ignore storage quota errors
-    }
+  if (!uid || uid.startsWith('ielts')) {
+    return { nextDollars: Math.max(0, dollarsDelta), nextGems: Math.max(0, gemsDelta) };
   }
 
-  if (uid && !uid.startsWith('ielts')) {
-    try {
-      const userRef = doc(db, 'users', uid);
-      const snap = await getDoc(userRef);
-      const existingData = snap.exists() ? snap.data() : {};
-      const fsDollars =
-        typeof existingData?.dollars === 'number'
-          ? existingData.dollars
-          : typeof existingData?.eraDollars === 'number'
-          ? existingData.eraDollars
-          : typeof existingData?.eraverseAvatar?.eraDollars === 'number'
-          ? existingData.eraverseAvatar.eraDollars
-          : 0;
-      const fsGems =
-        typeof existingData?.eraGems === 'number'
-          ? existingData.eraGems
-          : typeof existingData?.gems === 'number'
-          ? existingData.gems
-          : typeof existingData?.points === 'number'
-          ? existingData.points
-          : 0;
+  const { transactWallet } = await import('../services/eraWalletService');
+  const res = await transactWallet({
+    uid,
+    type: dollarsDelta < 0 ? 'spend' : 'earn',
+    amount: Math.abs(Math.round(dollarsDelta)),
+    gemsDelta,
+    xpDelta,
+    source,
+    reason
+  });
 
-      const baseDollars = Math.max(prevDollars, fsDollars);
-      const baseGems = Math.max(prevGems, fsGems);
-
-      nextDollars = baseDollars >= INFINITE_THRESHOLD ? baseDollars : Math.max(0, baseDollars + dollarsDelta);
-      nextGems = baseGems >= INFINITE_THRESHOLD ? baseGems : Math.max(0, baseGems + gemsDelta);
-
-      const updates: Record<string, any> = {
-        dollars: nextDollars,
-        eraDollars: nextDollars,
-        updatedAt: Date.now()
-      };
-      if (gemsDelta !== 0 || nextGems > 0) {
-        updates.eraGems = nextGems;
-        updates.gems = nextGems;
-      }
-      if (xpDelta !== 0) {
-        updates.xp = increment(xpDelta);
-      }
-      await setDoc(userRef, updates, { merge: true });
-
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('eraverse_dollars_v2', String(nextDollars));
-          localStorage.setItem('eraverse_gems_v2', String(nextGems));
-        } catch {
-          // ignore
-        }
-      }
-    } catch (err) {
-      console.warn('Wallet sync warning:', err);
-    }
-  }
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('eraverse-wallet-updated', {
-        detail: { uid, dollars: nextDollars, gems: nextGems, dollarsDelta, gemsDelta }
-      })
-    );
-  }
-
-  return { nextDollars, nextGems };
+  return { nextDollars: res.balance, nextGems: res.gems };
 }

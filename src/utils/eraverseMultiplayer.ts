@@ -374,20 +374,20 @@ export class RemotePeerSceneManager {
       const isMoving = entry.state.moving || moveDist > 0.12;
 
       if (entry.state.sitting) {
-        entry.rig.hipsGroup.position.y = 0.56;
-        entry.rig.leftLegGroup.rotation.x = -1.1;
-        entry.rig.rightLegGroup.rotation.x = -1.1;
-        entry.rig.leftArmGroup.rotation.x = -0.3;
-        entry.rig.rightArmGroup.rotation.x = -0.3;
+        entry.rig.hipsGroup.position.y = THREE.MathUtils.damp(entry.rig.hipsGroup.position.y, 0.56, 12, dt);
+        entry.rig.leftLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftLegGroup.rotation.x, -1.1, 12, dt);
+        entry.rig.rightLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightLegGroup.rotation.x, -1.1, 12, dt);
+        entry.rig.leftArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftArmGroup.rotation.x, -0.3, 12, dt);
+        entry.rig.rightArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightArmGroup.rotation.x, -0.3, 12, dt);
       } else {
-        entry.rig.hipsGroup.position.y = entry.defaultHipsY;
+        entry.rig.hipsGroup.position.y = THREE.MathUtils.damp(entry.rig.hipsGroup.position.y, entry.defaultHipsY, 12, dt);
         if (isMoving) {
           entry.walkCycle += dt * (entry.state.sprinting ? 11.5 : 7.5);
           const swing = Math.sin(entry.walkCycle) * (entry.state.sprinting ? 0.65 : 0.45);
-          entry.rig.leftLegGroup.rotation.x = swing;
-          entry.rig.rightLegGroup.rotation.x = -swing;
-          entry.rig.leftArmGroup.rotation.x = -swing * 0.85;
-          entry.rig.rightArmGroup.rotation.x = swing * 0.85;
+          entry.rig.leftLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftLegGroup.rotation.x, swing, 14, dt);
+          entry.rig.rightLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightLegGroup.rotation.x, -swing, 14, dt);
+          entry.rig.leftArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftArmGroup.rotation.x, -swing * 0.85, 14, dt);
+          entry.rig.rightArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightArmGroup.rotation.x, swing * 0.85, 14, dt);
         } else {
           entry.rig.leftLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftLegGroup.rotation.x, 0, 10, dt);
           entry.rig.rightLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightLegGroup.rotation.x, 0, 10, dt);

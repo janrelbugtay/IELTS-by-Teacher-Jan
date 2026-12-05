@@ -70,28 +70,28 @@ export const COMPANION_PETS: CompanionPetSpec[] = [
     id: 'corgi',
     name: 'Golden Corgi',
     tagline: 'Cheerful quad companion with a bouncy trot',
-    priceDollars: 20,
+    priceDollars: 50,
     accentHex: '#F59E0B'
   },
   {
     id: 'shiba',
     name: 'Campus Shiba',
     tagline: 'Loyal crimson-scarf pup built for IELTS sprints',
-    priceDollars: 35,
+    priceDollars: 70,
     accentHex: '#EA580C'
   },
   {
     id: 'cat',
     name: 'Calico Cat',
     tagline: 'Graceful study buddy that curls up by desks',
-    priceDollars: 30,
+    priceDollars: 60,
     accentHex: '#EC4899'
   },
   {
     id: 'owl',
     name: 'Scholar Owl',
     tagline: 'Glides beside you wearing a mini graduation cap',
-    priceDollars: 50,
+    priceDollars: 90,
     streakUnlock: 3,
     accentHex: '#6366F1',
     flying: true
@@ -100,7 +100,7 @@ export const COMPANION_PETS: CompanionPetSpec[] = [
     id: 'dragon',
     name: 'Emerald Dragon',
     tagline: 'Playful pocket dragon unlocked by dedicated scholars',
-    priceDollars: 85,
+    priceDollars: 120,
     streakUnlock: 7,
     accentHex: '#10B981',
     flying: true
@@ -147,42 +147,42 @@ export const DORM_FURNITURE_CATALOG: DormFurnitureCatalogItem[] = [
     type: 'woven_rug',
     name: 'Sunlit Woven Rug',
     category: 'Cozy',
-    priceDollars: 15,
+    priceDollars: 30,
     accentHex: '#0EA5E9'
   },
   {
     type: 'floor_lamp',
     name: 'Warm Studio Lamp',
     category: 'Decor',
-    priceDollars: 18,
+    priceDollars: 35,
     accentHex: '#F59E0B'
   },
   {
     type: 'monstera_plant',
     name: 'Potted Monstera',
     category: 'Decor',
-    priceDollars: 12,
+    priceDollars: 25,
     accentHex: '#10B981'
   },
   {
     type: 'beanbag',
     name: 'Reading Beanbag',
     category: 'Cozy',
-    priceDollars: 22,
+    priceDollars: 45,
     accentHex: '#8B5CF6'
   },
   {
     type: 'guitar_stand',
     name: 'Acoustic Guitar',
     category: 'Decor',
-    priceDollars: 28,
+    priceDollars: 60,
     accentHex: '#EA580C'
   },
   {
     type: 'trophy_shelf',
     name: 'Gold Band Trophy Case',
     category: 'Study',
-    priceDollars: 35,
+    priceDollars: 85,
     accentHex: '#EAB308'
   }
 ];

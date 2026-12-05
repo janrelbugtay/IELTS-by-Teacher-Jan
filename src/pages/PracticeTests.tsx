@@ -88,7 +88,7 @@ const generateMockTests = (courseName: string) => {
   
   const skills = [
     { name: 'Reading', duration: '60 mins', image: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Listening', duration: '60 mins', image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Listening', duration: '40 mins', image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=600&q=80' },
     { name: 'Writing', duration: '60 mins', image: 'https://images.unsplash.com/photo-1501504905252-473c47e087f8?auto=format&fit=crop&w=600&q=80' },
     { name: 'Speaking', duration: '15 mins', image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=600&q=80' },
   ];
@@ -110,6 +110,75 @@ const generateMockTests = (courseName: string) => {
     return difficulties[id % 3];
   };
 
+  const readingTestImages: Record<number, string> = {
+    1: '/src/assets/images/reading_test_1_lucy_1796391064967.jpg', // Test 1: What Lucy Taught Us
+    5: 'https://images.unsplash.com/photo-1540573133985-87b6da6d54a9?auto=format&fit=crop&w=600&q=80', // Test 2: The return of monkey life
+    9: 'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&w=600&q=80', // Test 3: The development of the silk industry
+    13: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=600&q=80', // Test 4: The Dugong: Sea Cow
+    17: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80', // Test 5: A Wonder Plant-Bamboo
+    21: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=600&q=80', // Test 6: The Impact of the Potato
+    25: 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?auto=format&fit=crop&w=600&q=80', // Test 7: Why we need silence
+    29: 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=600&q=80', // Test 8: Artificial Intelligence
+    33: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=600&q=80', // Test 9: Seaweeds of New Zealand
+    37: 'https://images.unsplash.com/photo-1568430462989-44163eb1752f?auto=format&fit=crop&w=600&q=80', // Test 10: Whale Culture
+    41: '/src/assets/images/reading_test_11_saiga_1796391066060.jpg', // Test 11: Saving the saiga
+    45: '/src/assets/images/reading_test_12_hyacinth_1796391067704.jpg', // Test 12: Water hyacinth in Kenya
+    49: 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=600&q=80', // Test 13: Satellite Technology
+    53: 'https://images.unsplash.com/photo-1548550023-2bdb3c5beed7?auto=format&fit=crop&w=600&q=80', // Test 14: The History of the Chicken
+    57: '/src/assets/images/reading_test_15_mansfield_1796391068971.jpg', // Test 15: Katherine Mansfield
+    61: '/src/assets/images/reading_test_16_magnetism_1796391070474.jpg', // Test 16: William Gilbert and Magnetism
+    65: 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=600&q=80', // Test 17: Making Documentary Films
+    69: '/src/assets/images/reading_test_18_nz_tourism_1796391071495.jpg', // Test 18: Case Study: Tourism New Zealand website
+    73: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=600&q=80', // Test 19: Nutmeg - a valuable spice
+    77: 'https://images.unsplash.com/photo-1507842229356-51c61504d3ab?auto=format&fit=crop&w=600&q=80', // Test 20: Academic Reading Collection
+    81: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=600&q=80', // Test 21: Academic Reading Collection
+  };
+
+  const listeningTestImages: Record<number, string> = {
+    2: '/src/assets/images/listening_test_1_sailing_1796399157629.jpg', // Test 1: Oyster Bay Sailing Club Courses
+    6: '/src/assets/images/listening_test_2_dolphins_1796399157941.jpg', // Test 2: Dolphin Intelligence
+    10: '/src/assets/images/listening_test_3_ecofarm_1796399157526.jpg', // Test 3: Eco-Farm
+    14: '/src/assets/images/listening_test_4_japan_museum_1796399160469.jpg', // Test 4: A museum in Japan
+    18: '/src/assets/images/listening_test_5_cruise_1796399160188.jpg', // Test 5: Challenges facing the cruise ship industry
+    22: '/src/assets/images/listening_test_6_shetland_ferry_1796399160706.jpg', // Test 6: Ferry to Shetland Islands
+    26: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=80', // Test 7: Music therapy for surgical patients
+    30: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80', // Test 8: The Emporium's production of Romeo and Juliet
+    34: 'https://images.unsplash.com/photo-1565034946487-077786996e27?auto=format&fit=crop&w=600&q=80', // Test 9: Information on museum building and areas / Victor Hugo
+    38: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80', // Test 10: Listening Practice Collection
+    42: 'https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=600&q=80', // Test 11: Map of Fitchton Railway Station
+    46: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=600&q=80', // Test 12: History of nursing in Australia
+  };
+
+  const writingTestImages: Record<number, string> = {
+    3: '/src/assets/images/writing_test_1_books_digital_1796410945706.jpg', // Test 1: Printed books vs digital storage
+    7: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=600&q=80', // Test 2: Prehistoric stone cutting tools & family history
+    11: '/src/assets/images/writing_test_3_stadium_sports_1796410946842.jpg', // Test 3: Hosting an international sports event
+    15: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=600&q=80', // Test 4: US employment sectors & tall apartment blocks
+    19: '/src/assets/images/writing_test_5_college_cafe_1796410949780.jpg', // Test 5: College café redesign
+    23: '/src/assets/images/writing_test_6_youth_sports_1796410950942.jpg', // Test 6: Youth sports competitions
+    27: '/src/assets/images/writing_test_7_wild_animals_1796410950225.jpg', // Test 7: Protecting wild animals
+    31: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80', // Test 8: Imported food vs local food
+    35: '/src/assets/images/writing_test_9_carbonated_drinks_1796410951516.jpg', // Test 9: Process of making carbonated drinks
+    39: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=600&q=80', // Test 10: Student expenditure abroad & credit cards
+    43: 'https://images.unsplash.com/photo-1544551763-77ef2d0cfc6c?auto=format&fit=crop&w=600&q=80', // Test 11: Life cycle of a salmon & environmental issues
+    47: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=600&q=80', // Test 12: Student accommodation building & wealth gap
+  };
+
+  const speakingTestImages: Record<number, string> = {
+    4: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=600&q=80', // Test 1: Hometown, Studies & Important Career Decision
+    8: '/src/assets/images/speaking_test_2_skyscraper_1796411600429.jpg', // Test 2: Landmark 81 Tall Building & Skyscrapers
+    12: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80', // Test 3: Headphones, Scenery & School/Work Rules
+    16: '/src/assets/images/speaking_test_4_train_conversation_1796411602639.jpg', // Test 4: Conversation with a Stranger on a Train
+    20: '/src/assets/images/speaking_test_5_shinkansen_fuji_1796411604619.jpg', // Test 5: Journey by Public Transport (Shinkansen & Mt. Fuji)
+    24: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=600&q=80', // Test 6: Sports & Exciting Football Match
+    28: '/src/assets/images/speaking_test_7_art_gallery_1796411605481.jpg', // Test 7: Art Galleries & Monet's Water Lilies
+    32: '/src/assets/images/speaking_test_8_family_meal_1796411605852.jpg', // Test 8: Food, Gatherings & Special Family Meal
+    36: '/src/assets/images/speaking_test_9_pottery_wheel_1796411606210.jpg', // Test 9: Hobbies, Music & Ceramic Pottery Skill
+    40: 'https://images.unsplash.com/photo-1540573133985-87b6da6d54a9?auto=format&fit=crop&w=600&q=80', // Test 10: Animals, Nature & Wild Primate Encounter
+    44: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', // Test 11: Films, Cinema & Memorable Movie
+    48: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=600&q=80', // Test 12: Technology, Time Management & Digital Workspace
+  };
+
   // Generate ordered lists for skills so when we filter by all we see a mix, but when filtered by skill they're chronological
   months.forEach((month, mIndex) => {
     skills.forEach(skill => {
@@ -122,6 +191,16 @@ const generateMockTests = (courseName: string) => {
         }
       }
 
+      const cardImage =
+        courseName === 'IELTS' && skill.name === 'Reading' && readingTestImages[testId]
+          ? readingTestImages[testId]
+          : courseName === 'IELTS' && skill.name === 'Listening' && listeningTestImages[testId]
+          ? listeningTestImages[testId]
+          : courseName === 'IELTS' && skill.name === 'Writing' && writingTestImages[testId]
+          ? writingTestImages[testId]
+          : courseName === 'IELTS' && skill.name === 'Speaking' && speakingTestImages[testId]
+          ? speakingTestImages[testId]
+          : skill.image;
       
       tests.push({
         id: testId as any,
@@ -133,7 +212,7 @@ const generateMockTests = (courseName: string) => {
         attempts: randomAttempts(idCounter),
         difficulty: getDifficulty(idCounter),
         duration: skill.duration,
-        image: skill.image,
+        image: cardImage,
         externalLink: externalLink,
         createdAt: new Date(2026, mIndex, 1).getTime(), // For sorting by newest
       });
@@ -145,15 +224,16 @@ const generateMockTests = (courseName: string) => {
   if (courseName === 'IELTS') {
     let readingIds = [49, 53, 57, 61, 65, 69, 73, 77, 81];
     for (let i = 13; i <= 21; i++) {
+        const rId = readingIds[i - 13];
         tests.push({
-            id: readingIds[i - 13] as any,
+            id: rId as any,
             title: `IELTS Reading Test ${i}`,
             skill: 'Reading',
             month: 'Extra', // We can just put empty or 'Extra'
-            attempts: randomAttempts(readingIds[i - 13]),
-            difficulty: getDifficulty(readingIds[i - 13]),
+            attempts: randomAttempts(rId),
+            difficulty: getDifficulty(rId),
             duration: '60 mins',
-            image: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=600&q=80',
+            image: readingTestImages[rId] || 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=600&q=80',
             createdAt: new Date(2026, 11 + i, 1).getTime(),
         });
     }
@@ -368,7 +448,7 @@ export function PracticeTests() {
                 {courseInfo.name === 'IELTS' && test.skill === 'Reading' ? (
                   <div className="flex flex-col gap-1.5 text-sm text-slate-600">
 {(() => {
-                      const readingTitles = {
+                      const readingTitles: Record<number, [string, string, string]> = {
                         1: ['What Lucy Taught Us', 'The history of tea', 'Knowledge in medicine'],
                         5: ['Why good ideas fail', 'The return of monkey life', 'The value of research into mite harvestmen'],
                         9: ['The development of the silk industry', 'The culture of Chimpanzees', 'History of telegraph in communication'],
@@ -378,15 +458,15 @@ export function PracticeTests() {
                         25: ['The Davies Sisters', 'Why we need silence', 'Book review: The World of Sugar by Ulbe Bosma'],
                         29: ['Do animals dream?', 'Mapungubwe', 'Artificial Intelligence'],
                         33: ['Seaweeds of New Zealand', 'The art of deception', 'Mapping the Mind'],
-                        37: ['Passage 1', 'Passage 2', 'Passage 3'],
-                        41: ['Passage 1', 'Passage 2', 'Passage 3'],
-                        45: ['READING PASSAGE 1', 'READING PASSAGE 2', "A review of Peter Bellerby's book"],
+                        37: ['River Management and Flood Control', 'Whale Culture', 'Non-verbal Communication'],
+                        41: ['Saving the saiga', 'The problems of getting around the city of Dar es Salaam', 'Rethinking the Past'],
+                        45: ['The problems and benefits created by the spread of the water hyacinth in Kenya', "How could multilingualism benefit India's poorest schoolchildren?", 'The Globemakers: The Curious Story of an Ancient Craft'],
                         49: ['Satellite Technology', 'A Brief History of Humans and Food', 'Jellyfish: A Remarkable Marine Life Form'],
-                        53: ['The History of the Chicken', 'A study of introvert and extrovert characters', 'Seeing the colour of sounds'],
-                        57: ['Passage 1', 'Passage 2', 'Passage 3'],
+                        53: ['The History of the Chicken', 'A study of introvert and extrovert characters', 'Seeing the colour of sounds, hearing the colour of numbers'],
+                        57: ['Katherine Mansfield', 'Click more for less: Satellite technology is helping farmers boost crop yields.', 'Information Theory- the Big Idea'],
                         61: ['William Gilbert and Magnetism', 'Tasmanian Tiger', 'Endangered Languages'],
                         65: ['Rural transport plan of “Practical action”', 'Making Documentary Films', 'Passage 3'],
-                        69: ['Passage 1', 'Passage 2', 'Passage 3'],
+                        69: ['Case Study: Tourism New Zealand website', 'Why being bored is stimulating – and useful, too', 'Artificial artists: Can computers really create works of art?'],
                         73: ['Nutmeg - a valuable spice', 'Driverless cars', 'What is exploration?'],
                         77: ['Passage 1', 'Passage 2', 'Passage 3'],
                         81: ['Passage 1', 'Passage 2', 'Passage 3']
@@ -394,9 +474,174 @@ export function PracticeTests() {
                       const titles = readingTitles[test.id] || ['Passage 1', 'Passage 2', 'Passage 3'];
                       return (
                         <>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span className="line-clamp-1"><span className="font-semibold">Passage 1:</span> {titles[0]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span className="line-clamp-1"><span className="font-semibold">Passage 2:</span> {titles[1]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span className="line-clamp-1"><span className="font-semibold">Passage 3:</span> {titles[2]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 1:</span> {titles[0]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 2:</span> {titles[1]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 3:</span> {titles[2]}</span></div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : courseInfo.name === 'IELTS' && test.skill === 'Listening' ? (
+                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
+                    {(() => {
+                      const listeningTitles: Record<number, [string, string, string, string]> = {
+                        2: ['Oyster Bay Sailing Club Courses', 'Working as a makeup trainee', 'Ocean biodiversity', 'Sources of rubber'],
+                        6: ['Lifeguard Application', 'Cycling on the Elmsden Way', 'Presentation on types of volcanoes', 'Dolphin Intelligence'],
+                        10: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure'],
+                        14: ['Student Accommodation', 'Hobson Park', 'Business and IT career advice', 'A museum in Japan'],
+                        18: ['One-day classes at Steynford College', 'Marsden Coastal Walk and Melby Coal Mine', 'Food safety and developing a new food product', 'Challenges facing the cruise ship industry'],
+                        22: ['Ferry to Shetland Islands', 'Starting a street food business', 'Ethical and sustainable fashion', 'Invasive species'],
+                        26: ['Survey about shopping in Broadbeach', 'Business exhibition and speaker topics', 'Urban housing presentation', 'Music therapy for surgical patients'],
+                        30: ['Opportunities for voluntary work in Southoe village', 'Oniton Hall', "The Emporium's production of Romeo and Juliet", 'The impact of digital technology on the Icelandic language'],
+                        34: ['Job details from employment agency', 'Information on museum building and areas', 'Children doing origami', 'Victor Hugo'],
+                        38: ['Part 1', 'Part 2', 'Part 3', 'Part 4'],
+                        42: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure'],
+                        46: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure']
+                      };
+                      const titles = listeningTitles[test.id] || ['Part 1', 'Part 2', 'Part 3', 'Part 4'];
+                      return (
+                        <>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 1:</span> {titles[0]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 2:</span> {titles[1]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 3:</span> {titles[2]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 4:</span> {titles[3]}</span></div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : courseInfo.name === 'IELTS' && test.skill === 'Writing' ? (
+                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
+                    {(() => {
+                      const writingTitles: Record<number, [string, string]> = {
+                        3: [
+                          'Table – Weekly food consumption per person in Europe',
+                          'Discuss Both Views – Printed books vs digital storage'
+                        ],
+                        7: [
+                          'Diagram – Prehistoric stone cutting tools (Tool A & B)',
+                          'Positive/Negative – Researching family history'
+                        ],
+                        11: [
+                          'Diagram – Typical American and Japanese office layouts',
+                          'Discuss Both Views – Hosting an international sports event'
+                        ],
+                        15: [
+                          'Line Graph – US employment in four economic sectors',
+                          'Agree/Disagree – Building tall apartment blocks in cities'
+                        ],
+                        19: [
+                          'Map – College café before and after redesign',
+                          'Discuss Both Views – Theatres and cinemas vs online media'
+                        ],
+                        23: [
+                          'Map – Student common room five years ago and now',
+                          'Agree/Disagree – Banning youth from sports competitions'
+                        ],
+                        27: [
+                          'Line Graph – Birth and death rates in New Zealand',
+                          'Discuss Both Views – Protecting all wild animals vs a few'
+                        ],
+                        31: [
+                          'Bar & Pie Charts – Electronic game players in South Korea',
+                          'Causes & Solutions – Buying imported food vs local food'
+                        ],
+                        35: [
+                          'Process Diagram – Manufacturing carbonated drinks',
+                          'Agree/Disagree – Punishing parents when children break rules'
+                        ],
+                        39: [
+                          'Table & Bar Chart – Student expenditure studying abroad',
+                          'Advantages/Disadvantages – Credit cards and debt problems'
+                        ],
+                        43: [
+                          'Process Diagram – Life cycle of a salmon',
+                          'Agree/Disagree – Solving global environmental problems'
+                        ],
+                        47: [
+                          'Map – Student accommodation building in 2010 and now',
+                          'Problems & Solutions – Growing gap between rich and poor'
+                        ]
+                      };
+                      const titles = writingTitles[test.id] || ['Task 1', 'Task 2'];
+                      return (
+                        <>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Task 1:</span> {titles[0]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Task 2:</span> {titles[1]}</span></div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : courseInfo.name === 'IELTS' && test.skill === 'Speaking' ? (
+                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
+                    {(() => {
+                      const speakingTitles: Record<number, [string, string, string]> = {
+                        4: [
+                          'Hometown & Work and Studies',
+                          'Cue Card – An important life decision',
+                          'Decision Making & Technology in Choices'
+                        ],
+                        8: [
+                          'Where You Live, Study & Singing',
+                          'Cue Card – A tall building you like or dislike',
+                          'Skyscrapers & Urban Architecture'
+                        ],
+                        12: [
+                          'Headphones & Beautiful Scenery',
+                          'Cue Card – A rule at school or work you dislike',
+                          'Rules, Laws & Society'
+                        ],
+                        16: [
+                          'Weather, Seasons & Reading Books',
+                          'Cue Card – An interesting conversation with a stranger',
+                          'Communication & Generational Differences'
+                        ],
+                        20: [
+                          'Travel Habits & Morning Routines',
+                          'Cue Card – A memorable journey by public transport',
+                          'Public Transport & Urban Mobility'
+                        ],
+                        24: [
+                          'Sports, Exercise & Shopping Habits',
+                          'Cue Card – An exciting sports event you watched',
+                          'Sports in Society & Youth Fitness Culture'
+                        ],
+                        28: [
+                          'Art Galleries, Drawing & Weekends',
+                          'Cue Card – A captivating piece of art',
+                          'Art Education, Culture & Public Art'
+                        ],
+                        32: [
+                          'Food, Cooking & Social Gatherings',
+                          'Cue Card – A special meal with family or friends',
+                          'Culinary Traditions, Sustainability & Food Waste'
+                        ],
+                        36: [
+                          'Spare-time Hobbies & Musical Tastes',
+                          'Cue Card – A hobby or skill you want to learn',
+                          'Lifelong Learning, Traditional Crafts & Wellbeing'
+                        ],
+                        40: [
+                          'Animals, Pets & Green Spaces',
+                          'Cue Card – An encounter with a wild animal',
+                          'Wildlife Conservation, Zoos & Biodiversity'
+                        ],
+                        44: [
+                          'Films, Cinema & Ways to Relax',
+                          'Cue Card – A movie that left a strong impression',
+                          'Cinema vs Streaming, Film Culture & Censorship'
+                        ],
+                        48: [
+                          'Daily Technology & Time Management',
+                          'Cue Card – An indispensable piece of technology',
+                          'Artificial Intelligence, Digital Wellbeing & Privacy'
+                        ]
+                      };
+                      const titles = speakingTitles[test.id] || ['Part 1', 'Part 2', 'Part 3'];
+                      return (
+                        <>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 1:</span> {titles[0]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 2:</span> {titles[1]}</span></div>
+                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 3:</span> {titles[2]}</span></div>
                         </>
                       );
                     })()}

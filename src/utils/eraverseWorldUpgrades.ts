@@ -303,7 +303,10 @@ export function createDynamicSkyAndAtmosphere(
   let activePreset: SkyPresetMode = 'noon';
   let autoCyclePhase = 0.25; // Start at bright campus noon
 
+  let currentPalette: SkyPalette = SKY_PALETTES.noon;
+
   const applyPalette = (p: SkyPalette) => {
+    currentPalette = p;
     paintSkyCanvas(skyCanvas, p);
     skyTex.needsUpdate = true;
 
@@ -359,6 +362,18 @@ export function createDynamicSkyAndAtmosphere(
       if (Math.floor(elapsed * 0.5) !== Math.floor((elapsed - dt) * 0.5)) {
         applyPalette(SKY_PALETTES[bucket]);
       }
+    }
+
+    if (isIndoor) {
+      sunLight.intensity = 0.72;
+      hemiLight.intensity = 0.62;
+      rimLight.intensity = 0.32;
+      renderer.toneMappingExposure = 0.96;
+    } else {
+      sunLight.intensity = currentPalette.sunIntensity;
+      hemiLight.intensity = currentPalette.hemiIntensity;
+      rimLight.intensity = currentPalette.rimIntensity;
+      renderer.toneMappingExposure = currentPalette.exposure;
     }
 
     // Drift stylized clouds

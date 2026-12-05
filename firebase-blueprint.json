@@ -31,15 +31,43 @@
     },
     "User": {
       "title": "User",
-      "description": "Student or teacher profile including EraVerse wallet and avatar state.",
+      "description": "Student or teacher profile including EraVerse wallet, ERA Bank savings vault, and avatar state.",
       "type": "object",
       "properties": {
         "name": { "type": "string" },
         "email": { "type": "string" },
         "course": { "type": "string" },
         "eraGems": { "type": "number" },
-        "eraDollars": { "type": "number" }
+        "eraDollars": { "type": "number" },
+        "dollars": { "type": "number" },
+        "bankVaultDollars": { "type": "number" },
+        "ownedShopItems": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "walletUpdatedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable Era Dollar transaction ledger entry for earnings, purchases, ERA Bank vault transfers, and teacher adjustments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["earn", "spend", "vault_deposit", "vault_withdraw", "teacher_adjust"]
+        },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "vaultAfter": { "type": "number" },
+        "source": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 160 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["userId", "type", "amount", "balanceAfter", "vaultAfter", "source", "reason", "actorName", "createdAt", "createdAtMs"]
     },
     "GameDeck": {
       "title": "GameDeck",
@@ -92,6 +120,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "User profiles, courses, and EraVerse wallets."
+    },
+    "/users/{userId}/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Immutable Era Dollar transaction history per user."
     },
     "/game_decks/{deckId}": {
       "schema": { "$ref": "#/entities/GameDeck" },

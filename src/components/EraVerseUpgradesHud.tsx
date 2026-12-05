@@ -55,7 +55,7 @@ export const CAMPUS_FAST_TRAVEL_LANDMARKS: MinimapLandmark[] = [
   { id: 'dashboard', label: 'My Dashboard', shortLabel: 'My Dashboard', x: 0, z: -50, color: '#4F46E5', category: 'academic' },
   { id: 'practice_tests', label: 'Practice Test Arena', shortLabel: 'Practice', x: 40, z: -30, color: '#2563EB', category: 'academic' },
   { id: 'homework', label: 'Homework Hub', shortLabel: 'Homework', x: -40, z: -30, color: '#D97706', category: 'academic' },
-  { id: 'reading', label: 'EraSHOP Boutique', shortLabel: 'EraSHOP', x: 44, z: 30, color: '#DB2777', category: 'campus' },
+  { id: 'reading', label: 'ERA Clothing Store', shortLabel: 'Clothing', x: 44, z: 30, color: '#DB2777', category: 'campus' },
   { id: 'speaking', label: 'EraGames Arcade', shortLabel: 'EraGames', x: -44, z: 30, color: '#7C3AED', category: 'campus' },
   { id: 'listening', label: 'Era Gallery', shortLabel: 'Gallery', x: 0, z: 50, color: '#0891B2', category: 'campus' },
   { id: 'class_starters', label: 'Starters Classroom', shortLabel: 'Starters', x: -68, z: -26, color: '#0EA5E9', category: 'academic' },
@@ -64,8 +64,22 @@ export const CAMPUS_FAST_TRAVEL_LANDMARKS: MinimapLandmark[] = [
   { id: 'class_ket', label: 'KET Classroom', shortLabel: 'KET', x: -68, z: 26, color: '#E11D48', category: 'academic' },
   { id: 'class_pet', label: 'PET Classroom', shortLabel: 'PET', x: -92, z: 26, color: '#0D9488', category: 'academic' },
   { id: 'class_ielts', label: 'IELTS Classroom', shortLabel: 'IELTS', x: -116, z: 26, color: '#6366F1', category: 'academic' },
-  { id: 'sports_football', label: 'Sports Park Pitch', shortLabel: 'Football', x: 78, z: 25, color: '#16A34A', category: 'activity' },
+  { id: 'sports_football', label: 'Football Pitch', shortLabel: 'Football', x: -88, z: 66.5, color: '#16A34A', category: 'activity' },
   { id: 'mega_stadium', label: 'Mega Battle Stadium', shortLabel: 'Mega Stadium', x: 76, z: -69, color: '#EC4899', category: 'activity' },
+  { id: 'town_supermarket', label: 'ERA Supermarket', shortLabel: 'Supermarket', x: -116, z: -94, color: '#16A34A', category: 'campus' },
+  { id: 'town_toy_shop', label: 'ERA Toy Shop', shortLabel: 'Toy Shop', x: -86, z: -94, color: '#2563EB', category: 'campus' },
+  { id: 'town_gift_shop', label: 'ERA Gift Shop', shortLabel: 'Gift Shop', x: -56, z: -94, color: '#EC4899', category: 'campus' },
+  { id: 'north_cafe', label: 'ERA Café', shortLabel: 'ERA Café', x: -31, z: -94, color: '#F59E0B', category: 'campus' },
+  { id: 'town_bakery', label: 'ERA Bakery', shortLabel: 'Bakery', x: -6, z: -94, color: '#EA580C', category: 'campus' },
+  { id: 'north_bookshop', label: 'ERA Bookshop', shortLabel: 'Bookshop', x: 20, z: -94, color: '#D97706', category: 'academic' },
+  { id: 'town_pet_shop', label: 'ERA Pet Shop', shortLabel: 'Pet Shop', x: -124, z: -128, color: '#0D9488', category: 'campus' },
+  { id: 'town_flower_shop', label: 'ERA Flower Shop', shortLabel: 'Flower Shop', x: -98, z: -128, color: '#E11D48', category: 'campus' },
+  { id: 'town_ice_cream', label: 'ERA Ice Cream Shop', shortLabel: 'Ice Cream', x: -72, z: -128, color: '#06B6D4', category: 'campus' },
+  { id: 'town_restaurant', label: 'ERA Restaurant', shortLabel: 'Restaurant', x: -46, z: -128, color: '#DC2626', category: 'campus' },
+  { id: 'town_pharmacy', label: 'ERA Pharmacy', shortLabel: 'Pharmacy', x: -20, z: -128, color: '#059669', category: 'campus' },
+  { id: 'town_post_office', label: 'ERA Post Office', shortLabel: 'Post Office', x: 6, z: -128, color: '#1D4ED8', category: 'campus' },
+  { id: 'town_cinema', label: 'ERA Cinema', shortLabel: 'Cinema', x: 32, z: -128, color: '#9333EA', category: 'campus' },
+  { id: 'town_bank', label: 'ERA Bank', shortLabel: 'Bank', x: 58, z: -128, color: '#B45309', category: 'campus' },
   { id: 'fishing_lagoon', label: 'East Beach Lagoon', shortLabel: 'Fishing', x: 108, z: 16, color: '#06B6D4', category: 'activity' },
   { id: 'cable_car', label: 'Mountain Cable Car', shortLabel: 'Cable Car', x: -148, z: 46, color: '#F59E0B', category: 'activity' }
 ];
@@ -104,10 +118,10 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
           const h = canvas.height;
           ctx.clearRect(0, 0, w, h);
 
-          // Campus island map bounds: X in [-175, 135], Z in [-90, 115]
+          // Campus island map bounds: X in [-175, 135], Z in [-142, 115]
           const minX = -175;
           const maxX = 135;
-          const minZ = -90;
+          const minZ = -142;
           const maxZ = 115;
           const toMx = (wx: number) => ((wx - minX) / (maxX - minX)) * w;
           const toMy = (wz: number) => ((wz - minZ) / (maxZ - minZ)) * h;
@@ -119,7 +133,7 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
           // Island landmass
           ctx.fillStyle = '#14532d';
           ctx.beginPath();
-          ctx.roundRect(w * 0.06, h * 0.07, w * 0.84, h * 0.82, 18);
+          ctx.roundRect(w * 0.05, h * 0.04, w * 0.86, h * 0.88, 16);
           ctx.fill();
 
           // East beach sand & lagoon strip
@@ -128,13 +142,35 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
           ctx.fillRect(toMx(96), h * 0.14, w * 0.12, h * 0.72);
           ctx.globalAlpha = 1;
 
+          // North Metropolitan Boulevard & North Campus Avenue Road Loop
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
+          ctx.lineWidth = expanded ? 5.5 : 3.2;
+          ctx.beginPath();
+          ctx.moveTo(toMx(-152), toMy(-112));
+          ctx.lineTo(toMx(112), toMy(-112));
+          ctx.moveTo(toMx(-146), toMy(-76));
+          ctx.lineTo(toMx(44), toMy(-76));
+          ctx.moveTo(toMx(-146), toMy(-76));
+          ctx.lineTo(toMx(-146), toMy(-112));
+          ctx.moveTo(toMx(44), toMy(-76));
+          ctx.lineTo(toMx(44), toMy(-112));
+          ctx.stroke();
+
+          // Emerald Protected Bike Lane along North Campus Avenue
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.88)';
+          ctx.lineWidth = expanded ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(toMx(-146), toMy(-69));
+          ctx.lineTo(toMx(44), toMy(-69));
+          ctx.stroke();
+
           // Central Plaza & Academic Promenades
           ctx.strokeStyle = 'rgba(226, 232, 240, 0.38)';
           ctx.lineWidth = expanded ? 5 : 3;
           ctx.beginPath();
           ctx.moveTo(toMx(-145), toMy(0));
           ctx.lineTo(toMx(95), toMy(0));
-          ctx.moveTo(toMx(0), toMy(-52));
+          ctx.moveTo(toMx(0), toMy(-76));
           ctx.lineTo(toMx(0), toMy(55));
           ctx.stroke();
 
@@ -142,6 +178,24 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
           ctx.beginPath();
           ctx.arc(toMx(0), toMy(0), expanded ? 18 : 10, 0, Math.PI * 2);
           ctx.fill();
+
+          // Relocated South-West Beachside Football Stadium Pitch Footprint (X: -110..-66, Z: 53.5..79.5)
+          const fpX1 = toMx(-110);
+          const fpY1 = toMy(53.5);
+          const fpW = toMx(-66) - fpX1;
+          const fpH = toMy(79.5) - fpY1;
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(fpX1, fpY1, fpW, fpH);
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+          ctx.lineWidth = expanded ? 1.5 : 1;
+          ctx.strokeRect(fpX1, fpY1, fpW, fpH);
+          ctx.beginPath();
+          ctx.moveTo(fpX1 + fpW / 2, fpY1);
+          ctx.lineTo(fpX1 + fpW / 2, fpY1 + fpH);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(fpX1 + fpW / 2, fpY1 + fpH / 2, Math.max(2, fpH * 0.2), 0, Math.PI * 2);
+          ctx.stroke();
 
           // Landmarks
           CAMPUS_FAST_TRAVEL_LANDMARKS.forEach((lm) => {

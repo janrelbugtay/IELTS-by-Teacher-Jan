@@ -639,21 +639,16 @@ export function MayListeningTest({ submissionId }: { submissionId?: string }) {
           <div className="flex items-center gap-2"></div>
       </div>
 
-      <div className="bg-white px-8 py-3 shadow-sm border-b border-gray-300 z-10 shrink-0 flex justify-between items-center">
+      <div className="bg-white px-8 py-3 shadow-sm border-b border-gray-300 z-10 shrink-0 flex justify-between items-center gap-4">
           <div>
               <h1 className="text-[22px] font-bold text-black mb-0.5">Part {currentPartIndex}</h1>
               <p className="text-[13px] text-gray-700">Listen and answer questions <span className="font-bold">{navQuestionRange}</span>.</p>
           </div>
-          <div>
-              <iframe 
-                src="https://drive.google.com/file/d/1ZKq-vISQpO7DHehoec-ickzrDFvPZRc3/preview" 
-                width="100%" style={{ maxWidth: "640px" }} 
-                height="160" 
-                allow="autoplay" 
-                className="rounded-xl overflow-hidden border-0 bg-transparent"
-                
-              ></iframe>
-          </div>
+          <CustomAudioPlayer
+              ref={audioRef}
+              src="https://drive.google.com/file/d/1ZKq-vISQpO7DHehoec-ickzrDFvPZRc3/preview"
+              isMockMode={testMode === 'mock'}
+          />
       </div>
 
       <div className="flex-1 overflow-y-auto bg-[#e6eaf2] p-6 flex justify-center items-start shadow-inner relative">

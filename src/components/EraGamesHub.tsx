@@ -227,10 +227,10 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
           );
         }
       } else if (e.data.type === 'BUBBLE_ISLAND_CORRECT') {
-        // Award +5 Gems & +$5 Era Dollars per correct bubble/sentence in Bubble Island
+        // Award +$5 Era Dollars per correct bubble/sentence in Bubble Island
         if (onWalletReward) {
           onWalletReward(
-            5,
+            0,
             15,
             5,
             `Bubble Island: ${activeBubbleGame?.title || 'Correct Answer'}`
@@ -239,17 +239,18 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
           awardStudentWallet({
             userId: effectiveUid,
             dollarsDelta: 5,
-            gemsDelta: 5,
-            xpDelta: 15
+            gemsDelta: 0,
+            xpDelta: 15,
+            source: 'Bubble Island',
+            reason: activeBubbleGame?.title || 'Correct Answer'
           }).catch(() => {});
         }
       } else if (e.data.type === 'BUBBLE_ISLAND_WIN') {
         // Completion bonus when finishing Bubble Island round
-        const bonusDollars = 25;
-        const bonusGems = 30;
+        const bonusDollars = 20;
         if (onWalletReward) {
           onWalletReward(
-            bonusGems,
+            0,
             60,
             bonusDollars,
             `Completed Bubble Island: ${activeBubbleGame?.title || 'Round Win'}`
@@ -258,8 +259,10 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
           awardStudentWallet({
             userId: effectiveUid,
             dollarsDelta: bonusDollars,
-            gemsDelta: bonusGems,
-            xpDelta: 60
+            gemsDelta: 0,
+            xpDelta: 60,
+            source: 'Bubble Island',
+            reason: `Completed ${activeBubbleGame?.title || 'Round Win'}`
           }).catch(() => {});
         }
       }
@@ -412,7 +415,7 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
                   <span>Play Game</span>
                 </h3>
                 <p className="text-white/90 text-xs font-bold mt-1">
-                  Start popping bubbles & earn 💎 Era Gems + 💵 Dollars!
+                  Start popping bubbles & earn 💵 Era Dollars!
                 </p>
               </div>
             </button>
