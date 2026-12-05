@@ -669,8 +669,8 @@ interface IeltsCharacterProfile {
   email?: string;
   name: string;
   fullName?: string;
-  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
-  course: 'IELTS Course';
+  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
+  course: string;
   roleTitle: string;
   specialty?: string;
   avatarDetails?: string;
@@ -1992,8 +1992,12 @@ export function EraVerse() {
   const [trackedQuestId, setTrackedQuestId] = useState<string | null>(null);
 
   const studentCourseLevel = useMemo(
-    () => inferCourseLevel(userCourse || user?.displayName || ''),
-    [userCourse, user?.displayName]
+    () =>
+      inferCourseLevel(
+        userCourse ||
+          (typeof window !== 'undefined' ? localStorage.getItem('studentCourse') || '' : '')
+      ),
+    [userCourse]
   );
 
   const [lifeProfile, setLifeProfile] = useState<StudentLifeProfile>(DEFAULT_LIFE_PROFILE);
@@ -2214,7 +2218,7 @@ export function EraVerse() {
     email?: string;
     name: string;
     fullName?: string;
-    cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
+    cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
     roleTitle: string;
     specialty?: string;
     avatarDetails?: string;
@@ -3141,9 +3145,9 @@ export function EraVerse() {
     const fsUserDoc = firestoreUsers.find((u) => u.id === matchedUid || u.uid === matchedUid);
     let customLook: any = fsUserDoc?.eraverseAvatar || null;
     try {
-      const rawCustom =
-        (matchedUid ? localStorage.getItem(`eraverse_custom_${matchedUid}`) : null) ||
-        localStorage.getItem(`eraverse_custom_nick_${matched.name.toLowerCase()}`);
+      const rawCustom = matchedUid
+        ? localStorage.getItem(`eraverse_custom_${matchedUid}`)
+        : localStorage.getItem(`eraverse_custom_nick_${matched.name.toLowerCase()}`);
       if (rawCustom) {
         const parsed = JSON.parse(rawCustom);
         if (!customLook || (parsed.updatedAt && (!customLook.updatedAt || parsed.updatedAt >= customLook.updatedAt))) {
@@ -17325,23 +17329,37 @@ export function EraVerse() {
         }
       }
 
-      // 3D Trophy Showcase Hold after catching a Fish ($1-$10) or Trash ($0)
+      // 3D Trophy Showcase Hold after catching a Fish ($1-$100) or Trash ($0)
       if (fishingSimState.phase === 'idle' && fishingSimState.celebrateTimer > 0) {
         fishingSimState.celebrateTimer = Math.max(0, fishingSimState.celebrateTimer - dt);
         fishingWorldGroup.visible = true;
         bobber3D.visible = false;
         fishingLine3D.visible = false;
-        const isTrashItem = Boolean(fishingSimState.celebratedCatch?.isTrash);
+        const celebrated = fishingSimState.celebratedCatch;
+        const isTrashItem = Boolean(celebrated?.isTrash);
         const showcaseMesh = isTrashItem ? leapingTrash3D : leapingFish3D;
         leapingFish3D.visible = !isTrashItem;
         leapingTrash3D.visible = isTrashItem;
 
-        // Float & spin the caught 3D fish or 3D trash right in front/above the player character
-        const frontX = playerState.x + Math.sin(playerState.rotY) * 1.25;
-        const frontZ = playerState.z + Math.cos(playerState.rotY) * 1.25;
-        showcaseMesh.position.set(frontX, playerState.y + 2.15 + Math.sin(elapsed * 6) * 0.12, frontZ);
-        showcaseMesh.rotation.set(0, elapsed * 3.8, isTrashItem ? 0.25 : Math.sin(elapsed * 14) * 0.18);
-        showcaseMesh.scale.setScalar(1.35);
+        // Emphasize bigger/rarer catches with larger 3D trophy scale & lively tail wag
+        const trophyScale = isTrashItem
+          ? 1.35
+          : (celebrated?.price ?? 1) >= 50
+          ? 2.35
+          : (celebrated?.price ?? 1) >= 15
+          ? 2.0
+          : (celebrated?.price ?? 1) >= 5
+          ? 1.78
+          : 1.58;
+
+        const frontX = playerState.x + Math.sin(playerState.rotY) * 1.35;
+        const frontZ = playerState.z + Math.cos(playerState.rotY) * 1.35;
+        showcaseMesh.position.set(frontX, playerState.y + 2.35 + Math.sin(elapsed * 5.8) * 0.14, frontZ);
+        showcaseMesh.rotation.set(0, elapsed * 3.4, isTrashItem ? 0.25 : Math.sin(elapsed * 12) * 0.14);
+        showcaseMesh.scale.setScalar(trophyScale);
+        if (!isTrashItem) {
+          lfTail.rotation.y = Math.sin(elapsed * 22) * 0.44;
+        }
 
         if (fishingSimState.celebrateTimer <= 0) {
           leapingFish3D.visible = false;
@@ -17499,7 +17517,7 @@ export function EraVerse() {
             const caught = fishingSimState.hookedFish || pickRandomCaughtFish(boatSim.currentZone);
             fishingSimState.phase = 'idle';
             fishingSimState.celebratedCatch = caught;
-            fishingSimState.celebrateTimer = 2.4;
+            fishingSimState.celebrateTimer = 3.2;
             playerFishingPole.upperPivot.rotation.set(0, 0, 0);
             setFishingPhase('idle');
             setLastCaughtFish(caught);
@@ -17514,13 +17532,8 @@ export function EraVerse() {
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `Trash: ${caught.emoji} ${caught.name} ($0)`,
-                true
-              );
-              showToast(
                 `${caught.emoji} ${caught.name} ($0)`,
-                boatSim.currentZone === 'beach' ? 'Visit the Island Port for rare fish.' : 'Cast again!',
-                '#F43F5E'
+                true
               );
             } else {
               soundEngine.playGoalCheer();
@@ -17530,15 +17543,8 @@ export function EraVerse() {
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `Caught ${caught.emoji} ${caught.name} ($${caught.price})!`,
+                `${caught.emoji} ${caught.name} · $${caught.price}!`,
                 false
-              );
-              showToast(
-                `Caught ${caught.emoji} ${caught.name} ($${caught.price})`,
-                caught.rarity === 'Legendary' || caught.rarity === 'Epic'
-                  ? `Rare ${caught.rarity} catch!`
-                  : '',
-                '#10B981'
               );
             }
           }
@@ -21761,188 +21767,283 @@ export function EraVerse() {
         </div>
       )}
 
-      {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
+      {/* HERO FISH CATCH SPOTLIGHT — Emphasizes the Fish Kind, Rarity & Dollar Value */}
+      {activeCatchCard &&
+        !boatRideState.active &&
+        !insideBuilding &&
+        !showSettingsModal &&
+        !showChatModal && (() => {
+          const isTrash = activeCatchCard.isTrash || activeCatchCard.price <= 0;
+          const isGoldTier = !isTrash && (activeCatchCard.rarity === 'Legendary' || activeCatchCard.rarity === 'Epic' || activeCatchCard.price >= 40);
+          const isRareTier = !isTrash && !isGoldTier && (activeCatchCard.rarity === 'Rare' || activeCatchCard.price >= 9);
+
+          const cardTheme = isTrash
+            ? {
+                border: 'border-rose-500/60',
+                accentBar: 'from-rose-500 via-rose-400 to-rose-600',
+                medallion: 'bg-rose-950/90 border-rose-400/50',
+                tag: 'bg-rose-500/20 text-rose-300 border-rose-400/35',
+                priceBox: 'bg-rose-500/15 border-rose-400/40 text-rose-300',
+                label: 'TRASH'
+              }
+            : isGoldTier
+            ? {
+                border: 'border-amber-400/80',
+                accentBar: 'from-amber-300 via-yellow-400 to-orange-500',
+                medallion: 'bg-amber-950/90 border-amber-300/70',
+                tag: 'bg-amber-400/20 text-amber-200 border-amber-300/50',
+                priceBox: 'bg-amber-400/20 border-amber-300/60 text-amber-200',
+                label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
+              }
+            : isRareTier
+            ? {
+                border: 'border-cyan-400/75',
+                accentBar: 'from-cyan-400 via-teal-300 to-emerald-400',
+                medallion: 'bg-cyan-950/90 border-cyan-300/60',
+                tag: 'bg-cyan-400/20 text-cyan-200 border-cyan-300/45',
+                priceBox: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300',
+                label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
+              }
+            : {
+                border: 'border-emerald-400/70',
+                accentBar: 'from-emerald-400 via-teal-400 to-cyan-400',
+                medallion: 'bg-emerald-950/90 border-emerald-400/60',
+                tag: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+                priceBox: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300',
+                label: 'FISH CAUGHT'
+              };
+
+          return (
+            <div className="absolute top-[74px] sm:top-[84px] inset-x-0 z-20 flex justify-center pointer-events-none px-3">
+              <div
+                className={`pointer-events-auto relative overflow-hidden rounded-3xl bg-slate-950/95 border-2 ${cardTheme.border} shadow-2xl w-full max-w-[340px] sm:max-w-[400px]`}
+              >
+                <div className={`h-1.5 w-full bg-gradient-to-r ${cardTheme.accentBar}`} />
+
+                <button
+                  type="button"
+                  onClick={() => setActiveCatchCard(null)}
+                  aria-label="Close"
+                  className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+
+                <div className="p-4 flex items-center gap-3.5">
+                  {/* Large Hero Fish Medallion */}
+                  <div
+                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 flex items-center justify-center text-4xl sm:text-5xl shrink-0 shadow-inner ${cardTheme.medallion}`}
+                  >
+                    {activeCatchCard.emoji}
+                  </div>
+
+                  {/* Species Name & Value */}
+                  <div className="min-w-0 flex-1 pr-5">
+                    <span
+                      className={`inline-block text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md border ${cardTheme.tag}`}
+                    >
+                      {cardTheme.label}
+                    </span>
+                    <div className="text-lg sm:text-xl font-black text-white leading-tight truncate mt-1">
+                      {activeCatchCard.name}
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span
+                        className={`px-3 py-1 rounded-xl border font-black text-lg sm:text-xl leading-none tabular-nums ${cardTheme.priceBox}`}
+                      >
+                        ${isTrash ? 0 : activeCatchCard.price}
+                      </span>
+                      {fishingBaitCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCatchCard(null);
+                            gameActionsRef.current?.castFishingPole();
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          🎣 Cast Again
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCatchCard(null);
+                            setFishingModalInitialTab('quiz');
+                            setShowFishingModal(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          🪱 Get Bait
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || caughtFishBasket.length > 0) &&
         !boatRideState.active &&
         !nearBuildingPrompt &&
         !insideBuilding &&
         !showSettingsModal &&
         !showChatModal && (
           <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
-            {/* Ultra-Clean Caught Fish Display (Kind + Value Only) */}
-            {activeCatchCard && (
-              <div
-                className={`pointer-events-auto rounded-2xl px-3.5 py-2 shadow-2xl border flex items-center gap-2.5 bg-slate-950/95 text-white ${
-                  activeCatchCard.isTrash || activeCatchCard.price <= 0
-                    ? 'border-rose-500/60'
-                    : 'border-emerald-400/60'
-                }`}
-              >
-                <span className="text-2xl leading-none">{activeCatchCard.emoji}</span>
-                <span className="text-sm font-extrabold text-white whitespace-nowrap">
-                  {activeCatchCard.name}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-lg font-black text-xs tabular-nums whitespace-nowrap ${
-                    activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                  }`}
-                >
-                  ${activeCatchCard.isTrash ? 0 : activeCatchCard.price}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveCatchCard(null)}
-                  aria-label="Close"
-                  className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            {/* Minimal Fishing Control Bar: Get Bait · Cast · Fish Caught · Port/Market */}
-            {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (() => {
+            {/* Refined Minimal Fishing Control Dock */}
+            {(() => {
               const basketTotal = caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0);
               const zoneLabel = getZoneDisplayName(activeFishingZone);
               return (
-                <div className="bg-slate-950/95 border border-teal-400/35 rounded-2xl px-3 py-2 text-white shadow-2xl flex flex-col gap-1.5 pointer-events-auto max-w-[min(95vw,42rem)]">
-                  <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    <span className="text-xs font-extrabold text-slate-200 px-1.5 whitespace-nowrap">
-                      {zoneLabel}
-                    </span>
+                <div className="bg-slate-950/95 border border-teal-400/40 rounded-2xl overflow-hidden text-white shadow-2xl flex flex-col pointer-events-auto max-w-[min(95vw,42rem)]">
+                  <div className="h-0.5 w-full bg-gradient-to-r from-teal-400 via-cyan-400 to-emerald-400" />
+                  <div className="px-3 py-2 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-cyan-200 px-1.5 whitespace-nowrap">
+                        {zoneLabel}
+                      </span>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setFishingModalInitialTab('quiz');
-                        setShowFishingModal(true);
-                      }}
-                      className="bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Get Bait
-                    </button>
-
-                    {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
-                      <button
-                        type="button"
-                        onClick={() => gameActionsRef.current?.reelInFish()}
-                        className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer animate-bounce whitespace-nowrap"
-                      >
-                        Reel In
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={fishingPhase !== 'idle' || fishingBaitCount <= 0}
-                        onClick={() => gameActionsRef.current?.castFishingPole()}
-                        className="bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        🎣 Cast
-                      </button>
-                    )}
-
-                    {nearFishMarket ? (
                       <button
                         type="button"
                         onClick={() => {
                           soundEngine.playUiClick();
-                          setFishingModalInitialTab('market');
+                          setFishingModalInitialTab('quiz');
                           setShowFishingModal(true);
                         }}
-                        className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                        className="bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        {basketTotal > 0 ? `🐟 Sell Fish (+$${basketTotal}) (E)` : '🐟 Fish Market (E)'}
+                        Get Bait
                       </button>
-                    ) : caughtFishBasket.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          setFishingModalInitialTab('market');
-                          setShowFishingModal(true);
-                        }}
-                        className="bg-slate-800 hover:bg-slate-700 border border-emerald-400/35 text-emerald-200 font-bold text-xs px-2.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                      >
-                        🐟 {caughtFishBasket.length} · ${basketTotal}
-                      </button>
-                    ) : null}
 
-                    {activeFishingZone === 'beach' ? (
-                      purchasedBoatTicket && (nearBoatSlipIsland === purchasedBoatTicket || nearIslandPort) ? (
+                      {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
                         <button
                           type="button"
-                          onClick={() => gameActionsRef.current?.sailToIsland(purchasedBoatTicket)}
-                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                          onClick={() => gameActionsRef.current?.reelInFish()}
+                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-colors cursor-pointer animate-bounce whitespace-nowrap shadow-lg"
                         >
-                          ⛵ Board{nearBoatSlipIsland === purchasedBoatTicket ? ' (E)' : ''}
+                          ⚡ Reel In
                         </button>
-                      ) : nearPortAttendant || nearIslandPort ? (
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={fishingPhase !== 'idle' || fishingBaitCount <= 0}
+                          onClick={() => gameActionsRef.current?.castFishingPole()}
+                          className="bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          🎣 Cast
+                        </button>
+                      )}
+
+                      {nearFishMarket ? (
                         <button
                           type="button"
                           onClick={() => {
                             soundEngine.playUiClick();
-                            setShowIslandPortModal(true);
+                            setFishingModalInitialTab('market');
+                            setShowFishingModal(true);
                           }}
-                          className="bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
                         >
-                          ⚓ Port{nearPortAttendant ? ' (E)' : ''}
+                          {basketTotal > 0 ? `🐟 Sell (+$${basketTotal}) (E)` : '🐟 Market (E)'}
                         </button>
-                      ) : null
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => gameActionsRef.current?.returnToMainlandPort()}
-                        className={`font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
-                          nearIslandPort
-                            ? 'bg-sky-400 hover:bg-sky-300 text-slate-950'
-                            : 'bg-sky-600 hover:bg-sky-500 text-white'
-                        }`}
-                      >
-                        ⛵ Return{nearIslandPort ? ' (E)' : ''}
-                      </button>
-                    )}
-                  </div>
+                      ) : caughtFishBasket.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setFishingModalInitialTab('market');
+                            setShowFishingModal(true);
+                          }}
+                          className="bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/45 text-emerald-200 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                        >
+                          🐟 {caughtFishBasket.length} · ${basketTotal}
+                        </button>
+                      ) : null}
 
-                  {/* Caught Fish Strip (Shows Kind + Exact Value) */}
-                  {caughtFishBasket.length > 0 && (
-                    <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                      {caughtFishBasket.map((item, idx) => {
-                        const isTrash = item.isTrash || item.price <= 0;
-                        return (
+                      {activeFishingZone === 'beach' ? (
+                        purchasedBoatTicket && (nearBoatSlipIsland === purchasedBoatTicket || nearIslandPort) ? (
                           <button
-                            key={`${item.id}-${idx}`}
+                            type="button"
+                            onClick={() => gameActionsRef.current?.sailToIsland(purchasedBoatTicket)}
+                            className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            ⛵ Board{nearBoatSlipIsland === purchasedBoatTicket ? ' (E)' : ''}
+                          </button>
+                        ) : nearPortAttendant || nearIslandPort ? (
+                          <button
                             type="button"
                             onClick={() => {
-                              if (nearFishMarket) {
-                                sellSingleFishFromBasket(idx);
-                              } else {
-                                soundEngine.playUiClick();
-                                setFishingModalInitialTab('market');
-                                setShowFishingModal(true);
-                              }
+                              soundEngine.playUiClick();
+                              setShowIslandPortModal(true);
                             }}
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
-                              isTrash
-                                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
-                                : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
-                            }`}
+                            className="bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <span>{item.emoji}</span>
-                            <span>{item.name}</span>
-                            <span
-                              className={`px-1 rounded font-extrabold tabular-nums ${
-                                isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500 text-slate-950'
+                            ⚓ Port{nearPortAttendant ? ' (E)' : ''}
+                          </button>
+                        ) : null
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => gameActionsRef.current?.returnToMainlandPort()}
+                          className={`font-black text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
+                            nearIslandPort
+                              ? 'bg-sky-400 hover:bg-sky-300 text-slate-950'
+                              : 'bg-sky-600 hover:bg-sky-500 text-white'
+                          }`}
+                        >
+                          ⛵ Return{nearIslandPort ? ' (E)' : ''}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Emphasized Caught Fish Strip (Prominent Icon, Fish Kind & Dollar Value) */}
+                    {caughtFishBasket.length > 0 && (
+                      <div className="pt-2 border-t border-white/10 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {caughtFishBasket.map((item, idx) => {
+                          const isTrash = item.isTrash || item.price <= 0;
+                          const isHighValue = !isTrash && item.price >= 20;
+                          return (
+                            <button
+                              key={`${item.id}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                if (nearFishMarket) {
+                                  sellSingleFishFromBasket(idx);
+                                } else {
+                                  soundEngine.playUiClick();
+                                  setFishingModalInitialTab('market');
+                                  setShowFishingModal(true);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 border cursor-pointer transition-colors ${
+                                isTrash
+                                  ? 'bg-rose-950/75 border-rose-500/45 text-rose-200'
+                                  : isHighValue
+                                  ? 'bg-amber-950/75 border-amber-400/55 text-amber-100'
+                                  : 'bg-emerald-950/75 border-emerald-400/45 text-emerald-100'
                               }`}
                             >
-                              ${isTrash ? 0 : item.price}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                              <span className="text-base leading-none">{item.emoji}</span>
+                              <span>{item.name}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[11px] font-black tabular-nums ${
+                                  isTrash
+                                    ? 'bg-rose-500/30 text-rose-200'
+                                    : isHighValue
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : 'bg-emerald-400 text-slate-950'
+                                }`}
+                              >
+                                ${isTrash ? 0 : item.price}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })()}
@@ -22433,6 +22534,7 @@ export function EraVerse() {
           eraDollars={eraDollars}
           ownedItems={ownedShopItems}
           isAdmin={isAdmin}
+          studentCourse={userCourse || playerProfile.cohort}
           playerProfile={playerProfile}
           onUpdateProfile={(updated) => {
             const nextProfile = { ...playerProfile, ...updated };

@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { EraVerseAvatar3D } from './EraVerseAvatar3D';
 import { EraGamesHub } from './EraGamesHub';
+import { NATIVE_COURSE_DECKS } from '../data/eraGamesCourseDecks';
+import { resolveCanonicalEslCourse } from '../lib/hamsterSync';
 import {
   SKIN_TONES,
   FACE_SHAPES,
@@ -791,6 +793,7 @@ interface EraShopModalProps {
   eraDollars?: number;
   ownedItems: string[];
   isAdmin: boolean;
+  studentCourse?: string | null;
   onUpdateProfile: (updated: any) => void;
   onBuyItem: (item: EraShopItem, currency?: 'gems' | 'dollars') => void;
   onEquipItem: (item: EraShopItem) => void;
@@ -817,6 +820,7 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
   eraDollars = 0,
   ownedItems,
   isAdmin,
+  studentCourse,
   onUpdateProfile,
   onBuyItem,
   onSaveAndSync,
@@ -851,7 +855,25 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
   const captureFnRef = useRef<(() => string | null) | null>(null);
   const [snapshotDataUrl, setSnapshotDataUrl] = useState<string | null>(null);
 
-  // IELTS Quiz Modal inside EraSHOP
+  // Course-matched Quiz Modal inside EraSHOP (IELTS -> IELTS, KET -> KET, PET -> PET, etc.)
+  const resolvedShopCourse =
+    resolveCanonicalEslCourse(studentCourse, playerProfile?.course, playerProfile?.cohort) || 'IELTS';
+  const shopQuizQuestions = React.useMemo(() => {
+    const matchedDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === resolvedShopCourse);
+    const deckQs = matchedDecks.flatMap((d) =>
+      d.questions.map((q) => ({
+        q: q.prompt,
+        options: q.options,
+        correct: q.correctIndex,
+        explanation: q.explanation || `Correct answer: ${q.options[q.correctIndex] || ''}`
+      }))
+    );
+    if (resolvedShopCourse === 'IELTS') {
+      return [...IELTS_QUIZ_QUESTIONS, ...deckQs];
+    }
+    return deckQs.length > 0 ? deckQs : IELTS_QUIZ_QUESTIONS;
+  }, [resolvedShopCourse]);
+
   const [showQuizModal, setShowQuizModal] = useState(false);
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizSelected, setQuizSelected] = useState<number | null>(null);
@@ -1030,19 +1052,19 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
               </div>
             </div>
 
-            {/* Earn +$5 Dollars IELTS Quiz Button */}
+            {/* Earn +$5 Dollars Course-Matched Quiz Button */}
             {onRewardGems && (
               <button
                 type="button"
                 onClick={() => {
-                  setQuizIndex((prev) => (prev + 1) % IELTS_QUIZ_QUESTIONS.length);
+                  setQuizIndex((prev) => (prev + 1) % shopQuizQuestions.length);
                   setQuizSelected(null);
                   setShowQuizModal(true);
                 }}
                 className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>IELTS Quiz (+$5 💵)</span>
+                <span>{resolvedShopCourse} Quiz (+$5 💵)</span>
               </button>
             )}
 
@@ -2507,82 +2529,85 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
       )}
 
       {/* ====================================================================
-          SUB-MODAL B: IELTS VOCABULARY QUIZ (+$5 ERA DOLLARS REWARD)
+          SUB-MODAL B: COURSE-MATCHED VOCABULARY QUIZ (+$5 ERA DOLLARS REWARD)
          ==================================================================== */}
-      {showQuizModal && (
-        <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-300 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black text-xs">
-                ⚡ IELTS BOOSTER QUIZ • +$5 💵 DOLLARS
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowQuizModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <h3 className="text-base font-black text-slate-900">
-              {IELTS_QUIZ_QUESTIONS[quizIndex].q}
-            </h3>
-
-            <div className="grid grid-cols-1 gap-2">
-              {IELTS_QUIZ_QUESTIONS[quizIndex].options.map((opt, idx) => {
-                const isCorrect = idx === IELTS_QUIZ_QUESTIONS[quizIndex].correct;
-                const isChosen = quizSelected === idx;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={quizSelected !== null}
-                    onClick={() => {
-                      setQuizSelected(idx);
-                      if (isCorrect && onRewardGems) {
-                        onRewardGems(0, 5, 'Correct IELTS Booster Quiz Answer!');
-                      }
-                    }}
-                    className={`p-3.5 rounded-xl border-2 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
-                      quizSelected === null
-                        ? 'border-slate-200 hover:border-indigo-500 bg-slate-50'
-                        : isCorrect
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
-                        : isChosen
-                        ? 'border-rose-500 bg-rose-50 text-rose-950'
-                        : 'border-slate-200 opacity-60'
-                    }`}
-                  >
-                    <span>{opt}</span>
-                    {quizSelected !== null && isCorrect && (
-                      <span className="text-emerald-700 font-black">+$5 💵</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {quizSelected !== null && (
-              <div className="p-3.5 rounded-2xl bg-slate-100 text-xs text-slate-700 space-y-2">
-                <p className="font-bold">{IELTS_QUIZ_QUESTIONS[quizIndex].explanation}</p>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuizIndex((prev) => (prev + 1) % IELTS_QUIZ_QUESTIONS.length);
-                      setQuizSelected(null);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs cursor-pointer"
-                  >
-                    Next Question
-                  </button>
-                </div>
+      {showQuizModal && shopQuizQuestions.length > 0 && (() => {
+        const activeQuizItem = shopQuizQuestions[quizIndex % shopQuizQuestions.length];
+        return (
+          <div className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-300 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black text-xs">
+                  ⚡ {resolvedShopCourse} BOOSTER QUIZ • +$5 💵 DOLLARS
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowQuizModal(false)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            )}
+
+              <h3 className="text-base font-black text-slate-900">
+                {activeQuizItem.q}
+              </h3>
+
+              <div className="grid grid-cols-1 gap-2">
+                {activeQuizItem.options.map((opt, idx) => {
+                  const isCorrect = idx === activeQuizItem.correct;
+                  const isChosen = quizSelected === idx;
+                  return (
+                    <button
+                      key={`${opt}-${idx}`}
+                      type="button"
+                      disabled={quizSelected !== null}
+                      onClick={() => {
+                        setQuizSelected(idx);
+                        if (isCorrect && onRewardGems) {
+                          onRewardGems(0, 5, `Correct ${resolvedShopCourse} Booster Quiz Answer!`);
+                        }
+                      }}
+                      className={`p-3.5 rounded-xl border-2 text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between ${
+                        quizSelected === null
+                          ? 'border-slate-200 hover:border-indigo-500 bg-slate-50'
+                          : isCorrect
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
+                          : isChosen
+                          ? 'border-rose-500 bg-rose-50 text-rose-950'
+                          : 'border-slate-200 opacity-60'
+                      }`}
+                    >
+                      <span>{opt}</span>
+                      {quizSelected !== null && isCorrect && (
+                        <span className="text-emerald-700 font-black">+$5 💵</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {quizSelected !== null && (
+                <div className="p-3.5 rounded-2xl bg-slate-100 text-xs text-slate-700 space-y-2">
+                  <p className="font-bold">{activeQuizItem.explanation}</p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuizIndex((prev) => (prev + 1) % shopQuizQuestions.length);
+                        setQuizSelected(null);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs cursor-pointer"
+                    >
+                      Next Question
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

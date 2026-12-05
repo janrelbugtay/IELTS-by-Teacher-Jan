@@ -2,6 +2,23 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, User as FirebaseUser, signInWithPopup, GoogleAuthProvider, signOut as firebaseSignOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, getRedirectResult } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { resolveCanonicalEslCourse } from '../lib/hamsterSync';
+
+function resolveUserCourseFromDocData(data: Record<string, any> | undefined): string | null {
+  if (!data) return null;
+  const canonical = resolveCanonicalEslCourse(
+    data.gameCourseOverride,
+    data.course,
+    data.folderName,
+    data.cohort,
+    data.group,
+    data.className,
+    data.level
+  );
+  if (canonical) return canonical;
+  const raw = String(data.course || data.folderName || '').trim();
+  return raw || null;
+}
 
 interface AuthContextType {
   userCourse: string | null;
@@ -54,7 +71,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const docSnap = await getDoc(doc(db, 'users', result.user.uid));
           if (!docSnap.exists()) {
             await firebaseSignOut(auth);
-            alert("Your Google account is not linked to any student account. Please contact your teacher.");
           } else {
             setDoc(doc(db, 'users', result.user.uid), {
               lastLogin: serverTimestamp(),
@@ -81,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const userDoc = await getDoc(doc(db, 'users', studentUid));
           if (userDoc.exists()) {
             const data = userDoc.data();
-            detectedCourse = data.course || null;
+            detectedCourse = resolveUserCourseFromDocData(data);
             hasFirestorePhoto = Boolean(data.photoURL);
             activeUser = {
               uid: studentUid,
@@ -95,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             };
           } else {
             localStorage.removeItem('studentUid');
+            localStorage.removeItem('studentCourse');
           }
         } catch (e) {
           console.error("Error fetching custom student user", e);
@@ -104,10 +121,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const ud = await getDoc(doc(db, 'users', currentUser.uid));
           if (ud.exists()) {
-            if (ud.data().course) {
-              detectedCourse = ud.data().course;
-            }
-            if (ud.data().photoURL) {
+            const data = ud.data();
+            detectedCourse = resolveUserCourseFromDocData(data);
+            if (data.photoURL) {
               hasFirestorePhoto = true;
             }
           }
@@ -116,6 +132,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       setUser(activeUser);
       setUserCourse(detectedCourse);
+      if (detectedCourse) {
+        localStorage.setItem('studentCourse', detectedCourse);
+      } else if (!activeUser) {
+        localStorage.removeItem('studentCourse');
+      }
       
       const adminEmails = ['janrelbugtay03@gmail.com', 'khaisangschool.edu.vn@gmail.com'];
       const isUserAdmin = adminEmails.includes(activeUser?.email || '') || (currentUser && adminEmails.includes(currentUser.email || ''));
@@ -131,8 +152,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const updateData: any = {
           lastActive: serverTimestamp(),
         };
-        if (activeUser.displayName) updateData.name = activeUser.displayName;
-        if (activeUser.email) updateData.email = activeUser.email;
+        if (!activeUser.customAuth) {
+          if (activeUser.displayName) updateData.name = activeUser.displayName;
+          if (activeUser.email) updateData.email = activeUser.email;
+        }
         if (isUserAdmin && activeUser.photoURL && !hasFirestorePhoto) updateData.photoURL = activeUser.photoURL;
         if (isUserAdmin) updateData.role = 'admin';
         
@@ -255,7 +278,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     try {
       localStorage.removeItem('studentUid');
+      localStorage.removeItem('studentCourse');
       setUser(null);
+      setUserCourse(null);
       setIsAdmin(false);
       await firebaseSignOut(auth);
     } catch (error) {

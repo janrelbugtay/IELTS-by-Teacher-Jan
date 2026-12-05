@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolveCanonicalEslCourse } from '../lib/hamsterSync';
 
 export type SkillKey = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -30,7 +31,7 @@ export interface StudentSkillScores {
   email?: string;
   name: string;
   fullName?: string;
-  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
+  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
   roleTitle: string;
   specialty: string;
   avatarDetails: string;
@@ -51,7 +52,7 @@ export interface StudentSkillScores {
 
 export interface EraVerseAvatarLook {
   name: string;
-  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
+  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
   shirtColor: string;
   hairColor: string;
   skinColor: string;
@@ -83,8 +84,8 @@ export interface CanonicalStudentSpec {
   email?: string;
   name: string; // Nickname used as primary character name
   fullName?: string;
-  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
-  course: 'IELTS Course';
+  cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
+  course: string;
   roleTitle: string;
   specialty: string;
   avatarDetails: string;
@@ -1172,30 +1173,75 @@ export function findCharacterForAuthUser(
     }
   }
 
-  // 3. Check firestoreUsers doc for this uid/email and extract nickname
+  // 3. Check firestoreUsers doc for this uid/email and preserve their real course (IELTS, KET, PET, etc.)
   const fsUser = firestoreUsers.find(
     (u) => (authUser.uid && u.id === authUser.uid) || (emailLower && String(u.email || '').toLowerCase() === emailLower)
   );
   if (fsUser) {
-    const nick = extractStudentNickname(fsUser).toLowerCase();
-    const byNick = roster.find((c) => c.name.toLowerCase() === nick);
-    if (byNick) {
-      return {
-        ...byNick,
-        realUserId: fsUser.id,
-        email: fsUser.email || byNick.email,
-        name: extractStudentNickname(fsUser)
-      };
+    const resolvedCourse = resolveCanonicalEslCourse(
+      fsUser.gameCourseOverride,
+      fsUser.course,
+      fsUser.folderName,
+      fsUser.cohort,
+      fsUser.group,
+      fsUser.className
+    );
+    const nick = extractStudentNickname(fsUser);
+    const isIeltsStudent = !resolvedCourse || resolvedCourse === 'IELTS';
+
+    // Only match IELTS preset roster by nickname if this student is actually in IELTS
+    if (isIeltsStudent) {
+      const byNick = roster.find(
+        (c) => c.name.toLowerCase() === nick.toLowerCase() && (!c.realUserId || c.realUserId === fsUser.id)
+      );
+      if (byNick) {
+        return {
+          ...byNick,
+          realUserId: fsUser.id,
+          email: fsUser.email || byNick.email,
+          name: nick
+        };
+      }
     }
+
+    // Build dedicated character preserving this student's actual course & folder (e.g., KET, PET, Flyers, Movers, Starters)
+    const displayCourse = resolvedCourse || String(fsUser.course || 'IELTS').trim();
+    const displayCohort = String(fsUser.folderName || displayCourse).trim() || displayCourse;
+    return {
+      id: `real-${fsUser.id}`,
+      realUserId: fsUser.id,
+      email: fsUser.email || authUser.email || undefined,
+      name: nick,
+      fullName: String(fsUser.name || nick).trim(),
+      cohort: displayCohort,
+      course: displayCourse,
+      roleTitle: `${displayCourse} Student`,
+      specialty: `${displayCourse} English Practice`,
+      avatarDetails: 'Sapphire Jacket • Cap • Glasses',
+      shirtColor: '#0284c7',
+      hairColor: '#1c1917',
+      skinColor: '#fde68a',
+      hatType: 'cap',
+      accessoryType: 'glasses',
+      targetBuildingId: 'dashboard',
+      motto: `Hi, I am ${nick} in ${displayCohort}!`,
+      defaultScores: { reading: 7.0, listening: 7.5, writing: 6.5, speaking: 7.0 },
+      isRealStudent: true
+    };
   }
 
-  // 4. Match displayName or email prefix
+  // 4. Match displayName or email prefix ONLY when no specific non-IELTS studentCourse is cached
+  const cachedCourse =
+    typeof window !== 'undefined'
+      ? resolveCanonicalEslCourse(localStorage.getItem('studentCourse'))
+      : null;
   const disp = String(authUser.displayName || '').trim();
-  if (disp) {
+  if (disp && (!cachedCourse || cachedCourse === 'IELTS')) {
     const byDisp = roster.find(
       (c) =>
-        c.name.toLowerCase() === disp.toLowerCase() ||
-        c.fullName?.toLowerCase().includes(disp.toLowerCase())
+        (!c.realUserId || c.realUserId === authUser.uid) &&
+        (c.name.toLowerCase() === disp.toLowerCase() ||
+          c.fullName?.toLowerCase().includes(disp.toLowerCase()))
     );
     if (byDisp) {
       return { ...byDisp, realUserId: authUser.uid || byDisp.realUserId };
@@ -1203,17 +1249,19 @@ export function findCharacterForAuthUser(
   }
 
   // 5. Construct a dedicated unique character for this logged-in student so they never use someone else's character
-  const fallbackNickname = fsUser ? extractStudentNickname(fsUser) : disp || emailLower.split('@')[0] || 'Student';
+  const fallbackNickname = disp || emailLower.split('@')[0] || 'Student';
+  const fallbackCourse = cachedCourse || 'IELTS';
+  const fallbackCohort = fallbackCourse === 'IELTS' ? 'IELTS 1' : fallbackCourse;
   return {
     id: `real-${authUser.uid || fallbackNickname}`,
     realUserId: authUser.uid,
     email: authUser.email || undefined,
     name: fallbackNickname,
     fullName: fallbackNickname,
-    cohort: 'IELTS 1',
-    course: 'IELTS Course',
-    roleTitle: 'IELTS 1 Student',
-    specialty: '4-Skill IELTS Preparation',
+    cohort: fallbackCohort,
+    course: fallbackCourse,
+    roleTitle: `${fallbackCourse} Student`,
+    specialty: `${fallbackCourse} English Practice`,
     avatarDetails: 'Sapphire Jacket • Cap • Glasses',
     shirtColor: '#0284c7',
     hairColor: '#1c1917',
@@ -1221,7 +1269,7 @@ export function findCharacterForAuthUser(
     hatType: 'cap',
     accessoryType: 'glasses',
     targetBuildingId: 'dashboard',
-    motto: `Hi, I am ${fallbackNickname}! Checking my personalized IELTS dashboard!`,
+    motto: `Hi, I am ${fallbackNickname}! Checking my personalized ${fallbackCourse} dashboard!`,
     defaultScores: { reading: 7.0, listening: 7.5, writing: 6.5, speaking: 7.0 },
     isRealStudent: true
   };
@@ -1459,7 +1507,7 @@ export function computeStudentSkillScores(
     email?: string;
     name: string;
     fullName?: string;
-    cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)';
+    cohort: 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)' | string;
     roleTitle: string;
     specialty?: string;
     avatarDetails?: string;

@@ -124,7 +124,7 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
-  // Default to student's course (e.g. Movers student automatically sees Movers questions!)
+  // Default to student's course (IELTS -> IELTS, KET -> KET, PET -> PET, etc.)
   const [studentDetectedCourse, setStudentDetectedCourse] = useState<CambridgeType | 'all'>(() =>
     mapStudentCourseToCambridge(initialCourse || userCourse || localStorage.getItem('studentCourse'))
   );
@@ -145,7 +145,20 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
   const [studyIndex, setStudyIndex] = useState<number>(0);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  // Sync student course from Firestore users/{uid} so e.g. Movers student defaults to Movers
+  // Sync detected course whenever userCourse / initialCourse changes
+  useEffect(() => {
+    const detected = mapStudentCourseToCambridge(
+      initialCourse || userCourse || localStorage.getItem('studentCourse')
+    );
+    if (detected !== 'all') {
+      setStudentDetectedCourse(detected);
+      if (!isAdmin) {
+        setSelectedLevel(detected);
+      }
+    }
+  }, [initialCourse, userCourse, isAdmin]);
+
+  // Sync student course from Firestore users/{uid} (checking course, folderName, cohort)
   useEffect(() => {
     if (!effectiveUid || effectiveUid.startsWith('ielts')) return;
     const unsub = onSnapshot(
@@ -154,7 +167,12 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
         if (!snap.exists()) return;
         const data = snap.data() as any;
         const mapped = mapStudentCourseToCambridge(
-          data.gameCourseOverride || data.course || initialCourse || userCourse
+          data.gameCourseOverride ||
+            data.course ||
+            data.folderName ||
+            data.cohort ||
+            initialCourse ||
+            userCourse
         );
         if (mapped !== 'all') {
           setStudentDetectedCourse(mapped);
@@ -167,6 +185,9 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
     );
     return () => unsub();
   }, [effectiveUid, initialCourse, userCourse, isAdmin]);
+
+  const isCourseLockedForStudent = !isAdmin && studentDetectedCourse !== 'all';
+  const effectiveSelectedLevel = isCourseLockedForStudent ? studentDetectedCourse : selectedLevel;
 
   const loadCommunityGames = async () => {
     setIsRefreshing(true);
@@ -282,19 +303,19 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
         !q || titleText.includes(q) || classText.includes(q) || creatorText.includes(q);
 
       let matchesLevel = true;
-      if (selectedLevel !== 'all') {
-        if (selectedLevel.startsWith('Global Success')) {
-          matchesLevel = matchGameGlobalSuccess(game, selectedLevel);
-        } else if (selectedLevel.startsWith('Grade ')) {
-          const targetGrade = parseInt(selectedLevel.replace('Grade ', ''), 10);
+      if (effectiveSelectedLevel !== 'all') {
+        if (effectiveSelectedLevel.startsWith('Global Success')) {
+          matchesLevel = matchGameGlobalSuccess(game, effectiveSelectedLevel);
+        } else if (effectiveSelectedLevel.startsWith('Grade ')) {
+          const targetGrade = parseInt(effectiveSelectedLevel.replace('Grade ', ''), 10);
           matchesLevel = extractGradeNumber(game) === targetGrade;
         } else {
-          matchesLevel = extractCambridgeCourse(game) === (selectedLevel as CambridgeType);
+          matchesLevel = extractCambridgeCourse(game) === (effectiveSelectedLevel as CambridgeType);
         }
       }
       return matchesSearch && matchesLevel;
     });
-  }, [games, searchTerm, selectedLevel]);
+  }, [games, searchTerm, effectiveSelectedLevel]);
 
   const sortedGames = useMemo(() => {
     const list = [...filteredGames];
@@ -734,27 +755,34 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
 
           <div className="relative md:col-span-4">
             <GraduationCap className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none w-4 h-4" />
-            <select
-              value={selectedLevel}
-              onChange={(e) => setSelectedLevel(e.target.value)}
-              className="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-purple-500/40 font-bold text-slate-700 cursor-pointer text-sm"
-            >
-              <option value="all">All Grades & Courses</option>
-              <optgroup label="Cambridge Courses">
-                {CAMBRIDGE_COURSES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="School Grades">
-                {ALL_GRADES.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
+            {isCourseLockedForStudent ? (
+              <div className="w-full pl-10 pr-4 py-2.5 bg-indigo-50 border border-indigo-200 rounded-2xl font-extrabold text-indigo-800 text-sm flex items-center justify-between">
+                <span>{studentDetectedCourse} Group</span>
+                <span className="text-[11px] font-bold text-indigo-600">Assigned</span>
+              </div>
+            ) : (
+              <select
+                value={selectedLevel}
+                onChange={(e) => setSelectedLevel(e.target.value)}
+                className="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-purple-500/40 font-bold text-slate-700 cursor-pointer text-sm"
+              >
+                <option value="all">All Grades & Courses</option>
+                <optgroup label="Cambridge Courses">
+                  {CAMBRIDGE_COURSES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="School Grades">
+                  {ALL_GRADES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            )}
           </div>
         </div>
 
@@ -799,7 +827,7 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
             </button>
           </div>
 
-          {hasActiveFilters && (
+          {hasActiveFilters && !isCourseLockedForStudent && (
             <button
               type="button"
               onClick={() => {
@@ -814,7 +842,8 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
           )}
         </div>
 
-        {/* Row 3: Cambridge, Grades & Global Success Filter Pills */}
+        {/* Row 3: Cambridge, Grades & Global Success Filter Pills (Admin / unassigned only) */}
+        {!isCourseLockedForStudent && (
         <div className="flex flex-col gap-2 pt-2.5 border-t border-slate-100">
           {/* Cambridge Course Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -899,6 +928,7 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
             })}
           </div>
         </div>
+        )}
       </div>
 
       {/* Results Header */}

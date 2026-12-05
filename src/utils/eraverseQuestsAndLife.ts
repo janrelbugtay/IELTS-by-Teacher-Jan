@@ -8,6 +8,7 @@ import {
   where
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { resolveCanonicalEslCourse } from '../lib/hamsterSync';
 
 export type CourseLevel =
   | 'Starters'
@@ -245,12 +246,9 @@ export function getYesterdayDateKey(): string {
 }
 
 export function inferCourseLevel(cohortOrClass?: string): CourseLevel {
-  const s = (cohortOrClass || '').toLowerCase();
-  if (s.includes('starter')) return 'Starters';
-  if (s.includes('mover')) return 'Movers';
-  if (s.includes('flyer')) return 'Flyers';
-  if (s.includes('ket')) return 'KET';
-  if (s.includes('pet')) return 'PET';
+  const canonical = resolveCanonicalEslCourse(cohortOrClass);
+  if (canonical === 'Pre-Starter' || canonical === 'Starter') return 'Starters';
+  if (canonical) return canonical;
   return 'IELTS';
 }
 

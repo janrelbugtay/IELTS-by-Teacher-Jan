@@ -93,16 +93,61 @@ export const GLOBAL_SUCCESS_LEVELS = [
   { id: 'Global Success 10-12', grade: null, label: 'Global Success 10–12' }
 ];
 
+export type CanonicalEslCourse =
+  | 'Pre-Starter'
+  | 'Starter'
+  | 'Movers'
+  | 'Flyers'
+  | 'KET'
+  | 'PET'
+  | 'IELTS';
+
+function normalizeCourseTokens(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_/\\|.-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Strictly resolves a single text field (course, folderName, cohort, etc.) into a canonical ESL course.
+ * Uses word-boundary token matching so names like "Peter" never match PET and "market" never matches KET.
+ */
+export function detectCourseFromSingleText(raw?: string | null): CanonicalEslCourse | null {
+  const norm = normalizeCourseTokens(raw);
+  if (!norm) return null;
+
+  if (/\bielts\b/.test(norm)) return 'IELTS';
+  if (/\b(?:pet|preliminary|b1)\b/.test(norm)) return 'PET';
+  if (/\b(?:ket|a2\s*key|key\s*english|a2)\b/.test(norm)) return 'KET';
+  if (/\bflyers?\b/.test(norm)) return 'Flyers';
+  if (/\bmovers?\b/.test(norm)) return 'Movers';
+  if (/\b(?:pre\s*starters?|pre\s*k|prek|kinder|kindergarten)\b/.test(norm)) return 'Pre-Starter';
+  if (/\bstarters?\b/.test(norm)) return 'Starter';
+  return null;
+}
+
+/**
+ * Resolves a student's canonical course by checking explicit inputs in strict priority order
+ * (e.g. student.course first, then folderName, then cohort).
+ */
+export function resolveCanonicalEslCourse(
+  ...inputs: Array<string | null | undefined>
+): CanonicalEslCourse | null {
+  for (const input of inputs) {
+    const found = detectCourseFromSingleText(input);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function mapStudentCourseToCambridge(rawCourse?: string | null): CambridgeType | 'all' {
-  const val = String(rawCourse || '').trim().toLowerCase();
-  if (!val) return 'all';
-  if (val.includes('mover')) return 'Movers';
-  if (val.includes('flyer')) return 'Flyers';
-  if (val.includes('ket') || val.includes('a2')) return 'KET';
-  if (val.includes('pet') || val.includes('b1')) return 'PET';
-  if (val.includes('ielts')) return 'IELTS';
-  if (val.includes('starter') || val.includes('pre')) return 'Starters';
-  return 'all';
+  const resolved = detectCourseFromSingleText(rawCourse);
+  if (!resolved) return 'all';
+  if (resolved === 'Pre-Starter' || resolved === 'Starter') return 'Starters';
+  return resolved;
 }
 
 export function extractGradeNumber(game: any): number | null {
@@ -130,21 +175,146 @@ export function extractGradeNumber(game: any): number | null {
   return null;
 }
 
+function matchCambridgeFromNormalized(text: string, strictPetOnly = false): CambridgeType | null {
+  if (!text) return null;
+  // Detect mixed cross-level labels like "KET-IELTS" so we don't misroute mixed decks into a single strict group
+  const hasIelts = /\b(?:ielts|c1|c2)\b/.test(text);
+  const hasB2 = /\bb2\b/.test(text);
+  const hasKet = /\b(?:ket|a2\s*key|key\s*english|a2)\b/.test(text);
+  const hasPet = strictPetOnly
+    ? /\b(?:b1\s*preliminary|preliminary\s*english|b1)\b/.test(text)
+    : /\b(?:pet|b1\s*preliminary|preliminary\s*english|b1)\b/.test(text);
+  const hasFlyers = /\b(?:flyers?|yle\s*flyers?)\b/.test(text);
+  const hasMovers = /\b(?:movers?|yle\s*movers?)\b/.test(text);
+  const hasStarters = /\b(?:pre\s*starters?|starters?|yle\s*starters?|pre\s*a1|pre\s*k|prek|kinder)\b/.test(text);
+
+  // If explicitly labeled both KET and IELTS (e.g. "KET-IELTS"), skip assigning to one mismatched group
+  if (hasKet && hasIelts) return null;
+
+  if (hasIelts || hasB2) return 'IELTS';
+  if (hasPet) return 'PET';
+  if (hasKet) return 'KET';
+  if (hasFlyers) return 'Flyers';
+  if (hasMovers) return 'Movers';
+  if (hasStarters) return 'Starters';
+  return null;
+}
+
 export function extractCambridgeCourse(game: any): CambridgeType | null {
   if (!game) return null;
-  const classText = `${game.classLevel || ''} ${game.className || ''}`.toLowerCase();
-  const titleText = `${game.topic || ''} ${game.name || ''} ${game.title || ''}`.toLowerCase();
-  const combined = `${classText} ${titleText}`;
-
-  if (/\b(?:ielts|b2|c1|c2)\b/i.test(combined)) return 'IELTS';
-  if (/\b(?:pet\b|b1\s*preliminary\b|preliminary\s*english|\bb1\b)/i.test(combined)) return 'PET';
-  if (/\b(?:ket\b|a2\s*key\b|key\s*english|\ba2\b)/i.test(combined)) return 'KET';
-  if (/\b(?:flyers?|yle\s*flyers?|a2\s*flyers?)\b/i.test(combined)) return 'Flyers';
-  if (/\b(?:movers?|yle\s*movers?|a1\s*movers?)\b/i.test(combined)) return 'Movers';
-  if (/\b(?:pre[-\s]*starters?|starters?|yle\s*starters?|pre[-\s]*a1|pre[-\s]*k)\b/i.test(combined)) {
-    return 'Starters';
+  // 1. Prioritize explicit classLevel / className (normalizing underscores like KET_DAVID)
+  const classNorm = normalizeCourseTokens(`${game.classLevel || ''} ${game.className || ''}`);
+  if (classNorm) {
+    const fromClass = matchCambridgeFromNormalized(classNorm, false);
+    if (fromClass) return fromClass;
+    // If the class explicitly states a school grade or mixed KET-IELTS, don't override from title
+    if (/\b(?:grade|global\s*success|gs|g\d)\b/.test(classNorm) || (/\bket\b/.test(classNorm) && /\bielts\b/.test(classNorm))) {
+      return null;
+    }
   }
-  return null;
+
+  // 2. Fall back to title/topic, using strict PET check so titles like "My Pet Dog" don't misroute to PET
+  const rawTitle = `${game.topic || ''} ${game.name || ''} ${game.title || ''}`;
+  const titleNorm = normalizeCourseTokens(rawTitle);
+  if (!titleNorm) return null;
+  // Allow explicit uppercase "PET" token in title, otherwise require B1 / Preliminary
+  if (/(?:^|[^A-Za-z])PET(?:[^A-Za-z]|$)/.test(rawTitle)) {
+    return 'PET';
+  }
+  return matchCambridgeFromNormalized(titleNorm, true);
+}
+
+export interface SanitizedTextQuizQuestion {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+}
+
+const IMAGE_URL_REGEX = /^(?:https?:\/\/|data:image\/|\/assets\/|\/images\/)/i;
+const PLACEHOLDER_PROMPT_REGEX = /^(?:question\s*\d*|sample\s*question(?:\s*[a-z0-9]+)?|test\s*question\s*\d*|untitled|quiz\s*\d*)$/i;
+const PLACEHOLDER_OPTION_REGEX = /^(?:option\s*[a-d1-4]|answer\s*[a-d1-4]|sample\s*answer(?:\s*[a-z0-9]+)?)$/i;
+
+/**
+ * Sanitizes and validates a community question for text-based MCQ modals (Fishing, Mega Stadium, etc.).
+ * Filters out image-only URL options, strips `word|||https://...` image suffixes, rejects placeholders,
+ * and guarantees `correctIndex` points to a valid non-empty option.
+ */
+export function sanitizeTextQuizQuestion(raw: {
+  text?: string;
+  prompt?: string;
+  options?: string[];
+  answerIndex?: number;
+  correctIndex?: number;
+}): SanitizedTextQuizQuestion | null {
+  const promptRaw = String(raw?.text || raw?.prompt || '')
+    .replace(/_{3,}/g, '_____')
+    .replace(/^(?:Question\s*\d+\s*[:.-]\s*)/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (promptRaw.length < 10) return null;
+  if (PLACEHOLDER_PROMPT_REGEX.test(promptRaw)) return null;
+  if (IMAGE_URL_REGEX.test(promptRaw)) return null;
+
+  const rawOpts = Array.isArray(raw?.options) ? raw.options : [];
+  if (rawOpts.length < 3) return null;
+
+  const origAnswerIdx =
+    typeof raw?.answerIndex === 'number'
+      ? raw.answerIndex
+      : typeof raw?.correctIndex === 'number'
+      ? raw.correctIndex
+      : -1;
+
+  if (origAnswerIdx < 0 || origAnswerIdx >= rawOpts.length) return null;
+
+  // Clean each option, preserving index alignment to track the exact correct answer
+  const cleanedEntries: Array<{ text: string; isCorrect: boolean }> = [];
+  const seenLower = new Set<string>();
+
+  for (let i = 0; i < rawOpts.length && cleanedEntries.length < 4; i++) {
+    let optStr = String(rawOpts[i] ?? '').trim();
+    if (!optStr) continue;
+
+    // Handle `label|||https://image-url` format from picture games
+    if (optStr.includes('|||')) {
+      optStr = optStr.split('|||')[0].trim();
+    }
+
+    // Reject pure image URLs or data URIs in text-only quiz buttons
+    if (!optStr || IMAGE_URL_REGEX.test(optStr) || /https?:\/\//i.test(optStr)) {
+      return null;
+    }
+
+    // Clean stray trailing em-dashes / bullet artifacts (e.g. "token —")
+    optStr = optStr.replace(/\s*[—–-]+\s*$/, '').replace(/\s+/g, ' ').trim();
+    if (!optStr || PLACEHOLDER_OPTION_REGEX.test(optStr)) {
+      return null;
+    }
+
+    const lowerKey = optStr.toLowerCase();
+    if (seenLower.has(lowerKey)) {
+      // Duplicate option text makes the question ambiguous
+      if (i === origAnswerIdx) return null;
+      continue;
+    }
+    seenLower.add(lowerKey);
+
+    cleanedEntries.push({
+      text: optStr,
+      isCorrect: i === origAnswerIdx
+    });
+  }
+
+  if (cleanedEntries.length < 3) return null;
+  const newCorrectIdx = cleanedEntries.findIndex((e) => e.isCorrect);
+  if (newCorrectIdx < 0) return null;
+
+  return {
+    prompt: promptRaw,
+    options: cleanedEntries.map((e) => e.text),
+    correctIndex: newCorrectIdx
+  };
 }
 
 export function matchGameGlobalSuccess(game: any, gsId: string): boolean {

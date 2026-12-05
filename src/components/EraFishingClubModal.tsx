@@ -9,7 +9,9 @@ import {
 import {
   adaptGameForBubbleIsland,
   extractCambridgeCourse,
-  fetchLiveHamsterCommunityGames
+  fetchLiveHamsterCommunityGames,
+  resolveCanonicalEslCourse,
+  sanitizeTextQuizQuestion
 } from '../lib/hamsterSync';
 import type { EslCourseLevel, GameQuestion as GameQuestionItem } from '../types';
 import {
@@ -507,6 +509,48 @@ const CURATED_FISHING_QUESTIONS: Record<EslCourseLevel, GameQuestionItem[]> = {
       prompt: 'This beach is much _____ than the city center.',
       options: ['quieter', 'more quiet', 'quietest', 'quiet'],
       correctIndex: 0
+    },
+    {
+      id: 'ket-fish-6',
+      prompt: 'My sister is really interested _____ learning how to swim.',
+      options: ['in', 'on', 'at', 'for'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-7',
+      prompt: 'We _____ dinner when the phone suddenly rang.',
+      options: ['were having', 'have', 'had having', 'are having'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-8',
+      prompt: 'How _____ does a boat ticket to the island cost?',
+      options: ['much', 'many', 'long', 'far'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-9',
+      prompt: 'She has worked at the bookshop _____ two years.',
+      options: ['for', 'since', 'ago', 'until'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-10',
+      prompt: 'Let’s go to the cafe after class, _____ we?',
+      options: ['shall', 'will', 'do', 'are'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-11',
+      prompt: 'He forgot _____ his homework, so he had to go back home.',
+      options: ['to bring', 'bringing', 'bring', 'brought'],
+      correctIndex: 0
+    },
+    {
+      id: 'ket-fish-12',
+      prompt: 'That blue jacket isn’t mine; I think it belongs _____ Tom.',
+      options: ['to', 'with', 'at', 'of'],
+      correctIndex: 0
     }
   ],
   PET: [
@@ -538,6 +582,48 @@ const CURATED_FISHING_QUESTIONS: Record<EslCourseLevel, GameQuestionItem[]> = {
       id: 'pet-fish-5',
       prompt: 'By the time the sunset began, we _____ ten fish.',
       options: ['had caught', 'have caught', 'catch', 'are catching'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-6',
+      prompt: 'The match was put _____ until next Saturday because of the heavy storm.',
+      options: ['off', 'up', 'out', 'away'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-7',
+      prompt: 'She asked me where I _____ the afternoon before.',
+      options: ['had been', 'have been', 'was being', 'will be'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-8',
+      prompt: 'You won’t improve your pronunciation _____ you practice speaking aloud.',
+      options: ['unless', 'if', 'whether', 'although'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-9',
+      prompt: 'I really regret _____ so late last night before the exam.',
+      options: ['staying up', 'to stay up', 'stayed up', 'stay up'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-10',
+      prompt: 'The new community library _____ by the mayor next Monday.',
+      options: ['will be opened', 'will open by', 'is opening by', 'has opened'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-11',
+      prompt: 'It was _____ an exciting film that nobody wanted it to end.',
+      options: ['such', 'so', 'too', 'very'],
+      correctIndex: 0
+    },
+    {
+      id: 'pet-fish-12',
+      prompt: 'He is the classmate _____ notebook I borrowed yesterday.',
+      options: ['whose', 'who', 'which', 'whom'],
       correctIndex: 0
     }
   ],
@@ -571,6 +657,48 @@ const CURATED_FISHING_QUESTIONS: Record<EslCourseLevel, GameQuestionItem[]> = {
       prompt: 'A significant proportion of coastal residents rely _____ fisheries for their livelihood.',
       options: ['predominantly on', 'exclusively at', 'consistently with', 'substantially to'],
       correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-6',
+      prompt: 'In IELTS Writing Task 1, which phrase best describes a line that stayed unchanged?',
+      options: ['remained relatively stable', 'fluctuated erratically', 'plummeted sharply', 'surged exponentially'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-7',
+      prompt: 'Rapid urbanisation has _____ the strain on public transportation infrastructure.',
+      options: ['exacerbated', 'alleviated', 'reconciled', 'mitigated'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-8',
+      prompt: 'Had governments invested earlier in renewables, emissions _____ considerably lower today.',
+      options: ['would be', 'will be', 'were', 'had been'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-9',
+      prompt: 'The data reveals a stark _____ between rural and metropolitan literacy rates.',
+      options: ['disparity', 'consensus', 'proximity', 'redundancy'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-10',
+      prompt: 'Which academic verb means "to reduce the severity of a negative problem"?',
+      options: ['mitigate', 'aggravate', 'proliferate', 'instigate'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-11',
+      prompt: 'Critics contend that short-term subsidies are scarcely _____ to long-term economic reform.',
+      options: ['conducive', 'indifferent', 'susceptible', 'adverse'],
+      correctIndex: 0
+    },
+    {
+      id: 'ielts-fish-12',
+      prompt: 'By 2035, renewable sources are projected _____ over half of the nation’s electricity demand.',
+      options: ['to account for', 'accounting for', 'to be accounted', 'having accounted'],
+      correctIndex: 0
     }
   ]
 };
@@ -584,18 +712,11 @@ function cleanQuestionPrompt(text: string): string {
 }
 
 function resolveAutoCourse(rawCourse?: string | null, rawCohort?: string | null): EslCourseLevel {
-  const combined = `${rawCourse || ''} ${rawCohort || ''}`.trim().toLowerCase();
-  if (!combined) return 'IELTS';
-  if (combined.includes('pre-starter') || combined.includes('pre starter')) return 'Pre-Starter';
-  if (combined.includes('starter')) return 'Starter';
-  if (combined.includes('mover')) return 'Movers';
-  if (combined.includes('flyer')) return 'Flyers';
-  if (combined.includes('ket') || combined.includes('a2')) return 'KET';
-  if (combined.includes('pet') || combined.includes('b1')) return 'PET';
-  if (combined.includes('ielts') || combined.includes('teacher') || combined.includes('admin')) {
-    return 'IELTS';
-  }
-  return normalizeCourseLevel(combined);
+  const resolved = resolveCanonicalEslCourse(rawCourse, rawCohort);
+  if (resolved) return resolved;
+  const fallback = `${rawCourse || ''} ${rawCohort || ''}`.trim().toLowerCase();
+  if (!fallback || fallback.includes('teacher') || fallback.includes('admin')) return 'IELTS';
+  return normalizeCourseLevel(fallback);
 }
 
 interface EraFishingClubModalProps {
@@ -630,6 +751,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   studentCohort,
   baitCount,
   onUpdateBaitCount,
+  isAdmin = false,
   eraDollars,
   onEarnDollars,
   caughtFishBasket = [],
@@ -668,9 +790,12 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
 
   useEffect(() => {
     setActiveCourse(autoDetectedCourse);
+    setSelectedOption(null);
+    setIsAnswerSubmitted(false);
+    setQuestionIndex(0);
   }, [autoDetectedCourse]);
 
-  // Load live EraGames questions by class level
+  // Load live EraGames questions strictly classified by Cambridge / IELTS course & sanitized
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
@@ -681,6 +806,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
         const grouped: Record<string, GameQuestionItem[]> = {};
         for (const g of games) {
           const cam = extractCambridgeCourse(g);
+          if (!cam) continue;
           const adapted = adaptGameForBubbleIsland(g);
           if (adapted.questions && adapted.questions.length > 0) {
             const targetLevels: EslCourseLevel[] =
@@ -688,18 +814,17 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
             targetLevels.forEach((lvl) => {
               if (!grouped[lvl]) grouped[lvl] = [];
               adapted.questions.forEach((q, idx) => {
-                const cleaned = cleanQuestionPrompt(q.text || '');
-                if (
-                  cleaned.length >= 8 &&
-                  q.options &&
-                  q.options.length >= 3 &&
-                  q.options.every((o) => String(o).trim().length > 0)
-                ) {
+                const clean = sanitizeTextQuizQuestion({
+                  text: q.text,
+                  options: q.options,
+                  answerIndex: q.answerIndex
+                });
+                if (clean) {
                   grouped[lvl].push({
                     id: `live-${g.id}-${idx}`,
-                    prompt: cleaned,
-                    options: q.options.slice(0, 4).map((o) => String(o).trim()),
-                    correctIndex: q.answerIndex
+                    prompt: clean.prompt,
+                    options: clean.options,
+                    correctIndex: clean.correctIndex
                   });
                 }
               });
@@ -714,19 +839,33 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     };
   }, [isOpen]);
 
-  // Build clean question pool for the active course
+  // Build clean, deduplicated question pool strictly for the student's active course
   const questionPool = useMemo<GameQuestionItem[]>(() => {
     const curated = CURATED_FISHING_QUESTIONS[activeCourse] || [];
     const nativeDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === activeCourse);
     const nativeQs = nativeDecks
       .flatMap((d) => d.questions)
-      .map((q) => ({
-        ...q,
-        prompt: cleanQuestionPrompt(q.prompt)
-      }));
+      .map((q) => {
+        const clean = sanitizeTextQuizQuestion({
+          prompt: cleanQuestionPrompt(q.prompt),
+          options: q.options,
+          correctIndex: q.correctIndex
+        });
+        return clean ? { ...q, ...clean } : null;
+      })
+      .filter((q): q is GameQuestionItem => Boolean(q));
     const liveQs = communityQuestionsByCourse[activeCourse] || [];
-    const combined = [...curated, ...nativeQs, ...liveQs];
-    return combined.length > 0 ? combined : CURATED_FISHING_QUESTIONS.IELTS;
+
+    const seen = new Set<string>();
+    const combined: GameQuestionItem[] = [];
+    for (const q of [...curated, ...nativeQs, ...liveQs]) {
+      const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!key || seen.has(key)) continue;
+      if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
+      seen.add(key);
+      combined.push(q);
+    }
+    return combined.length > 0 ? combined : CURATED_FISHING_QUESTIONS[activeCourse] || CURATED_FISHING_QUESTIONS.IELTS;
   }, [activeCourse, communityQuestionsByCourse]);
 
   const [questionIndex, setQuestionIndex] = useState<number>(0);
@@ -811,26 +950,33 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
               <Fish className="w-4 h-4 text-teal-300" />
             </div>
             <h2 className="text-base font-extrabold tracking-tight whitespace-nowrap">Fishing</h2>
-            <div className="flex items-center gap-1 bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 transition-colors">
-              <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0 hidden sm:block" />
-              <select
-                value={activeCourse}
-                onChange={(e) => {
-                  setActiveCourse(e.target.value as EslCourseLevel);
-                  setSelectedOption(null);
-                  setIsAnswerSubmitted(false);
-                  setQuestionIndex(0);
-                }}
-                aria-label="Course level"
-                className="bg-transparent text-xs font-bold text-white focus:outline-hidden cursor-pointer max-w-[92px] sm:max-w-none"
-              >
-                {ESL_COURSES.map((c) => (
-                  <option key={c} value={c} className="text-slate-900">
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isAdmin ? (
+              <div className="flex items-center gap-1 bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 transition-colors">
+                <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0 hidden sm:block" />
+                <select
+                  value={activeCourse}
+                  onChange={(e) => {
+                    setActiveCourse(e.target.value as EslCourseLevel);
+                    setSelectedOption(null);
+                    setIsAnswerSubmitted(false);
+                    setQuestionIndex(0);
+                  }}
+                  aria-label="Course level"
+                  className="bg-transparent text-xs font-bold text-white focus:outline-hidden cursor-pointer max-w-[92px] sm:max-w-none"
+                >
+                  {ESL_COURSES.map((c) => (
+                    <option key={c} value={c} className="text-slate-900">
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 bg-white/10 border border-white/15 rounded-lg px-2.5 py-1 text-xs font-bold text-teal-200 whitespace-nowrap">
+                <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                <span>{activeCourse}</span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

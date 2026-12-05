@@ -43,7 +43,9 @@ import {
 import {
   adaptGameForBubbleIsland,
   extractCambridgeCourse,
-  fetchLiveHamsterCommunityGames
+  fetchLiveHamsterCommunityGames,
+  resolveCanonicalEslCourse,
+  sanitizeTextQuizQuestion
 } from '../lib/hamsterSync';
 import type { EslCourseLevel } from '../types';
 
@@ -96,18 +98,11 @@ function cleanQuestionPrompt(text: string): string {
 }
 
 function resolveAutoCourse(rawCourse?: string | null, rawCohort?: string | null): EslCourseLevel {
-  const combined = `${rawCourse || ''} ${rawCohort || ''}`.trim().toLowerCase();
-  if (!combined) return 'IELTS';
-  if (combined.includes('pre-starter') || combined.includes('pre starter')) return 'Pre-Starter';
-  if (combined.includes('starter')) return 'Starter';
-  if (combined.includes('mover')) return 'Movers';
-  if (combined.includes('flyer')) return 'Flyers';
-  if (combined.includes('ket') || combined.includes('a2')) return 'KET';
-  if (combined.includes('pet') || combined.includes('b1')) return 'PET';
-  if (combined.includes('ielts') || combined.includes('teacher') || combined.includes('admin')) {
-    return 'IELTS';
-  }
-  return normalizeCourseLevel(combined);
+  const resolved = resolveCanonicalEslCourse(rawCourse, rawCohort);
+  if (resolved) return resolved;
+  const fallback = `${rawCourse || ''} ${rawCohort || ''}`.trim().toLowerCase();
+  if (!fallback || fallback.includes('teacher') || fallback.includes('admin')) return 'IELTS';
+  return normalizeCourseLevel(fallback);
 }
 
 // Course-specific curated backup questions (used alongside Native Course Decks & Live Community Games)
@@ -585,9 +580,12 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
 
   useEffect(() => {
     setActiveCourse(autoDetectedCourse);
+    setQuizIdx(0);
+    setQuizSelectedIdx(null);
+    setQuizFeedback(null);
   }, [autoDetectedCourse]);
 
-  // Fetch live Community Games from hamsterSync & classify by exact Cambridge / IELTS course
+  // Fetch live Community Games from hamsterSync & classify strictly by Cambridge / IELTS course
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
@@ -598,6 +596,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         const grouped: Record<string, StadiumQuizQuestion[]> = {};
         for (const g of games) {
           const cam = extractCambridgeCourse(g);
+          if (!cam) continue;
           const adapted = adaptGameForBubbleIsland(g);
           if (adapted.questions && adapted.questions.length > 0) {
             const targetLevels: EslCourseLevel[] =
@@ -606,18 +605,17 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
             targetLevels.forEach((lvl) => {
               if (!grouped[lvl]) grouped[lvl] = [];
               adapted.questions.forEach((q, idx) => {
-                const cleaned = cleanQuestionPrompt(q.text || '');
-                if (
-                  cleaned.length >= 6 &&
-                  q.options &&
-                  q.options.length >= 3 &&
-                  q.options.every((o) => String(o).trim().length > 0)
-                ) {
+                const clean = sanitizeTextQuizQuestion({
+                  text: q.text,
+                  options: q.options,
+                  answerIndex: q.answerIndex
+                });
+                if (clean) {
                   grouped[lvl].push({
                     id: `community-${g.id}-${idx}`,
-                    prompt: cleaned,
-                    options: q.options.slice(0, 4).map((o) => String(o).trim()),
-                    correctIndex: Math.max(0, Math.min(q.answerIndex, q.options.slice(0, 4).length - 1)),
+                    prompt: clean.prompt,
+                    options: clean.options,
+                    correctIndex: clean.correctIndex,
                     sourceTitle: gameTitle,
                     isCommunity: true
                   });
