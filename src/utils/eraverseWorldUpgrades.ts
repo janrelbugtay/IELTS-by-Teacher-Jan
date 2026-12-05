@@ -347,7 +347,10 @@ export function createDynamicSkyAndAtmosphere(
     }
   };
 
+  let skyFrameTick = 0;
+
   const update = (dt: number, elapsed: number, playerX: number, playerZ: number, isIndoor: boolean) => {
+    skyFrameTick++;
     if (activePreset === 'auto') {
       // Gentle 4-minute full campus day cycle biased towards sunlit daytime
       autoCyclePhase = (autoCyclePhase + dt / 240) % 1;
@@ -364,31 +367,28 @@ export function createDynamicSkyAndAtmosphere(
       }
     }
 
-    if (isIndoor) {
-      sunLight.intensity = 0.72;
-      hemiLight.intensity = 0.62;
-      rimLight.intensity = 0.32;
-      renderer.toneMappingExposure = 0.96;
-    } else {
-      sunLight.intensity = currentPalette.sunIntensity;
-      hemiLight.intensity = currentPalette.hemiIntensity;
-      rimLight.intensity = currentPalette.rimIntensity;
-      renderer.toneMappingExposure = currentPalette.exposure;
+    const targetSunInt = isIndoor ? 0.72 : currentPalette.sunIntensity;
+    if (sunLight.intensity !== targetSunInt) {
+      sunLight.intensity = targetSunInt;
+      hemiLight.intensity = isIndoor ? 0.62 : currentPalette.hemiIntensity;
+      rimLight.intensity = isIndoor ? 0.32 : currentPalette.rimIntensity;
+      renderer.toneMappingExposure = isIndoor ? 0.96 : currentPalette.exposure;
     }
 
     // Drift stylized clouds
-    if (!isIndoor) {
+    if (!isIndoor && (!isSoftwareGl || skyFrameTick % 2 === 0)) {
+      const cloudStep = isSoftwareGl ? dt * 2 : dt;
       for (let i = 0; i < cloudEntries.length; i++) {
         const c = cloudEntries[i];
-        c.group.position.x += c.speed * dt;
+        c.group.position.x += c.speed * cloudStep;
         if (c.group.position.x > 290) c.group.position.x = -290;
       }
     }
 
-    // Blossom petals in Central Plaza (only animate when near Central Plaza)
+    // Blossom petals in Central Plaza (only animate when near Central Plaza, throttled on every 2nd frame)
     const nearPlaza = !isIndoor && playerX * playerX + playerZ * playerZ < 55 * 55;
     petals.visible = nearPlaza;
-    if (nearPlaza) {
+    if (nearPlaza && skyFrameTick % 2 === 0) {
       for (let i = 0; i < petalCount; i++) {
         const s = petalSeeds[i];
         const y = ((s.y - elapsed * s.speed) % 11 + 11) % 11 + 0.6;
@@ -405,7 +405,7 @@ export function createDynamicSkyAndAtmosphere(
     // Soaring coastal gulls over East Beach Lagoon (X ~ 115, Z ~ 18)
     const nearEastBeach = !isIndoor && playerX > 35;
     birdGroup.visible = nearEastBeach;
-    if (nearEastBeach) {
+    if (nearEastBeach && (!isSoftwareGl || skyFrameTick % 2 === 0)) {
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i];
         const a = b.angleOffset + elapsed * b.speed;

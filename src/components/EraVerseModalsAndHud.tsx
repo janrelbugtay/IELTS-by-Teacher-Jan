@@ -51,6 +51,7 @@ interface SportsSideActionsHudProps {
   onResetFootball?: () => void;
   onHit: () => void;
   onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
+  hideScoreboard?: boolean;
 }
 
 export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
@@ -72,17 +73,18 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onKickChargeRelease,
   onResetFootball,
   onHit,
-  onTriggerEmote
+  onTriggerEmote,
+  hideScoreboard = false
 }) => {
   const [showEmotesTray, setShowEmotesTray] = useState<boolean>(false);
   const kickHoldingRef = React.useRef<boolean>(false);
   return (
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
-      {(inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
-        <div className="absolute top-16 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(92vw,28rem)]">
+      {!hideScoreboard && (inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
+        <div className="absolute top-14 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(94vw,26rem)]">
           {inSportsZone === 'football' ? (
-            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
+            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-2.5 py-1.5 sm:px-5 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2.5 sm:gap-4">
                 <div className="text-center shrink-0 min-w-[42px]">
                   <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">YOU</div>
@@ -159,12 +161,12 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
       )}
 
       {/* Right-Side Action Buttons Cluster (Emotes, Jump, Crouch, Kick, Swing + Desktop Zoom) */}
-      <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-5 z-20 flex flex-col items-end gap-2 sm:gap-2.5 pointer-events-auto">
-        {/* Compact Emote Controls Bar (Wave, Cheer, Dance, Sit) */}
+      <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-5 mb-[env(safe-area-inset-bottom)] z-20 flex flex-col items-end gap-1.5 sm:gap-2.5 pointer-events-auto">
+        {/* Compact Emote Controls Bar (2x2 compact grid on mobile so it never crosses into joystick/prompts) */}
         {onTriggerEmote && (
           <div className="flex flex-col items-end gap-1.5">
             {showEmotesTray && (
-              <div className="bg-slate-950/92 border border-white/15 rounded-2xl p-1.5 shadow-2xl flex items-center gap-1">
+              <div className="bg-slate-950/95 border border-white/15 rounded-2xl p-1.5 shadow-2xl grid grid-cols-2 sm:flex sm:items-center gap-1">
                 {(
                   [
                     { id: 'wave', label: 'Wave', keyHint: '1', Icon: Hand, activeCls: 'bg-sky-500 text-slate-950 border-sky-300' },
@@ -178,9 +180,12 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                     <button
                       key={id}
                       type="button"
-                      onClick={() => onTriggerEmote(id)}
+                      onClick={() => {
+                        onTriggerEmote(id);
+                        setShowEmotesTray(false);
+                      }}
                       title={`${label} (Key: ${keyHint})`}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                      className={`px-2 py-1.5 sm:px-2.5 rounded-xl border text-[10px] font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                         isActive
                           ? activeCls
                           : 'bg-slate-900/90 border-white/10 text-slate-200 hover:bg-slate-800 hover:text-white'
@@ -197,13 +202,13 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               type="button"
               onClick={() => setShowEmotesTray((prev) => !prev)}
               title="Character Emotes (Keys 1-4: Wave, Cheer, Dance, Sit)"
-              className={`px-3 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-xl transition-all cursor-pointer active:scale-95 ${
+              className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-xl transition-all cursor-pointer active:scale-95 ${
                 showEmotesTray || activeEmote !== 'none'
                   ? 'bg-sky-500 text-slate-950 border-sky-200'
                   : 'bg-slate-950/90 border-white/20 text-slate-100 hover:border-sky-400/60 hover:text-white'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span>{activeEmote !== 'none' ? activeEmote : 'Emotes'}</span>
             </button>
           </div>
@@ -262,7 +267,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 ? 'Tap for Crisp Shot • Hold to Charge Curving Power Shot (Key: F)'
                 : 'Kick Football / Power Shot (Key: F)'
             }
-            className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
+            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
               footballShotPower > 0
                 ? 'bg-amber-500 border-white text-slate-950 ring-4 ring-amber-400/50 scale-110'
                 : inSportsZone === 'football'
@@ -270,10 +275,10 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
             }`}
           >
-            <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M14.5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 8.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.4.6 1.5 1.3l.8 4.2 3.7 1.8c.7.4 1 1.2.6 1.9-.4.7-1.2 1-1.9.6l-4.5-2.2-.7 5.4c-.1.8-.8 1.3-1.6 1.2-.8-.1-1.3-.8-1.2-1.6l.8-6.1-1.5-1.5V8.5ZM5.5 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+            <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
               {footballShotPower > 0 ? `${Math.round(footballShotPower)}%` : 'KICK'}
             </span>
           </button>
@@ -283,12 +288,12 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             type="button"
             onClick={onJump}
             title="Jump / Header (Key: Space)"
-            className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+            className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
           >
-            <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M12 2a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 2Zm-4.5 6.2 3.2-1.2h2.8l3.5 2.2c.6.4.8 1.2.4 1.8-.4.6-1.2.8-1.8.4l-2.1-1.3-.6 3.4 3.4 3.2c.6.5.6 1.4.1 2-.5.6-1.4.6-2 .1l-3.2-3-2 4.2c-.3.7-1.1 1-1.8.7-.7-.3-1-1.1-.7-1.8l2.5-5.3.4-2.8-1.4.5c-.7.3-1.5-.1-1.7-.8-.3-.7.1-1.5.8-1.7Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">JUMP</span>
+            <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">JUMP</span>
           </button>
 
           {/* HIT / SWING / LOB PASS BUTTON (G) */}
@@ -300,16 +305,16 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 ? 'Chip / Lob Pass Over Goalkeeper (Key: G)'
                 : 'Swing Tennis Racket / Power Return (Key: G)'
             }
-            className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
+            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
               inSportsZone === 'tennis' || inSportsZone === 'pickleball' || inSportsZone === 'football'
                 ? 'bg-emerald-950/95 border-emerald-400 text-emerald-300 ring-2 sm:ring-4 ring-emerald-400/40 scale-105'
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
             }`}
           >
-            <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M8.5 5A2.5 2.5 0 0 0 6 7.5v4.2l-1.3-.8a2 2 0 0 0-2.7.7c-.6.9-.3 2.1.6 2.7l5.2 3.5c1.2.8 2.6 1.2 4 1.2h3.2c2.8 0 5-2.2 5-5V9.5a2.5 2.5 0 0 0-4.3-1.7A2.5 2.5 0 0 0 12.2 6a2.5 2.5 0 0 0-3.7-1Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+            <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
               {inSportsZone === 'football' ? 'LOB' : 'SWING'}
             </span>
           </button>
@@ -319,16 +324,16 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             type="button"
             onClick={onToggleCrouch}
             title="Crouch / Slide Posture (Key: C)"
-            className={`w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
+            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
               isCrouching
                 ? 'bg-amber-500 text-slate-950 border-white ring-2 sm:ring-4 ring-amber-400/40'
                 : 'bg-[#2a1505]/92 border-amber-500/85 hover:border-amber-300 text-amber-400'
             }`}
           >
-            <svg className="w-5 h-5 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
               <path d="M6.5 9a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Zm4.2 3.2h5.1l3.6 2.5c.6.4.8 1.3.4 1.9-.4.6-1.3.8-1.9.4L15 15h-3.2l-2.6 2.6H4.5c-.8 0-1.5-.7-1.5-1.5s.7-1.5 1.5-1.5h3.8l2.4-2.4Z" />
             </svg>
-            <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+            <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
               {isCrouching ? 'STAND' : 'CROUCH'}
             </span>
           </button>
@@ -377,8 +382,8 @@ export const ProximityEnglishChat: React.FC<ProximityEnglishChatProps> = ({
   const isTeacher = nearbyPartner?.cohort.includes('TEACHER') || nearbyPartner?.name.toLowerCase().includes('jan');
 
   return (
-    <div className="absolute top-16 sm:top-20 left-2 sm:left-4 z-30 w-[calc(100vw-1rem)] sm:w-full max-w-md pointer-events-auto">
-      <div className="bg-slate-950/95 border border-sky-400/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden text-white">
+    <div className="absolute top-14 sm:top-20 left-2 sm:left-4 z-30 w-[calc(100vw-1rem)] sm:w-full max-w-md pointer-events-auto">
+      <div className="bg-slate-950/95 border border-sky-400/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden text-white max-h-[calc(100dvh-13.5rem)] sm:max-h-[75vh] flex flex-col">
         {/* Header */}
         <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 px-4 py-3 border-b border-white/15 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -955,7 +960,7 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
 
                             {/* Top-Left "Offline Test" Badge */}
                             <div className="absolute top-3 left-3 z-20">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-black/65 text-white backdrop-blur-md border border-white/15">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-black/80 text-white border border-white/15">
                                 Offline Test
                               </span>
                             </div>
@@ -965,7 +970,7 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
                               <div className="w-12 h-12 rounded-full bg-orange-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:bg-orange-500 transition-all">
                                 <Play className="w-5 h-5 fill-current ml-0.5" />
                               </div>
-                              <span className="text-[11px] font-extrabold text-white tracking-wider uppercase bg-black/60 px-2.5 py-0.5 rounded backdrop-blur-xs">
+                              <span className="text-[11px] font-extrabold text-white tracking-wider uppercase bg-black/75 px-2.5 py-0.5 rounded">
                                 Watch Video
                               </span>
                             </div>
@@ -1357,8 +1362,8 @@ export const CharacterInteractionCard: React.FC<CharacterInteractionCardProps> =
   const displayCohort = isTeacher ? 'Teacher' : character.cohort;
 
   return (
-    <div className="absolute bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto w-[min(92vw,24rem)]">
-      <div className="bg-slate-950/92 border border-white/15 rounded-2xl px-4 py-3 text-white shadow-2xl">
+    <div className="absolute bottom-[154px] md:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto w-[min(92vw,23rem)]">
+      <div className="bg-slate-950/95 border border-white/15 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-white shadow-2xl">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="min-w-0 flex items-center gap-2">
             <div

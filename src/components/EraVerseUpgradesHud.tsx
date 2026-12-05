@@ -110,6 +110,8 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
 
   useEffect(() => {
     const draw = () => {
+      if (document.hidden) return;
+      if (!expanded && typeof window !== 'undefined' && window.innerWidth < 768) return;
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -267,7 +269,7 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
       }
     };
     draw();
-    const intervalId = window.setInterval(draw, 120);
+    const intervalId = window.setInterval(draw, 240);
     return () => window.clearInterval(intervalId);
   }, [expanded, livePeers, trackedTargetId, playerPosRef]);
 
@@ -1013,11 +1015,13 @@ export const StudyDormDecoratorPanel: React.FC<StudyDormDecoratorPanelProps> = (
   onRemoveLast,
   onChangeTheme
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   if (!visible) return null;
 
   return (
-    <div className="absolute left-3 sm:left-4 top-20 z-20 w-68 bg-slate-950/95 border border-white/15 rounded-2xl shadow-2xl text-white pointer-events-auto overflow-hidden">
+    <div className="absolute left-2.5 sm:left-4 top-14 sm:top-20 z-20 w-[min(17rem,calc(100vw-1.25rem))] sm:w-68 bg-slate-950/95 border border-white/15 rounded-2xl shadow-2xl text-white pointer-events-auto overflow-hidden">
       <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-900 border-b border-white/10">
         <div className="flex items-center gap-2">
           <Home className="w-4 h-4 text-emerald-400" />
@@ -1033,7 +1037,7 @@ export const StudyDormDecoratorPanel: React.FC<StudyDormDecoratorPanelProps> = (
       </div>
 
       {!collapsed && (
-        <div className="p-3 space-y-3 max-h-[62vh] overflow-y-auto">
+        <div className="p-3 space-y-3 max-h-[42dvh] sm:max-h-[62vh] overflow-y-auto">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
               Room Theme

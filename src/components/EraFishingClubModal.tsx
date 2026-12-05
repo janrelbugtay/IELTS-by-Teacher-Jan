@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Fish, GraduationCap, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Fish, GraduationCap, Store, X, XCircle } from 'lucide-react';
 import {
   ESL_COURSES,
   NATIVE_COURSE_DECKS,
@@ -12,12 +12,16 @@ import {
   fetchLiveHamsterCommunityGames
 } from '../lib/hamsterSync';
 import type { EslCourseLevel, GameQuestion as GameQuestionItem } from '../types';
+import {
+  FISHING_ISLANDS,
+  type FishingZoneId
+} from '../utils/eraverseIslands';
 
 export interface FishSpeciesSpec {
   id: string;
   name: string;
   rarity: 'Trash' | 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary';
-  price: number; // $0 for Trash, $1 to $10 Era Dollars for Fish
+  price: number; // $0 for Trash, $1 on Beach, up to $10 / $50 / $100 on Islands
   xpReward: number;
   emoji: string;
   hexColor: number;
@@ -26,7 +30,7 @@ export interface FishSpeciesSpec {
   isTrash?: boolean;
 }
 
-export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
+const OCEAN_TRASH_ITEMS: FishSpeciesSpec[] = [
   {
     id: 'trash-boot',
     name: 'Old Muddy Boot',
@@ -36,7 +40,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     emoji: '🥾',
     hexColor: 0x78350f,
     badgeClass: 'bg-slate-200 text-slate-600 border-slate-400',
-    chanceWeight: 7,
+    chanceWeight: 12,
     isTrash: true
   },
   {
@@ -48,7 +52,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     emoji: '🥫',
     hexColor: 0x64748b,
     badgeClass: 'bg-slate-200 text-slate-600 border-slate-400',
-    chanceWeight: 7,
+    chanceWeight: 12,
     isTrash: true
   },
   {
@@ -60,7 +64,7 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     emoji: '🌿',
     hexColor: 0x15803d,
     badgeClass: 'bg-slate-200 text-slate-600 border-slate-400',
-    chanceWeight: 6,
+    chanceWeight: 12,
     isTrash: true
   },
   {
@@ -72,129 +76,275 @@ export const ERA_FISH_CATALOG: FishSpeciesSpec[] = [
     emoji: '🧴',
     hexColor: 0x94a3b8,
     badgeClass: 'bg-slate-200 text-slate-600 border-slate-400',
-    chanceWeight: 6,
+    chanceWeight: 12,
     isTrash: true
-  },
-  {
-    id: 'fish-sardine',
-    name: 'Silver Sardine',
-    rarity: 'Common',
-    price: 4,
-    xpReward: 15,
-    emoji: '🐟',
-    hexColor: 0x38bdf8,
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
-    chanceWeight: 18
-  },
-  {
-    id: 'fish-clownfish',
-    name: 'Coral Clownfish',
-    rarity: 'Common',
-    price: 6,
-    xpReward: 20,
-    emoji: '🐠',
-    hexColor: 0xf97316,
-    badgeClass: 'bg-orange-50 text-orange-700 border-orange-300',
-    chanceWeight: 18
-  },
-  {
-    id: 'fish-tang',
-    name: 'Blue Tang',
-    rarity: 'Uncommon',
-    price: 8,
-    xpReward: 25,
-    emoji: '🐟',
-    hexColor: 0x2563eb,
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
-    chanceWeight: 15
-  },
-  {
-    id: 'fish-angelfish',
-    name: 'Emerald Butterflyfish',
-    rarity: 'Uncommon',
-    price: 10,
-    xpReward: 30,
-    emoji: '🐠',
-    hexColor: 0x10b981,
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300',
-    chanceWeight: 13
-  },
-  {
-    id: 'fish-snapper',
-    name: 'Red Snapper',
-    rarity: 'Rare',
-    price: 14,
-    xpReward: 40,
-    emoji: '🐟',
-    hexColor: 0xef4444,
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-300',
-    chanceWeight: 11
-  },
-  {
-    id: 'fish-puffer',
-    name: 'Golden Puffer',
-    rarity: 'Rare',
-    price: 18,
-    xpReward: 45,
-    emoji: '🐡',
-    hexColor: 0xeab308,
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
-    chanceWeight: 9
-  },
-  {
-    id: 'fish-mahimahi',
-    name: 'Mahi-Mahi',
-    rarity: 'Epic',
-    price: 22,
-    xpReward: 55,
-    emoji: '🐠',
-    hexColor: 0x06b6d4,
-    badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-300',
-    chanceWeight: 6
-  },
-  {
-    id: 'fish-tuna',
-    name: 'Yellowfin Tuna',
-    rarity: 'Epic',
-    price: 28,
-    xpReward: 65,
-    emoji: '🐟',
-    hexColor: 0x4f46e5,
-    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-300',
-    chanceWeight: 5
-  },
-  {
-    id: 'fish-marlin',
-    name: 'Royal Blue Marlin',
-    rarity: 'Epic',
-    price: 34,
-    xpReward: 80,
-    emoji: '🦈',
-    hexColor: 0x9333ea,
-    badgeClass: 'bg-purple-50 text-purple-800 border-purple-300',
-    chanceWeight: 3
-  },
-  {
-    id: 'fish-koi',
-    name: 'Golden Dragon Koi',
-    rarity: 'Legendary',
-    price: 40,
-    xpReward: 100,
-    emoji: '🐉',
-    hexColor: 0xf59e0b,
-    badgeClass: 'bg-amber-100 text-amber-900 border-amber-400',
-    chanceWeight: 2
   }
 ];
 
-export function pickRandomCaughtFish(): FishSpeciesSpec {
-  const totalW = ERA_FISH_CATALOG.reduce((sum, item) => sum + item.chanceWeight, 0);
+export const ZONE_FISH_CATALOGS: Record<FishingZoneId, FishSpeciesSpec[]> = {
+  // Normal Beach: ONLY $1 fish or $0 trash
+  beach: [
+    ...OCEAN_TRASH_ITEMS,
+    {
+      id: 'beach-minnow',
+      name: 'Tiny Minnow',
+      rarity: 'Common',
+      price: 1,
+      xpReward: 8,
+      emoji: '🐟',
+      hexColor: 0x38bdf8,
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+      chanceWeight: 20
+    },
+    {
+      id: 'beach-goby',
+      name: 'Sand Goby',
+      rarity: 'Common',
+      price: 1,
+      xpReward: 8,
+      emoji: '🐠',
+      hexColor: 0xf59e0b,
+      badgeClass: 'bg-amber-50 text-amber-700 border-amber-300',
+      chanceWeight: 18
+    },
+    {
+      id: 'beach-sardine',
+      name: 'Shore Sardine',
+      rarity: 'Common',
+      price: 1,
+      xpReward: 10,
+      emoji: '🐟',
+      hexColor: 0x0ea5e9,
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
+      chanceWeight: 14
+    }
+  ],
+
+  // Coral Cove ($20 Boat Ticket): Fish up to $10
+  coral_cove: [
+    ...OCEAN_TRASH_ITEMS.map((t) => ({ ...t, chanceWeight: 4 })),
+    {
+      id: 'coral-sardine',
+      name: 'Silver Sardine',
+      rarity: 'Common',
+      price: 3,
+      xpReward: 15,
+      emoji: '🐟',
+      hexColor: 0x38bdf8,
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+      chanceWeight: 28
+    },
+    {
+      id: 'coral-clownfish',
+      name: 'Coral Clownfish',
+      rarity: 'Common',
+      price: 5,
+      xpReward: 20,
+      emoji: '🐠',
+      hexColor: 0xf97316,
+      badgeClass: 'bg-orange-50 text-orange-700 border-orange-300',
+      chanceWeight: 24
+    },
+    {
+      id: 'coral-tang',
+      name: 'Blue Tang',
+      rarity: 'Uncommon',
+      price: 7,
+      xpReward: 25,
+      emoji: '🐟',
+      hexColor: 0x2563eb,
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
+      chanceWeight: 18
+    },
+    {
+      id: 'coral-butterfly',
+      name: 'Emerald Butterflyfish',
+      rarity: 'Rare',
+      price: 9,
+      xpReward: 32,
+      emoji: '🐠',
+      hexColor: 0x10b981,
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300',
+      chanceWeight: 9
+    },
+    {
+      id: 'coral-snapper',
+      name: 'Starlight Snapper',
+      rarity: 'Rare',
+      price: 10,
+      xpReward: 38,
+      emoji: '🐡',
+      hexColor: 0xef4444,
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-300',
+      chanceWeight: 5
+    }
+  ],
+
+  // Emerald Atoll ($50 Boat Ticket): Fish up to $50 (rare top catch)
+  emerald_atoll: [
+    ...OCEAN_TRASH_ITEMS.map((t) => ({ ...t, chanceWeight: 2.5 })),
+    {
+      id: 'emerald-snapper',
+      name: 'Reef Snapper',
+      rarity: 'Common',
+      price: 8,
+      xpReward: 25,
+      emoji: '🐟',
+      hexColor: 0xef4444,
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-300',
+      chanceWeight: 30
+    },
+    {
+      id: 'emerald-puffer',
+      name: 'Golden Puffer',
+      rarity: 'Uncommon',
+      price: 14,
+      xpReward: 35,
+      emoji: '🐡',
+      hexColor: 0xeab308,
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+      chanceWeight: 24
+    },
+    {
+      id: 'emerald-mahimahi',
+      name: 'Mahi-Mahi',
+      rarity: 'Uncommon',
+      price: 20,
+      xpReward: 45,
+      emoji: '🐠',
+      hexColor: 0x06b6d4,
+      badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-300',
+      chanceWeight: 18
+    },
+    {
+      id: 'emerald-tuna',
+      name: 'Yellowfin Tuna',
+      rarity: 'Rare',
+      price: 30,
+      xpReward: 65,
+      emoji: '🐟',
+      hexColor: 0x4f46e5,
+      badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-300',
+      chanceWeight: 10
+    },
+    {
+      id: 'emerald-barracuda',
+      name: 'Silver Barracuda',
+      rarity: 'Epic',
+      price: 40,
+      xpReward: 85,
+      emoji: '🦈',
+      hexColor: 0x10b981,
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+      chanceWeight: 5
+    },
+    {
+      id: 'emerald-marlin',
+      name: 'Royal Blue Marlin',
+      rarity: 'Legendary',
+      price: 50,
+      xpReward: 120,
+      emoji: '🐋',
+      hexColor: 0x9333ea,
+      badgeClass: 'bg-purple-50 text-purple-800 border-purple-300',
+      chanceWeight: 3
+    }
+  ],
+
+  // Golden Reef ($100 Boat Ticket): Fish up to $100 (rare top catch)
+  golden_reef: [
+    ...OCEAN_TRASH_ITEMS.map((t) => ({ ...t, chanceWeight: 2 })),
+    {
+      id: 'golden-grouper',
+      name: 'Tiger Grouper',
+      rarity: 'Common',
+      price: 15,
+      xpReward: 35,
+      emoji: '🐟',
+      hexColor: 0xd97706,
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+      chanceWeight: 28
+    },
+    {
+      id: 'golden-swordfish',
+      name: 'Crimson Swordfish',
+      rarity: 'Uncommon',
+      price: 25,
+      xpReward: 50,
+      emoji: '🐠',
+      hexColor: 0xe11d48,
+      badgeClass: 'bg-rose-50 text-rose-800 border-rose-300',
+      chanceWeight: 24
+    },
+    {
+      id: 'golden-sailfish',
+      name: 'Sapphire Sailfish',
+      rarity: 'Uncommon',
+      price: 38,
+      xpReward: 70,
+      emoji: '🐟',
+      hexColor: 0x2563eb,
+      badgeClass: 'bg-blue-50 text-blue-800 border-blue-300',
+      chanceWeight: 18
+    },
+    {
+      id: 'golden-imperial-tuna',
+      name: 'Imperial Tuna',
+      rarity: 'Rare',
+      price: 55,
+      xpReward: 95,
+      emoji: '🦈',
+      hexColor: 0x7c3aed,
+      badgeClass: 'bg-violet-50 text-violet-800 border-violet-300',
+      chanceWeight: 11
+    },
+    {
+      id: 'golden-ray',
+      name: 'Abyssal Ray',
+      rarity: 'Epic',
+      price: 75,
+      xpReward: 130,
+      emoji: '🪸',
+      hexColor: 0x0891b2,
+      badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-300',
+      chanceWeight: 6
+    },
+    {
+      id: 'golden-sunfish',
+      name: 'Celestial Sunfish',
+      rarity: 'Legendary',
+      price: 90,
+      xpReward: 165,
+      emoji: '🐡',
+      hexColor: 0xf59e0b,
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-400',
+      chanceWeight: 3
+    },
+    {
+      id: 'golden-dragon-koi',
+      name: 'Golden Dragon Koi',
+      rarity: 'Legendary',
+      price: 100,
+      xpReward: 220,
+      emoji: '🐉',
+      hexColor: 0xfbbf24,
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-400',
+      chanceWeight: 2
+    }
+  ]
+};
+
+export const ERA_FISH_CATALOG: FishSpeciesSpec[] = ZONE_FISH_CATALOGS.beach;
+
+export function pickRandomCaughtFish(zone: FishingZoneId = 'beach'): FishSpeciesSpec {
+  const pool = ZONE_FISH_CATALOGS[zone] || ZONE_FISH_CATALOGS.beach;
+  const totalW = pool.reduce((sum, item) => sum + item.chanceWeight, 0);
   let roll = Math.random() * totalW;
-  for (const fish of ERA_FISH_CATALOG) {
+  for (const fish of pool) {
     roll -= fish.chanceWeight;
     if (roll <= 0) return fish;
   }
-  return ERA_FISH_CATALOG[0];
+  return pool[0];
 }
 
 // Curated, clean, high-quality course questions per level (no unnecessary filler text)
@@ -466,6 +616,8 @@ interface EraFishingClubModalProps {
   onSellAllFish?: () => void;
   onCastFishingPoleIn3D?: () => void;
   onOpenEraShop?: () => void;
+  activeFishingZone?: FishingZoneId;
+  onOpenPortModal?: () => void;
 }
 
 export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
@@ -480,7 +632,9 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   caughtFishBasket = [],
   onSellFish,
   onSellAllFish,
-  onCastFishingPoleIn3D
+  onCastFishingPoleIn3D,
+  activeFishingZone = 'beach',
+  onOpenPortModal
 }) => {
   const autoDetectedCourse = useMemo(
     () => resolveAutoCourse(studentCourse, studentCohort),
@@ -488,9 +642,20 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   );
 
   const [activeCourse, setActiveCourse] = useState<EslCourseLevel>(autoDetectedCourse);
+  const [activeTab, setActiveTab] = useState<'quiz' | 'market'>('quiz');
+  const [priceZoneTab, setPriceZoneTab] = useState<FishingZoneId>(activeFishingZone);
   const [communityQuestionsByCourse, setCommunityQuestionsByCourse] = useState<
     Record<string, GameQuestionItem[]>
   >({});
+
+  useEffect(() => {
+    setPriceZoneTab(activeFishingZone);
+  }, [activeFishingZone, isOpen]);
+
+  const sellableFishCatalog = useMemo(
+    () => (ZONE_FISH_CATALOGS[priceZoneTab] || ZONE_FISH_CATALOGS.beach).filter((fish) => !fish.isTrash && fish.price > 0),
+    [priceZoneTab]
+  );
 
   useEffect(() => {
     setActiveCourse(autoDetectedCourse);
@@ -628,15 +793,17 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-        {/* Clean, minimal header */}
-        <div className="bg-gradient-to-r from-teal-700 to-cyan-600 px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">🎣</span>
-            <h2 className="text-lg font-black tracking-tight">Fishing Quiz & Fish Market</h2>
-            <div className="flex items-center gap-1.5 bg-slate-950/30 border border-white/20 rounded-xl px-2.5 py-1">
-              <GraduationCap className="w-3.5 h-3.5 text-cyan-200" />
+    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/80 overflow-hidden">
+        {/* Single-Row Header */}
+        <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0 border-b border-teal-500/20">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
+              <Fish className="w-4 h-4 text-teal-300" />
+            </div>
+            <h2 className="text-base font-extrabold tracking-tight whitespace-nowrap">Fishing</h2>
+            <div className="flex items-center gap-1 bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 transition-colors">
+              <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0 hidden sm:block" />
               <select
                 value={activeCourse}
                 onChange={(e) => {
@@ -645,7 +812,8 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                   setIsAnswerSubmitted(false);
                   setQuestionIndex(0);
                 }}
-                className="bg-transparent text-xs font-extrabold text-white focus:outline-hidden cursor-pointer"
+                aria-label="Course level"
+                className="bg-transparent text-xs font-bold text-white focus:outline-hidden cursor-pointer max-w-[92px] sm:max-w-none"
               >
                 {ESL_COURSES.map((c) => (
                   <option key={c} value={c} className="text-slate-900">
@@ -656,223 +824,337 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="bg-slate-950/35 border border-white/20 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
-              <span className="text-sm">🪱</span>
-              <span className="text-sm font-black">{baitCount} Bait</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="bg-white/10 border border-white/15 rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-extrabold tabular-nums whitespace-nowrap">
+              <span>🪱</span>
+              <span>{baitCount}</span>
             </div>
-
-            <div className="bg-slate-950/35 border border-white/20 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
-              <span className="text-sm">💵</span>
-              <span className="text-sm font-black tabular-nums">{formattedDollars}</span>
+            <div className="bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-extrabold tabular-nums whitespace-nowrap">
+              <span>{formattedDollars}</span>
             </div>
-
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer"
+              aria-label="Close"
+              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="p-6 overflow-y-auto space-y-5">
-          {/* Caught Fish Basket — Instant 1-Click Selling for Era Dollars */}
-          {caughtFishBasket.length > 0 && (
-            <div className="p-4 rounded-2xl bg-emerald-50/80 border-2 border-emerald-400/70">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                <div>
-                  <div className="text-xs font-black uppercase tracking-wider text-emerald-800">
-                    🐟 Era Fish Market — Your Caught Fish Basket ({caughtFishBasket.length})
-                  </div>
-                  <div className="text-xs font-semibold text-emerald-700">
-                    Click any fish below or Sell All to add Era Dollars to your wallet!
-                  </div>
-                </div>
-                {onSellAllFish && (
-                  <button
-                    type="button"
-                    onClick={onSellAllFish}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md cursor-pointer shrink-0"
-                  >
-                    {totalBasketDollars > 0
-                      ? `💰 Sell All Fish (+$${totalBasketDollars} 💵)`
-                      : '🗑️ Clear Trash Basket ($0)'}
-                  </button>
-                )}
-              </div>
+        {/* Clean Tab Bar */}
+        <div className="px-4 sm:px-5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('quiz')}
+              className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'quiz'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Bait Quiz
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('market')}
+              className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                activeTab === 'market'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>Market</span>
+              {caughtFishBasket.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-extrabold tabular-nums">
+                  {caughtFishBasket.length}
+                </span>
+              )}
+            </button>
+          </div>
 
-              <div className="flex flex-wrap gap-2">
-                {caughtFishBasket.map((fish, idx) => {
-                  const isTrash = fish.isTrash || fish.price <= 0;
-                  return (
-                    <button
-                      key={`${fish.id}-${idx}`}
-                      type="button"
-                      onClick={() => onSellFish && onSellFish(idx)}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
-                        isTrash
-                          ? 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-800'
-                          : 'bg-white hover:bg-emerald-100 border-emerald-300 text-slate-800 shadow-xs'
-                      }`}
-                    >
-                      <span>{fish.emoji}</span>
-                      <span>{fish.name}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md font-black text-[11px] ${
-                          isTrash
-                            ? 'bg-rose-200/80 text-rose-900'
-                            : 'bg-emerald-600 text-white'
-                        }`}
-                      >
-                        {isTrash ? 'Discard $0' : `Sell +$${fish.price}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+          {activeTab === 'quiz' && (
+            <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap tabular-nums">
+              +2 🪱 · +$3
             </div>
           )}
+        </div>
 
-          {/* Clean Question Area */}
-          {currentQuestion && (
-            <div>
-              <h3 className="text-xl font-extrabold text-slate-900 leading-snug mb-5">
-                {currentQuestion.prompt}
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {displayedOptions.map((opt, idx) => {
-                  const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
-                  const isSelected = selectedOption === idx;
-                  let btnStyle =
-                    'bg-slate-50 hover:bg-cyan-50/70 text-slate-800 border-slate-200 hover:border-cyan-400';
-
-                  if (isAnswerSubmitted) {
-                    if (opt.isCorrect) {
-                      btnStyle = 'bg-emerald-50 text-emerald-950 border-emerald-500 ring-2 ring-emerald-400/40';
-                    } else if (isSelected && !opt.isCorrect) {
-                      btnStyle = 'bg-rose-50 text-rose-900 border-rose-400';
-                    } else {
-                      btnStyle = 'bg-slate-50 text-slate-400 border-slate-200 opacity-65';
-                    }
-                  }
-
-                  return (
+        {/* Body */}
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+          {activeTab === 'quiz' ? (
+            <>
+              {/* Quick Basket Sell Strip (only when player has caught items) */}
+              {caughtFishBasket.length > 0 && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('market')}
+                    className="text-xs font-bold text-emerald-900 hover:text-emerald-700 flex items-center gap-1.5 cursor-pointer truncate"
+                  >
+                    <span>🐟</span>
+                    <span>Basket ({caughtFishBasket.length})</span>
+                  </button>
+                  {onSellAllFish && (
                     <button
-                      key={idx}
                       type="button"
-                      disabled={isAnswerSubmitted}
-                      onClick={() => handleSelectQuizAnswer(idx)}
-                      className={`p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3 cursor-pointer ${btnStyle}`}
+                      onClick={onSellAllFish}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <span
-                        className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 ${
-                          isAnswerSubmitted && opt.isCorrect
-                            ? 'bg-emerald-600 text-white'
-                            : isAnswerSubmitted && isSelected && !opt.isCorrect
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-200/80 text-slate-700'
-                        }`}
-                      >
-                        {letter}
-                      </span>
-                      <span className="font-bold text-sm">{opt.text}</span>
+                      {totalBasketDollars > 0 ? `Sell All (+$${totalBasketDollars})` : 'Clear ($0)'}
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              )}
 
-              {/* Clean Result & Action Bar */}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+              {/* Question & Options */}
+              {currentQuestion && (
                 <div>
-                  {isAnswerSubmitted ? (
-                    isChosenCorrect ? (
-                      <div className="flex items-center gap-2 text-emerald-700 font-extrabold text-sm">
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                        <span>Correct! +2 Bait 🪱 & +$2 Era Dollars 💵!</span>
-                      </div>
-                    ) : (
-                      <div className="text-rose-600 font-extrabold text-sm">
-                        Answer: {correctOptionText}
-                      </div>
-                    )
-                  ) : (
-                    <span className="text-xs font-bold text-slate-500">
-                      Correct answer = +2 Bait 🪱 & +$2 Era Dollars 💵
-                    </span>
+                  <h3 className="text-lg sm:text-[21px] font-extrabold text-slate-900 leading-snug mb-5">
+                    {currentQuestion.prompt}
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {displayedOptions.map((opt, idx) => {
+                      const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
+                      const isSelected = selectedOption === idx;
+                      let btnStyle =
+                        'bg-white hover:bg-teal-50/50 text-slate-800 border-slate-200 hover:border-teal-400';
+
+                      if (isAnswerSubmitted) {
+                        if (opt.isCorrect) {
+                          btnStyle = 'bg-emerald-50 text-emerald-950 border-emerald-500';
+                        } else if (isSelected && !opt.isCorrect) {
+                          btnStyle = 'bg-rose-50 text-rose-900 border-rose-400';
+                        } else {
+                          btnStyle = 'bg-slate-50/70 text-slate-400 border-slate-200/80 opacity-60';
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={isAnswerSubmitted}
+                          onClick={() => handleSelectQuizAnswer(idx)}
+                          className={`p-3.5 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors ${
+                              isAnswerSubmitted && opt.isCorrect
+                                ? 'bg-emerald-600 text-white'
+                                : isAnswerSubmitted && isSelected && !opt.isCorrect
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {letter}
+                          </span>
+                          <span className="font-semibold text-sm leading-snug">{opt.text}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Footer Action Bar */}
+                  <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-h-[24px] flex items-center">
+                      {isAnswerSubmitted && (
+                        isChosenCorrect ? (
+                          <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-sm">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>Correct · +2 🪱 · +$3</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-rose-600 font-bold text-sm">
+                            <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                            <span>Answer: {correctOptionText}</span>
+                          </div>
+                        )
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 ml-auto">
+                      {baitCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            if (onCastFishingPoleIn3D) {
+                              onCastFishingPoleIn3D();
+                            }
+                          }}
+                          className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <span>🎣</span>
+                          <span>Cast ({baitCount})</span>
+                        </button>
+                      )}
+
+                      {isAnswerSubmitted && (
+                        <button
+                          type="button"
+                          onClick={handleNextQuestion}
+                          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Next</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="space-y-5">
+              {/* Caught Basket */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    Basket ({caughtFishBasket.length})
+                  </span>
+                  {caughtFishBasket.length > 0 && onSellAllFish && (
+                    <button
+                      type="button"
+                      onClick={onSellAllFish}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {totalBasketDollars > 0 ? `Sell All (+$${totalBasketDollars})` : 'Clear ($0)'}
+                    </button>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2.5">
-                  {baitCount > 0 && (
+                {caughtFishBasket.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {caughtFishBasket.map((fish, idx) => {
+                      const isTrash = fish.isTrash || fish.price <= 0;
+                      return (
+                        <button
+                          key={`${fish.id}-${idx}`}
+                          type="button"
+                          onClick={() => onSellFish && onSellFish(idx)}
+                          className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            isTrash
+                              ? 'bg-rose-50/70 hover:bg-rose-100/80 border-rose-200 text-rose-900'
+                              : 'bg-white hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-800'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="text-base shrink-0">{fish.emoji}</span>
+                            <span className="truncate">{fish.name}</span>
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-extrabold text-[11px] shrink-0 ${
+                              isTrash
+                                ? 'bg-rose-200/80 text-rose-800'
+                                : 'bg-emerald-600 text-white'
+                            }`}
+                          >
+                            {isTrash ? 'Discard' : `+$${fish.price}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-slate-500">Basket is empty</span>
+                    {baitCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          if (onCastFishingPoleIn3D) {
+                            onCastFishingPoleIn3D();
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs cursor-pointer whitespace-nowrap"
+                      >
+                        🎣 Cast ({baitCount})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('quiz')}
+                        className="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
+                      >
+                        Get Bait
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Zone Fish Price Grid */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    Fish Prices
+                  </span>
+                  {onOpenPortModal && (
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
-                        if (onCastFishingPoleIn3D) {
-                          onCastFishingPoleIn3D();
-                        }
+                        onOpenPortModal();
                       }}
-                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
+                      className="text-xs font-bold text-teal-700 hover:text-teal-600 cursor-pointer whitespace-nowrap"
                     >
-                      <span>🎣 Cast Fishing Pole ({baitCount} 🪱)</span>
+                      ⛵ Boat to Islands →
                     </button>
                   )}
+                </div>
 
-                  {isAnswerSubmitted && (
+                <div className="flex flex-wrap gap-1.5 mb-2.5">
+                  {(
+                    [
+                      { id: 'beach' as FishingZoneId, label: 'Beach ($1)' },
+                      ...FISHING_ISLANDS.map((isl) => ({
+                        id: isl.id as FishingZoneId,
+                        label: `${isl.name} (up to $${isl.maxFishPrice})`
+                      }))
+                    ]
+                  ).map((z) => (
                     <button
+                      key={z.id}
                       type="button"
-                      onClick={handleNextQuestion}
-                      className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs cursor-pointer"
+                      onClick={() => setPriceZoneTab(z.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                        priceZoneTab === z.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                      }`}
                     >
-                      Next Question →
+                      {z.label}
                     </button>
-                  )}
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {sellableFishCatalog.map((fish) => (
+                    <div
+                      key={fish.id}
+                      className="px-3 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base shrink-0">{fish.emoji}</span>
+                        <span className="text-xs font-bold text-slate-700 truncate">
+                          {fish.name}
+                        </span>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-700 tabular-nums shrink-0">
+                        ${fish.price}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           )}
-
-          {/* Compact $0 Trash & $1-$10 Fish Price Strip */}
-          <div className="pt-4 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Fish className="w-3.5 h-3.5 text-cyan-600" />
-                Fish Market Prices ($1 – $10) & Trash ($0)
-              </span>
-              <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" />
-                Catch fish at the beach & sell them here for Era Dollars
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {ERA_FISH_CATALOG.map((fish) => (
-                <div
-                  key={fish.id}
-                  className={`px-2.5 py-1.5 rounded-xl border shrink-0 flex items-center gap-1.5 ${
-                    fish.isTrash
-                      ? 'bg-rose-50/60 border-rose-200'
-                      : 'bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  <span className="text-sm">{fish.emoji}</span>
-                  <span className="text-[11px] font-bold text-slate-700">{fish.name}</span>
-                  <span
-                    className={`text-[11px] font-black px-1.5 py-0.5 rounded-md border ${
-                      fish.isTrash
-                        ? 'text-rose-700 bg-rose-100 border-rose-300'
-                        : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                    }`}
-                  >
-                    ${fish.price}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>

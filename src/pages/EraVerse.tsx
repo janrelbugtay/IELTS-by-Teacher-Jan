@@ -88,6 +88,15 @@ import {
   pickRandomCaughtFish,
   type FishSpeciesSpec
 } from '../components/EraFishingClubModal';
+import { EraIslandPortModal } from '../components/EraIslandPortModal';
+import {
+  buildPortAndIslands3D,
+  getIslandSpec,
+  getZoneDisplayName,
+  MAINLAND_PORT_SPEC,
+  type FishingZoneId,
+  type IslandId
+} from '../utils/eraverseIslands';
 import {
   checkTodayRealExamSubmission,
   COMPANION_PETS,
@@ -1910,6 +1919,8 @@ export function EraVerse() {
     standUpFromDesk: () => void;
     castFishingPole: () => void;
     reelInFish: () => void;
+    sailToIsland: (islandId: IslandId) => void;
+    returnToMainlandPort: () => void;
     buyTicketAtBooth: () => void;
     boardCableCar: (freeReturnFallback?: boolean) => void;
     launchParaglider: () => void;
@@ -1995,7 +2006,12 @@ export function EraVerse() {
   });
   const spatialAudioRef = useRef<EraVerseSpatialAudio | null>(null);
 
-  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => {
+    if (typeof window === 'undefined') return 'high';
+    const isMobile =
+      window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+    return isMobile ? 'low' : 'high';
+  });
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
@@ -2004,7 +2020,10 @@ export function EraVerse() {
   const [cohortFilter, setCohortFilter] = useState<'ALL' | 'IELTS 1' | 'IELTS 2' | 'TEACHER (SUPER ADMIN)'>('ALL');
   const [toastBanner, setToastBanner] = useState<{ title: string; subtitle: string; color: string } | null>(null);
   const [zoomSliderValue, setZoomSliderValue] = useState<number>(14);
-  const [joystickThumbPos, setJoystickThumbPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [bookshopHudMinimized, setBookshopHudMinimized] = useState<boolean>(false);
+  const joystickRingRef = useRef<HTMLDivElement | null>(null);
+  const joystickThumbRef = useRef<HTMLDivElement | null>(null);
+  const joystickBoundsRef = useRef<{ cx: number; cy: number; maxR: number }>({ cx: 0, cy: 0, maxR: 34 });
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -2033,6 +2052,15 @@ export function EraVerse() {
   } | null>(null);
   const [showFishingModal, setShowFishingModal] = useState<boolean>(false);
   const [nearFishingZone, setNearFishingZone] = useState<boolean>(false);
+  const [activeFishingZone, setActiveFishingZone] = useState<FishingZoneId>('beach');
+  const activeFishingZoneRef = useRef<FishingZoneId>('beach');
+  activeFishingZoneRef.current = activeFishingZone;
+  const [showIslandPortModal, setShowIslandPortModal] = useState<boolean>(false);
+  const [nearIslandPort, setNearIslandPort] = useState<boolean>(false);
+  const [boatRideState, setBoatRideState] = useState<{ active: boolean; destinationName: string }>({
+    active: false,
+    destinationName: ''
+  });
   const [fishingPhase, setFishingPhase] = useState<
     'idle' | 'casting' | 'bobbing' | 'bite_ready' | 'reeling_in'
   >('idle');
@@ -2477,7 +2505,7 @@ export function EraVerse() {
     setActiveCatchCard(null);
     if (totalDollars <= 0) {
       soundEngine.playUiClick();
-      showToast('Cleared Trash Basket ($0)', 'Cast your fishing pole to catch $4–$40 fish!', '#64748B');
+      showToast('Cleared Trash ($0)', 'Ride a boat at the Island Port for rare fish!', '#64748B');
       return;
     }
     soundEngine.playGoalCheer();
@@ -3474,24 +3502,29 @@ export function EraVerse() {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    const isMobileDevice =
+      window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+    const lowPerfDevice = isSoftwareGl || isMobileDevice;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xa5dff9);
-    scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
+    scene.fog = new THREE.FogExp2(0xa5dff9, lowPerfDevice ? 0.0034 : 0.0019);
 
-    const camera = new THREE.PerspectiveCamera(55, width / height, 0.2, 600);
+    const camera = new THREE.PerspectiveCamera(55, width / height, 0.2, lowPerfDevice ? 260 : 480);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: !lowPerfDevice,
       powerPreference: 'high-performance'
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
+    renderer.setPixelRatio(lowPerfDevice ? 1 : Math.min(window.devicePixelRatio, 1.25));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !lowPerfDevice;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = !lowPerfDevice;
 
     const onContextLost = (ev: Event) => {
       ev.preventDefault();
@@ -3511,8 +3544,8 @@ export function EraVerse() {
     scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     pmremGenerator.dispose();
 
-    const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    let currentQuality: GraphicsQuality = 'high';
+    const maxAnisotropy = lowPerfDevice ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    let currentQuality: GraphicsQuality = lowPerfDevice ? 'low' : 'high';
 
     // 1. Bright Stylized Campus Lighting Rig + Dynamic Sky Dome, Clouds, Petals & Soft Shadows
     const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x22c55e, 0.92);
@@ -3521,9 +3554,9 @@ export function EraVerse() {
 
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.48);
     sunLight.position.set(75, 115, 75);
-    sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.width = isSoftwareGl ? 512 : 1024;
-    sunLight.shadow.mapSize.height = isSoftwareGl ? 512 : 1024;
+    sunLight.castShadow = !lowPerfDevice;
+    sunLight.shadow.mapSize.width = lowPerfDevice ? 512 : 1024;
+    sunLight.shadow.mapSize.height = lowPerfDevice ? 512 : 1024;
     sunLight.shadow.camera.near = 2;
     sunLight.shadow.camera.far = 260;
     const shadowBound = 105;
@@ -7497,9 +7530,9 @@ export function EraVerse() {
       beachGroup.add(crystalShallowMesh);
       oceanWaveLayers.push({ mesh: crystalShallowMesh, baseY: -0.02, speed: 2.1, amp: 0.065 });
 
-      // Main Turquoise-to-Deep-Blue Gradient Ocean Plane (Z = 140 to 270)
+      // Main Turquoise-to-Deep-Blue Gradient Ocean Plane (Z = 140 to 360 covering all 3 Fishing Islands)
       const mainOceanMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(420, 132, 64, 24),
+        new THREE.PlaneGeometry(480, 220, 64, 24),
         new THREE.MeshStandardMaterial({
           map: createOceanGradientTexture(),
           emissive: 0x0369a1,
@@ -7511,7 +7544,7 @@ export function EraVerse() {
         })
       );
       mainOceanMesh.rotation.x = -Math.PI / 2;
-      mainOceanMesh.position.set(10, -0.09, 206);
+      mainOceanMesh.position.set(0, -0.09, 250);
       beachGroup.add(mainOceanMesh);
       oceanWaveLayers.push({ mesh: mainOceanMesh, baseY: -0.09, speed: 1.45, amp: 0.11 });
 
@@ -8557,9 +8590,13 @@ export function EraVerse() {
       };
       buildTropicalSignpost(9.2, 90.5);
 
-      // Ocean Waterline Colliders (Keep player on the Sandy Beach Z <= 132, except along the Walkable Boardwalk Pier X = 14 where Z goes up to 170)
+      // Ocean Waterline Colliders (Keep player on Sandy Beach Z <= 132, with walkable openings for Island Port X = -20 & Boardwalk Pier X = 14)
+      const portMinX = MAINLAND_PORT_SPEC.x - MAINLAND_PORT_SPEC.dockHalfWidth + 0.3;
+      const portMaxX = MAINLAND_PORT_SPEC.x + MAINLAND_PORT_SPEC.dockHalfWidth - 0.3;
       colliders.push(
-        { minX: -220, maxX: pierX - pierW / 2 + 0.3, minZ: 132.5, maxZ: 250 },
+        { minX: -220, maxX: portMinX, minZ: 132.5, maxZ: 250 },
+        { minX: portMaxX, maxX: pierX - pierW / 2 + 0.3, minZ: 132.5, maxZ: 250 },
+        { minX: portMinX - 0.5, maxX: portMaxX + 0.5, minZ: MAINLAND_PORT_SPEC.dockEndZ - 0.4, maxZ: 250 },
         { minX: pierX + pierW / 2 - 0.3, maxX: 220, minZ: 132.5, maxZ: 250 },
         { minX: pierX - pierW / 2 - 1, maxX: pierX + pierW / 2 + 1, minZ: pierEndZ - 0.8, maxZ: 250 }
       );
@@ -8567,6 +8604,21 @@ export function EraVerse() {
       scene.add(beachGroup);
     };
     buildSouthBeachAndOcean();
+
+    // Build 3D Mainland Island Port, Composite Ferry Boat & Three Tropical Fishing Islands
+    const portAndIslands = buildPortAndIslands3D(scene, maxAnisotropy, lowPerfDevice);
+    colliders.push(...portAndIslands.portColliders);
+    const boatSim = {
+      phase: 'idle' as 'idle' | 'sailing',
+      progress: 0,
+      duration: 3.1,
+      startX: MAINLAND_PORT_SPEC.boatDockX as number,
+      startZ: MAINLAND_PORT_SPEC.boatDockZ as number,
+      endX: MAINLAND_PORT_SPEC.boatDockX as number,
+      endZ: MAINLAND_PORT_SPEC.boatDockZ as number,
+      targetZone: 'beach' as FishingZoneId,
+      currentZone: 'beach' as FishingZoneId
+    };
 
     // D. EAST HORIZON (+X): Extended Sandy Beach Behind Era Football Club, Connecting Walkway Patch,
     //    Era Fishing Club Wooden Pier, Bait & Quiz Kiosk, $1-$10 Fish Market & Animated 3D Swimming Fish Lagoon
@@ -14545,6 +14597,9 @@ export function EraVerse() {
       playerRig.vehicleGroup.visible = true;
       buildInteriorRoom(b);
       interiorGroup.visible = true;
+      npcGroup.visible = false;
+      northAvenueDistrict.group.visible = false;
+      campusMegaStadium.group.visible = false;
       playerState.x = INTERIOR_ORIGIN.x;
       playerState.y = 0;
       playerState.z = INTERIOR_ORIGIN.z + (b.id === 'faculty_hq' ? 16.2 : 8.2);
@@ -14619,6 +14674,9 @@ export function EraVerse() {
       setNearClassroomDesk(null);
       setShowBookshopGuideModal(false);
       interiorGroup.visible = false;
+      npcGroup.visible = true;
+      northAvenueDistrict.group.visible = true;
+      campusMegaStadium.group.visible = true;
 
       // Pre-open the matching exterior sliding glass doors (front or North back door) so the student walks smoothly out!
       const extDoorCtrl =
@@ -14749,32 +14807,32 @@ export function EraVerse() {
       setGraphicsQuality: (q: GraphicsQuality) => {
         currentQuality = q;
         if (q === 'high') {
-          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.35));
           renderer.shadowMap.enabled = !isSoftwareGl;
+          sunLight.castShadow = !isSoftwareGl;
+          renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
+          camera.far = 480;
+          camera.updateProjectionMatrix();
           renderer.toneMappingExposure = 0.96;
-          scene.fog = new THREE.FogExp2(0x7dd3fc, 0.003);
+          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
         } else if (q === 'medium') {
-          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.15));
-          renderer.shadowMap.enabled = !isSoftwareGl;
+          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.05));
+          renderer.shadowMap.enabled = !isSoftwareGl && !isMobileDevice;
+          sunLight.castShadow = renderer.shadowMap.enabled;
+          renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
+          camera.far = 360;
+          camera.updateProjectionMatrix();
           renderer.toneMappingExposure = 0.94;
-          scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0042);
+          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0028);
         } else {
           renderer.setPixelRatio(1);
           renderer.shadowMap.enabled = false;
+          sunLight.castShadow = false;
+          camera.far = 250;
+          camera.updateProjectionMatrix();
           renderer.toneMappingExposure = 0.92;
-          scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0055);
+          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0036);
         }
-        const oldPos = playerRig.root.position.clone();
-        const oldRot = playerRig.root.rotation.y;
-        const wasPoleVisible = playerFishingPole.group.visible;
-        scene.remove(playerRig.root);
-        playerRig = buildCharacterAvatar({ ...playerProfileRef.current, hideNameplate: true });
-        playerRig.root.position.copy(oldPos);
-        playerRig.root.rotation.y = oldRot;
-        playerFishingPole = createPlayerFishingPoleMesh();
-        playerFishingPole.group.visible = wasPoleVisible;
-        playerRig.rightArm.add(playerFishingPole.group);
-        scene.add(playerRig.root);
       },
       setSkyPreset: (mode) => {
         soundEngine.playUiClick();
@@ -14790,6 +14848,26 @@ export function EraVerse() {
         spatialAudio.playFastTravelWhoosh();
         if (activeInteriorBuilding) {
           exitBuildingInterior();
+        }
+        // Reset island / boat state cleanly whenever fast traveling to a mainland landmark
+        if (boatSim.phase !== 'idle' || boatSim.currentZone !== 'beach') {
+          boatSim.phase = 'idle';
+          boatSim.currentZone = 'beach';
+          boatSim.targetZone = 'beach';
+          portAndIslands.ferryBoat.position.set(MAINLAND_PORT_SPEC.boatDockX, 0.05, MAINLAND_PORT_SPEC.boatDockZ);
+          portAndIslands.ferryBoat.rotation.set(0, 0, 0);
+          activeFishingZoneRef.current = 'beach';
+          setActiveFishingZone('beach');
+          setBoatRideState({ active: false, destinationName: '' });
+        }
+        if (landmarkId === 'island_port') {
+          playerState.x = MAINLAND_PORT_SPEC.playerSpawnX;
+          playerState.y = 0;
+          playerState.z = MAINLAND_PORT_SPEC.playerSpawnZ - 3.0;
+          playerState.vy = 0;
+          playerState.rotY = 0;
+          camState.yaw = Math.PI;
+          return;
         }
         if (landmarkId === 'dashboard') {
           const dashB = BUILDINGS.find((b) => b.id === 'dashboard');
@@ -15248,6 +15326,7 @@ export function EraVerse() {
         }
       },
       castFishingPole: () => {
+        if (boatSim.phase !== 'idle') return;
         if (activeInteriorBuilding) {
           exitBuildingInterior();
         }
@@ -15261,7 +15340,7 @@ export function EraVerse() {
         if (fishingBaitCountRef.current <= 0) {
           soundEngine.playUiClick();
           setShowFishingModal(true);
-          showToast('Out of Bait! 🪱', 'Answer a quick class question to collect +2 Bait!', '#06B6D4');
+          showToast('Out of Bait 🪱', 'Answer a quick question for +2 Bait.', '#06B6D4');
           return;
         }
 
@@ -15269,29 +15348,46 @@ export function EraVerse() {
         handleUpdateFishingBait(fishingBaitCountRef.current - 1);
         soundEngine.playJump(false);
 
-        // Ensure character is standing at the beach shoreline or pier facing the ocean water
-        const onSouthBeach = playerState.z > 88 && playerState.x <= 104;
-        const onEastBeach = playerState.x > 100;
-
-        if (onSouthBeach) {
-          // Face South (+Z) toward South Ocean
-          if (playerState.z < 125 && Math.abs(playerState.x - 14) > 4.5) {
-            playerState.z = 127.5;
+        const activeIsland = getIslandSpec(boatSim.currentZone);
+        if (activeIsland) {
+          // On a Fishing Island: face outward toward the open ocean and step near the shoreline if standing inland
+          let dx = playerState.x - activeIsland.centerX;
+          let dz = playerState.z - activeIsland.centerZ;
+          let dist = Math.hypot(dx, dz);
+          if (dist < 1.2) {
+            dx = 0;
+            dz = 1;
+            dist = 1;
           }
-          playerState.rotY = 0;
-        } else if (onEastBeach) {
-          // Face East (+X) toward East Fishing Lagoon behind Era Football Club
-          if (playerState.x < 131) {
-            playerState.x = 134.5;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          if (dist < activeIsland.walkRadius - 4.5) {
+            playerState.x = activeIsland.centerX + nx * (activeIsland.walkRadius - 1.4);
+            playerState.z = activeIsland.centerZ + nz * (activeIsland.walkRadius - 1.4);
           }
-          playerState.rotY = Math.PI / 2;
+          playerState.rotY = Math.atan2(nx, nz);
         } else {
-          // Teleport to East Beach Shoreline/Pier behind Era Football Club facing the Lagoon
-          playerState.x = 134.5;
-          playerState.z = 25;
-          playerState.y = 0;
-          playerState.rotY = Math.PI / 2;
-          camState.yaw = -Math.PI / 2;
+          // Mainland Beach shoreline or pier facing ocean water
+          const onSouthBeach = playerState.z > 88 && playerState.x <= 104;
+          const onEastBeach = playerState.x > 100;
+
+          if (onSouthBeach) {
+            if (playerState.z < 125 && Math.abs(playerState.x - 14) > 4.5 && Math.abs(playerState.x - MAINLAND_PORT_SPEC.x) > 5.5) {
+              playerState.z = 127.5;
+            }
+            playerState.rotY = 0;
+          } else if (onEastBeach) {
+            if (playerState.x < 131) {
+              playerState.x = 134.5;
+            }
+            playerState.rotY = Math.PI / 2;
+          } else {
+            playerState.x = 134.5;
+            playerState.z = 25;
+            playerState.y = 0;
+            playerState.rotY = Math.PI / 2;
+            camState.yaw = -Math.PI / 2;
+          }
         }
 
         const castDist = 7.5;
@@ -15299,7 +15395,7 @@ export function EraVerse() {
         fishingSimState.startZ = playerState.z;
         fishingSimState.waterX = playerState.x + Math.sin(playerState.rotY) * castDist;
         fishingSimState.waterZ = playerState.z + Math.cos(playerState.rotY) * castDist;
-        fishingSimState.hookedFish = pickRandomCaughtFish();
+        fishingSimState.hookedFish = pickRandomCaughtFish(boatSim.currentZone);
         fishingSimState.celebrateTimer = 0;
         fishingSimState.splashTimer = 0;
 
@@ -15331,6 +15427,75 @@ export function EraVerse() {
         leapingFish3D.visible = !isTrashCatch;
         leapingTrash3D.visible = isTrashCatch;
         setFishingPhase('reeling_in');
+      },
+      sailToIsland: (islandId: IslandId) => {
+        if (boatSim.phase !== 'idle') return;
+        const spec = getIslandSpec(islandId);
+        if (!spec) return;
+        if (boatSim.currentZone === islandId) {
+          showToast(`Already at ${spec.name}`, '', '#10B981');
+          return;
+        }
+        if (!isSuperAdminTeacherJanRef.current && eraDollarsRef.current < spec.ticketPrice) {
+          soundEngine.playUiClick();
+          showToast(
+            `Need $${spec.ticketPrice} for Boat`,
+            `You have $${eraDollarsRef.current}. Catch & sell fish or answer quizzes to earn more.`,
+            '#F59E0B'
+          );
+          return;
+        }
+        if (activeInteriorBuilding) {
+          exitBuildingInterior();
+        }
+        // Cancel any active cast before boarding
+        fishingSimState.phase = 'idle';
+        fishingSimState.celebrateTimer = 0;
+        fishingWorldGroup.visible = false;
+        setFishingPhase('idle');
+        setActiveCatchCard(null);
+        playerState.isSitting = false;
+        playerState.isCrouching = false;
+
+        if (!isSuperAdminTeacherJanRef.current) {
+          awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
+            source: 'Era Island Port',
+            reason: `Boat ticket to ${spec.name}`
+          });
+        }
+        spatialAudio.playFastTravelWhoosh();
+        soundEngine.playGoalCheer();
+
+        const fromIsland = getIslandSpec(boatSim.currentZone);
+        boatSim.startX = fromIsland ? fromIsland.boatDockX : MAINLAND_PORT_SPEC.boatDockX;
+        boatSim.startZ = fromIsland ? fromIsland.boatDockZ : MAINLAND_PORT_SPEC.boatDockZ;
+        boatSim.endX = spec.boatDockX;
+        boatSim.endZ = spec.boatDockZ;
+        boatSim.targetZone = islandId;
+        boatSim.progress = 0;
+        boatSim.phase = 'sailing';
+        setBoatRideState({ active: true, destinationName: spec.name });
+      },
+      returnToMainlandPort: () => {
+        if (boatSim.phase !== 'idle' || boatSim.currentZone === 'beach') return;
+        fishingSimState.phase = 'idle';
+        fishingSimState.celebrateTimer = 0;
+        fishingWorldGroup.visible = false;
+        setFishingPhase('idle');
+        setActiveCatchCard(null);
+        playerState.isSitting = false;
+        playerState.isCrouching = false;
+
+        spatialAudio.playFastTravelWhoosh();
+        const fromIsland = getIslandSpec(boatSim.currentZone);
+        boatSim.startX = fromIsland ? fromIsland.boatDockX : portAndIslands.ferryBoat.position.x;
+        boatSim.startZ = fromIsland ? fromIsland.boatDockZ : portAndIslands.ferryBoat.position.z;
+        boatSim.endX = MAINLAND_PORT_SPEC.boatDockX;
+        boatSim.endZ = MAINLAND_PORT_SPEC.boatDockZ;
+        boatSim.targetZone = 'beach';
+        boatSim.progress = 0;
+        boatSim.phase = 'sailing';
+        setBoatRideState({ active: true, destinationName: 'Mainland Port' });
       },
       buyTicketAtBooth: () => {
         if (hasCableCarTicketRef.current) {
@@ -15783,10 +15948,22 @@ export function EraVerse() {
             gameActionsRef.current?.boardCableCar(false);
             return;
           }
-          // Check if standing at the South Beach or East Beach Fishing Zone
+          // Check if standing at the Mainland Island Port ticket booth/dock
+          if (
+            boatSim.phase === 'idle' &&
+            boatSim.currentZone === 'beach' &&
+            Math.hypot(playerState.x - MAINLAND_PORT_SPEC.x, playerState.z - 135) < 8.5
+          ) {
+            soundEngine.playUiClick();
+            setShowIslandPortModal(true);
+            return;
+          }
+          // Check if standing at the South Beach, East Beach, or any Fishing Island
           const atBeachFishingZone =
-            playerState.z > 94 || (playerState.x > 100 && playerState.z > -90 && playerState.z < 135);
-          if (atBeachFishingZone) {
+            boatSim.currentZone !== 'beach' ||
+            playerState.z > 94 ||
+            (playerState.x > 100 && playerState.z > -90 && playerState.z < 135);
+          if (atBeachFishingZone && boatSim.phase === 'idle') {
             if (fishingSimState.phase === 'bite_ready' || fishingSimState.phase === 'bobbing') {
               gameActionsRef.current?.reelInFish();
             } else if (fishingBaitCountRef.current > 0) {
@@ -16040,7 +16217,20 @@ export function EraVerse() {
     };
     window.addEventListener('resize', onResize);
 
-    if (!isSoftwareGl) {
+    // Freeze transforms on strictly static campus geometry to cut per-frame scene-graph CPU overhead
+    const freezeStaticSubtree = (obj: THREE.Object3D | null | undefined) => {
+      if (!obj) return;
+      obj.updateMatrixWorld(true);
+      obj.traverse((node) => {
+        node.matrixAutoUpdate = false;
+      });
+    };
+    freezeStaticSubtree(groundMesh);
+    freezeStaticSubtree(plazaDisc);
+    freezeStaticSubtree(westPromenadeGroup);
+    freezeStaticSubtree(eastPromenadeGroup);
+
+    if (!isSoftwareGl && !isMobileDevice) {
       renderer.compile(scene, camera);
     }
 
@@ -16074,6 +16264,11 @@ export function EraVerse() {
 
     let lastHoloSignature = '';
     let tickFrameCount = 0;
+    let avgFrameMs = 16.7;
+    let slowFrameStreak = 0;
+    let autoDowngradedPerf = false;
+    let cachedOcclusionSafeDist: number | null = null;
+    let cachedOcclusionBuildingId: string | null = null;
 
     // Cache last-committed HUD proximity values so tick() never triggers redundant 60fps React re-renders
     const hudSyncCache = {
@@ -16085,6 +16280,7 @@ export function EraVerse() {
       buildingSide: 'front' as 'front' | 'back',
       bikeRackId: '' as string,
       nearFishing: false,
+      nearPort: false,
       cableStation: null as 'base' | 'summit' | null,
       nearTelescope: false,
       benchKey: '' as string,
@@ -16094,30 +16290,54 @@ export function EraVerse() {
 
     function tick() {
       if (isDisposed) return;
-      if (showMegaStadiumModalRef.current) {
+      if (document.hidden || showMegaStadiumModalRef.current) {
         clock.getDelta();
-        frameId = window.setTimeout(tick, 120);
+        frameId = window.setTimeout(tick, document.hidden ? 250 : 120);
         return;
       }
       tickFrameCount++;
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.05);
       const elapsed = clock.getElapsedTime();
 
-      // Guarantee Holographic Fountain Leaderboard texture always reflects latest Firestore scores & active cohort
-      const currentHoloSig = `${dashboardDataRef.current.classCohortLabel}:${dashboardDataRef.current.myStats.name}:${dashboardDataRef.current.classStudents.map((s) => `${s.id}-${s.overall}-${s.reading}-${s.listening}-${s.writing}-${s.speaking}`).join('|')}`;
-      if (currentHoloSig !== lastHoloSignature) {
-        lastHoloSignature = currentHoloSig;
-        const freshTex = createClassDashboardWallTexture(
-          dashboardDataRef.current.classCohortLabel,
-          dashboardDataRef.current.classStudents,
-          dashboardDataRef.current.myStats.name,
-          maxAnisotropy
-        );
-        if (holoScreenMat.map) {
-          holoScreenMat.map.dispose();
+      // Adaptive performance guard: if sustained frame time stays sluggish (>48ms / <21 FPS), automatically step down shadows & pixelRatio once
+      if (!isSoftwareGl && !autoDowngradedPerf && currentQuality !== 'low' && tickFrameCount > 30) {
+        const frameMs = Math.min(rawDt * 1000, 120);
+        avgFrameMs = avgFrameMs * 0.92 + frameMs * 0.08;
+        if (avgFrameMs > 48) {
+          slowFrameStreak++;
+          if (slowFrameStreak > 75) {
+            autoDowngradedPerf = true;
+            currentQuality = 'low';
+            renderer.setPixelRatio(1);
+            renderer.shadowMap.enabled = false;
+            sunLight.castShadow = false;
+            camera.far = 250;
+            camera.updateProjectionMatrix();
+            setGraphicsQuality('low');
+          }
+        } else {
+          slowFrameStreak = Math.max(0, slowFrameStreak - 2);
         }
-        holoScreenMat.map = freshTex;
-        holoScreenMat.needsUpdate = true;
+      }
+
+      // Check Holographic Fountain Leaderboard texture updates every 30 frames (avoid per-frame array/string allocations)
+      if (tickFrameCount % 30 === 1) {
+        const currentHoloSig = `${dashboardDataRef.current.classCohortLabel}:${dashboardDataRef.current.myStats.name}:${dashboardDataRef.current.classStudents.map((s) => `${s.id}-${s.overall}-${s.reading}-${s.listening}-${s.writing}-${s.speaking}`).join('|')}`;
+        if (currentHoloSig !== lastHoloSignature) {
+          lastHoloSignature = currentHoloSig;
+          const freshTex = createClassDashboardWallTexture(
+            dashboardDataRef.current.classCohortLabel,
+            dashboardDataRef.current.classStudents,
+            dashboardDataRef.current.myStats.name,
+            maxAnisotropy
+          );
+          if (holoScreenMat.map) {
+            holoScreenMat.map.dispose();
+          }
+          holoScreenMat.map = freshTex;
+          holoScreenMat.needsUpdate = true;
+        }
       }
 
       if (doorCooldownTimer > 0) {
@@ -16128,86 +16348,119 @@ export function EraVerse() {
       }
 
       // Clean up expired 3D speech bubbles
-      const nowMs = performance.now();
-      for (let i = activeSpeechBubbles.length - 1; i >= 0; i--) {
-        if (nowMs >= activeSpeechBubbles[i].expiresAt) {
-          activeSpeechBubbles[i].rigRoot.remove(activeSpeechBubbles[i].sprite);
-          activeSpeechBubbles.splice(i, 1);
+      if (activeSpeechBubbles.length > 0) {
+        const nowMs = performance.now();
+        for (let i = activeSpeechBubbles.length - 1; i >= 0; i--) {
+          if (nowMs >= activeSpeechBubbles[i].expiresAt) {
+            activeSpeechBubbles[i].rigRoot.remove(activeSpeechBubbles[i].sprite);
+            activeSpeechBubbles.splice(i, 1);
+          }
         }
       }
 
-      // Animate Holographic Projected Class Leaderboard Screen above Central Fountain
-      holoScreenGroup.position.y = 7.8 + Math.sin(elapsed * 2.0) * 0.16;
-      holoBeamCone.material.opacity = 0.14 + Math.sin(elapsed * 3.5) * 0.05;
+      const isLowPerfFrame = currentQuality === 'low' || isMobileDevice;
 
-      clouds.forEach((cl) => {
-        cl.group.position.x += cl.speed * dt;
-        if (cl.group.position.x > 140) cl.group.position.x = -140;
-      });
+      // Animate Holographic Projected Class Leaderboard Screen above Central Fountain (when near center)
+      if (!activeInteriorBuilding && playerState.x * playerState.x + playerState.z * playerState.z < 90 * 90) {
+        holoScreenGroup.position.y = 7.8 + Math.sin(elapsed * 2.0) * 0.16;
+        holoBeamCone.material.opacity = 0.14 + Math.sin(elapsed * 3.5) * 0.05;
+      }
 
-      // Animate Four-Horizon World Elements: South Ocean Waves & Surf Foam, West Mountain Waterfall & Aerial Cable Cars, and Palm Fronds
+      if (!activeInteriorBuilding && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        const cloudDt = isLowPerfFrame ? dt * 2 : dt;
+        for (let ci = 0; ci < clouds.length; ci++) {
+          const cl = clouds[ci];
+          cl.group.position.x += cl.speed * cloudDt;
+          if (cl.group.position.x > 140) cl.group.position.x = -140;
+        }
+      }
+
+      // Animate Four-Horizon World Elements (distance-gated & throttled for high FPS on mobile)
       if (!activeInteriorBuilding) {
-        oceanWaveLayers.forEach((wl, wIdx) => {
-          wl.mesh.position.y = wl.baseY + Math.sin(elapsed * wl.speed + wIdx * 1.3) * wl.amp;
-        });
-
-        oceanFoamBands.forEach((fb) => {
-          const waveCycle = Math.sin(elapsed * 1.65 + fb.phaseOffset);
-          fb.mesh.position.z = fb.baseZ - waveCycle * 1.45;
-          const mat = fb.mesh.material as THREE.MeshBasicMaterial;
-          mat.opacity = 0.42 + (waveCycle + 1) * 0.22;
-        });
-
-        waterfallRibbons.forEach((wr) => {
-          wr.mesh.position.y -= wr.speed * dt;
-          if (wr.mesh.position.y < 3.5) {
-            wr.mesh.position.y = 30.5;
+        if (playerState.z > -15 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+          for (let wIdx = 0; wIdx < oceanWaveLayers.length; wIdx++) {
+            const wl = oceanWaveLayers[wIdx];
+            wl.mesh.position.y = wl.baseY + Math.sin(elapsed * wl.speed + wIdx * 1.3) * wl.amp;
           }
-        });
+          for (let fi = 0; fi < oceanFoamBands.length; fi++) {
+            const fb = oceanFoamBands[fi];
+            const waveCycle = Math.sin(elapsed * 1.65 + fb.phaseOffset);
+            fb.mesh.position.z = fb.baseZ - waveCycle * 1.45;
+            const mat = fb.mesh.material as THREE.MeshBasicMaterial;
+            mat.opacity = 0.42 + (waveCycle + 1) * 0.22;
+          }
+          portAndIslands.update(elapsed, dt, boatSim.phase === 'sailing');
+        }
 
-        waterfallMistRings.forEach((mr) => {
-          const pulse = ((elapsed * 1.4 + mr.phase) % 3.0) / 3.0;
-          const sc = 0.75 + pulse * 1.35;
-          mr.mesh.scale.set(sc, sc, 1);
-          const mat = mr.mesh.material as THREE.MeshBasicMaterial;
-          mat.opacity = (1 - pulse) * 0.75;
-        });
+        if (playerState.x < -30) {
+          for (let wi = 0; wi < waterfallRibbons.length; wi++) {
+            const wr = waterfallRibbons[wi];
+            wr.mesh.position.y -= wr.speed * dt;
+            if (wr.mesh.position.y < 3.5) {
+              wr.mesh.position.y = 30.5;
+            }
+          }
+          for (let mi = 0; mi < waterfallMistRings.length; mi++) {
+            const mr = waterfallMistRings[mi];
+            const pulse = ((elapsed * 1.4 + mr.phase) % 3.0) / 3.0;
+            const sc = 0.75 + pulse * 1.35;
+            mr.mesh.scale.set(sc, sc, 1);
+            const mat = mr.mesh.material as THREE.MeshBasicMaterial;
+            mat.opacity = (1 - pulse) * 0.75;
+          }
+        }
 
-        cableCarGondolas.forEach((cc) => {
-          const t = (Math.sin(elapsed * 0.22 + cc.phaseOffset) + 1) * 0.5;
-          cc.group.position.lerpVectors(cc.startPos, cc.endPos, t);
-          cc.group.rotation.z = Math.sin(elapsed * 1.8 + cc.phaseOffset) * 0.035;
-        });
+        if (playerState.x < 10 || cableCarSim.phase !== 'idle') {
+          for (let gi = 0; gi < cableCarGondolas.length; gi++) {
+            const cc = cableCarGondolas[gi];
+            const t = (Math.sin(elapsed * 0.22 + cc.phaseOffset) + 1) * 0.5;
+            cc.group.position.lerpVectors(cc.startPos, cc.endPos, t);
+            cc.group.rotation.z = Math.sin(elapsed * 1.8 + cc.phaseOffset) * 0.035;
+          }
+        }
 
-        swayingPalmCrowns.forEach((pc) => {
-          pc.group.rotation.z = Math.sin(elapsed * 1.6 + pc.phase) * 0.06;
-          pc.group.rotation.x = Math.cos(elapsed * 1.3 + pc.phase) * 0.04;
-        });
+        if (tickFrameCount % 2 === 0) {
+          for (let pi = 0; pi < swayingPalmCrowns.length; pi++) {
+            const pc = swayingPalmCrowns[pi];
+            pc.group.rotation.z = Math.sin(elapsed * 1.6 + pc.phase) * 0.06;
+            pc.group.rotation.x = Math.cos(elapsed * 1.3 + pc.phase) * 0.04;
+          }
+        }
 
-        // Animate 3D Tropical Fish swimming in oval loops around the East Beach Fishing Pier
-        eastLagoonFishes.forEach((lf) => {
-          const ang = elapsed * lf.speed + lf.phase;
-          const nextX = lf.centerX + Math.cos(ang) * lf.radiusX;
-          const nextZ = lf.centerZ + Math.sin(ang) * lf.radiusZ;
-          const dx = -Math.sin(ang) * lf.radiusX;
-          const dz = Math.cos(ang) * lf.radiusZ;
-          lf.group.position.x = nextX;
-          lf.group.position.z = nextZ;
-          lf.group.position.y = -0.02 + Math.sin(elapsed * 3.5 + lf.phase) * 0.05;
-          lf.group.rotation.y = Math.atan2(dx, dz);
-          lf.tailMesh.rotation.y = Math.sin(elapsed * 14 + lf.phase) * 0.35;
-        });
+        // Animate 3D Tropical Fish only when near East Beach Fishing Pier
+        if (playerState.x > 30 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+          for (let fi = 0; fi < eastLagoonFishes.length; fi++) {
+            const lf = eastLagoonFishes[fi];
+            const ang = elapsed * lf.speed + lf.phase;
+            const nextX = lf.centerX + Math.cos(ang) * lf.radiusX;
+            const nextZ = lf.centerZ + Math.sin(ang) * lf.radiusZ;
+            const dx = -Math.sin(ang) * lf.radiusX;
+            const dz = Math.cos(ang) * lf.radiusZ;
+            lf.group.position.x = nextX;
+            lf.group.position.z = nextZ;
+            lf.group.position.y = -0.02 + Math.sin(elapsed * 3.5 + lf.phase) * 0.05;
+            lf.group.rotation.y = Math.atan2(dx, dz);
+            lf.tailMesh.rotation.y = Math.sin(elapsed * 14 + lf.phase) * 0.35;
+          }
+        }
       }
 
       // AUTOMATIC SLIDING DOORS (Exterior Front & North Back Doors + Interior Exit Door)
       if (!activeInteriorBuilding) {
-        doorControllers.forEach((dc) => {
+        for (let di = 0; di < doorControllers.length; di++) {
+          const dc = doorControllers[di];
           const distPlayer = Math.hypot(playerState.x - dc.doorX, playerState.z - dc.doorZ);
+          if (distPlayer > 55 && dc.openAmount < 0.01 && (tickFrameCount + di) % 6 !== 0) {
+            continue;
+          }
           let distNpc = 999;
-          for (const npc of npcActors) {
-            if (!npc.rig.root.visible) continue;
-            const d = Math.hypot(npc.rig.root.position.x - dc.doorX, npc.rig.root.position.z - dc.doorZ);
-            if (d < distNpc) distNpc = d;
+          if (distPlayer < 65 || (tickFrameCount + di) % 4 === 0) {
+            for (let ni = 0; ni < npcActors.length; ni++) {
+              const npc = npcActors[ni];
+              if (!npc.rig.root.visible) continue;
+              const d = Math.hypot(npc.rig.root.position.x - dc.doorX, npc.rig.root.position.z - dc.doorZ);
+              if (d < distNpc) distNpc = d;
+            }
           }
 
           const shouldOpen = distPlayer < 7.2 || distNpc < 4.8;
@@ -16219,11 +16472,12 @@ export function EraVerse() {
           }
 
           const targetOpen = dc.isOpen ? 1.0 : 0.0;
-          dc.openAmount = THREE.MathUtils.damp(dc.openAmount, targetOpen, 9, dt);
-
-          const slideOffset = dc.openAmount * 1.65;
-          dc.leftDoor.position.x = dc.leftClosedX - slideOffset;
-          dc.rightDoor.position.x = dc.rightClosedX + slideOffset;
+          if (Math.abs(dc.openAmount - targetOpen) > 0.002) {
+            dc.openAmount = THREE.MathUtils.damp(dc.openAmount, targetOpen, 9, dt);
+            const slideOffset = dc.openAmount * 1.65;
+            dc.leftDoor.position.x = dc.leftClosedX - slideOffset;
+            dc.rightDoor.position.x = dc.rightClosedX + slideOffset;
+          }
 
           if (
             doorCooldownTimer <= 0 &&
@@ -16233,7 +16487,7 @@ export function EraVerse() {
           ) {
             enterBuildingInterior(dc.building, dc.entrySide);
           }
-        });
+        }
       } else if (interiorExitLeftDoor && interiorExitRightDoor) {
         const exitDoorLocalZ = activeInteriorBuilding.id === 'faculty_hq' ? 20.2 : 13.2;
         const distToExit = Math.hypot(
@@ -16406,10 +16660,35 @@ export function EraVerse() {
           ) {
             exitBuildingInterior();
           }
-        } else if (cableCarSim.phase !== 'idle') {
-          // Player is currently riding inside the 3D Cable Car Gondola Cabin!
+        } else if (cableCarSim.phase !== 'idle' || boatSim.phase === 'sailing') {
+          // Player is currently riding inside the 3D Cable Car Gondola Cabin or Ferry Boat!
           playerState.vx = 0;
           playerState.vz = 0;
+        } else if (boatSim.currentZone !== 'beach') {
+          // Player is walking on one of the 3 Fishing Islands
+          const island = getIslandSpec(boatSim.currentZone);
+          if (island) {
+            const isWalkableOnIsland = (tx: number, tz: number) => {
+              const inDock =
+                tx >= island.dockMinX &&
+                tx <= island.dockMaxX &&
+                tz >= island.dockMinZ &&
+                tz <= island.dockMaxZ;
+              const inCircle = Math.hypot(tx - island.centerX, tz - island.centerZ) <= island.walkRadius;
+              if (!inCircle && !inDock) return false;
+              for (let oi = 0; oi < island.obstacles.length; oi++) {
+                const ob = island.obstacles[oi];
+                if (Math.hypot(tx - ob.x, tz - ob.z) < ob.radius + playerRadius) return false;
+              }
+              return true;
+            };
+            if (isWalkableOnIsland(nextX, playerState.z)) {
+              playerState.x = nextX;
+            }
+            if (isWalkableOnIsland(playerState.x, nextZ)) {
+              playerState.z = nextZ;
+            }
+          }
         } else if (cableCarSim.isAtSummit || playerState.y > 40) {
           // Player is walking on the Upper Mountain Summit Plaza & Cantilevered Glass Skywalk (Y = 72m)!
           // Avoid walking through Observatory Dome cylinder at (-202.5, -24.0, radius 5.1)
@@ -16680,7 +16959,10 @@ export function EraVerse() {
       // ============================================================================
       const isPlayerAtBeachZone =
         !activeInteriorBuilding &&
-        (playerState.z > 94 || (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
+        boatSim.phase === 'idle' &&
+        (boatSim.currentZone !== 'beach' ||
+          playerState.z > 94 ||
+          (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
       playerFishingPole.group.visible =
         isPlayerAtBeachZone || fishingSimState.phase !== 'idle' || fishingSimState.celebrateTimer > 0;
 
@@ -16894,10 +17176,10 @@ export function EraVerse() {
           }
 
           if (fishingSimState.timer >= 0.82) {
-            const caught = fishingSimState.hookedFish || pickRandomCaughtFish();
+            const caught = fishingSimState.hookedFish || pickRandomCaughtFish(boatSim.currentZone);
             fishingSimState.phase = 'idle';
             fishingSimState.celebratedCatch = caught;
-            fishingSimState.celebrateTimer = 2.4; // Showcase the 3D catch floating beside the player!
+            fishingSimState.celebrateTimer = 2.4;
             playerFishingPole.upperPivot.rotation.set(0, 0, 0);
             setFishingPhase('idle');
             setLastCaughtFish(caught);
@@ -16905,7 +17187,6 @@ export function EraVerse() {
             setCatchHistory((prev) => [caught, ...prev].slice(0, 6));
 
             if (caught.isTrash || caught.price <= 0) {
-              // Caught Ocean Trash ($0 Value)!
               soundEngine.playBallKick();
               if (caught.xpReward > 0) {
                 setXp((prev) => prev + caught.xpReward);
@@ -16913,16 +17194,15 @@ export function EraVerse() {
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `Caught Trash: ${caught.emoji} ${caught.name} ($0 Value)!`,
+                `Trash: ${caught.emoji} ${caught.name} ($0)`,
                 true
               );
               showToast(
-                `Trash Caught: ${caught.emoji} ${caught.name} ($0 Value)`,
-                `Ocean trash is worth $0 Era Dollars! Cast again for $1–$10 fish!`,
+                `${caught.emoji} ${caught.name} ($0)`,
+                boatSim.currentZone === 'beach' ? 'Visit the Island Port for rare fish.' : 'Cast again!',
                 '#F43F5E'
               );
             } else {
-              // Add the fish to the player's Caught Fish Basket so they can sell it (and also support instant 1-click selling on the Catch Card, Beach Bar & Fish Market)!
               soundEngine.playGoalCheer();
               const nextBasket = [caught, ...caughtFishBasketRef.current].slice(0, 24);
               updateFishBasketStorageRef.current(nextBasket);
@@ -16930,12 +17210,14 @@ export function EraVerse() {
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `Caught ${caught.emoji} ${caught.name} (Worth $${caught.price})! Click Sell Fish to collect +$${caught.price}!`,
+                `Caught ${caught.emoji} ${caught.name} ($${caught.price})!`,
                 false
               );
               showToast(
-                `Caught ${caught.emoji} ${caught.name} ($${caught.price} Value)!`,
-                `Click "💰 Sell Fish (+$${caught.price} 💵)" on the card or in the Fish Market to collect your dollars!`,
+                `Caught ${caught.emoji} ${caught.name} ($${caught.price})`,
+                caught.rarity === 'Legendary' || caught.rarity === 'Epic'
+                  ? `Rare ${caught.rarity} catch!`
+                  : '',
                 '#10B981'
               );
             }
@@ -17462,6 +17744,64 @@ export function EraVerse() {
         }
       }
 
+      // Animate 3D Ferry Boat Sailing between Mainland Port & Fishing Islands
+      if (boatSim.phase === 'sailing') {
+        boatSim.progress = Math.min(1, boatSim.progress + dt / boatSim.duration);
+        const t = boatSim.progress;
+        const ease = t * t * (3 - 2 * t);
+        const curX = THREE.MathUtils.lerp(boatSim.startX, boatSim.endX, ease);
+        const curZ = THREE.MathUtils.lerp(boatSim.startZ, boatSim.endZ, ease);
+        const dx = boatSim.endX - boatSim.startX;
+        const dz = boatSim.endZ - boatSim.startZ;
+        const heading = Math.atan2(dx, dz);
+        const bobY = 0.1 + Math.sin(elapsed * 5.2) * 0.12;
+
+        portAndIslands.ferryBoat.position.set(curX, bobY, curZ);
+        portAndIslands.ferryBoat.rotation.y = heading;
+        portAndIslands.ferryBoat.rotation.z = Math.sin(elapsed * 3.8) * 0.055;
+        portAndIslands.ferryBoat.rotation.x = -0.05 + Math.cos(elapsed * 4.2) * 0.035;
+
+        // Seat player securely on the aft deck of the moving ferry boat
+        playerState.x = curX - Math.sin(heading) * 1.45;
+        playerState.z = curZ - Math.cos(heading) * 1.45;
+        playerState.y = bobY + 1.15;
+        playerState.vy = 0;
+        playerState.rotY = heading;
+        playerRig.hipsGroup.position.y = playerRig.defaultHipsY - 0.16;
+        playerRig.leftLeg.rotation.x = -0.95;
+        playerRig.rightLeg.rotation.x = -0.95;
+
+        if (boatSim.progress >= 1) {
+          boatSim.phase = 'idle';
+          boatSim.currentZone = boatSim.targetZone;
+          portAndIslands.ferryBoat.rotation.set(0, 0, 0);
+          activeFishingZoneRef.current = boatSim.targetZone;
+          setActiveFishingZone(boatSim.targetZone);
+          setBoatRideState({ active: false, destinationName: '' });
+
+          const arrivedIsland = getIslandSpec(boatSim.targetZone);
+          if (arrivedIsland) {
+            playerState.x = arrivedIsland.dockX;
+            playerState.z = arrivedIsland.dockZ + 1.2;
+            playerState.y = 0.2;
+            playerState.rotY = 0;
+            camState.yaw = Math.PI;
+            showToast(
+              `Arrived at ${arrivedIsland.name} ${arrivedIsland.emoji}`,
+              `Catch fish up to $${arrivedIsland.maxFishPrice}!`,
+              arrivedIsland.accentHex
+            );
+          } else {
+            playerState.x = MAINLAND_PORT_SPEC.playerSpawnX;
+            playerState.z = MAINLAND_PORT_SPEC.playerSpawnZ;
+            playerState.y = 0.2;
+            playerState.rotY = Math.PI;
+            camState.yaw = 0;
+            showToast('Returned to Mainland Port ⚓', '', '#0EA5E9');
+          }
+        }
+      }
+
       playerRig.root.position.set(playerState.x, playerState.y, playerState.z);
       playerRig.root.rotation.y = playerState.rotY;
 
@@ -17489,12 +17829,14 @@ export function EraVerse() {
           }
         }
 
-        // Animate Mega Battle Stadium Arena next to Era Tennis Court & trigger AI battle on walk-in
-        campusMegaStadium.update(elapsed, dt);
+        // Animate Mega Battle Stadium Arena only when within viewing range
         const distMegaEntrance = Math.hypot(
           playerState.x - CAMPUS_MEGA_STADIUM_ENTRANCE.x,
           playerState.z - CAMPUS_MEGA_STADIUM_ENTRANCE.z
         );
+        if (distMegaEntrance < 120 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+          campusMegaStadium.update(elapsed, isLowPerfFrame ? dt * 2 : dt);
+        }
         const isNearMega = distMegaEntrance < 12.5;
         if (isNearMega !== lastNearMegaStadium) {
           lastNearMegaStadium = isNearMega;
@@ -17940,15 +18282,21 @@ export function EraVerse() {
           p.mesh.rotation.y += p.ry * dt;
         }
 
-        // Animate Corner Flags fluttering in the beach breeze
-        footballCornerFlags.forEach((cloth, idx) => {
-          cloth.rotation.y = Math.sin(elapsed * 6 + idx) * 0.28;
-        });
+        // Animate Corner Flags fluttering & 3D Spectators only when near Football Pitch
+        const nearFootballPitch =
+          Math.abs(playerState.x - PITCH_CENTER.x) < 95 &&
+          Math.abs(playerState.z - PITCH_CENTER.z) < 85;
+        if (nearFootballPitch && tickFrameCount % 2 === 0) {
+          for (let idx = 0; idx < footballCornerFlags.length; idx++) {
+            footballCornerFlags[idx].rotation.y = Math.sin(elapsed * 6 + idx) * 0.28;
+          }
+        }
 
         // Dynamic Goal Net ripple waves
-        footballGoalNets.forEach((net) => {
+        for (let ni = 0; ni < footballGoalNets.length; ni++) {
+          const net = footballGoalNets[ni];
           const ud = net.userData;
-          if (!ud || ud.rippleIntensity <= 0.01) return;
+          if (!ud || ud.rippleIntensity <= 0.01) continue;
           ud.rippleIntensity = Math.max(0, ud.rippleIntensity - dt * 1.15);
           const posAttr = net.geometry.attributes.position;
           const baseAttr = ud.basePos;
@@ -17965,18 +18313,20 @@ export function EraVerse() {
             }
           }
           posAttr.needsUpdate = true;
-        });
+        }
 
         // 3D Spectators cheering & tracking the ball across the East–West pitch
-        for (let i = 0; i < stadiumSpectators.length; i++) {
-          const s = stadiumSpectators[i];
-          if (keeperGoalCooldown > 0) {
-            s.position.y = s.userData.baseY + Math.abs(Math.sin(elapsed * 12 + s.userData.phase)) * 0.34;
-          } else {
-            s.position.y = s.userData.baseY;
+        if (nearFootballPitch && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+          for (let i = 0; i < stadiumSpectators.length; i++) {
+            const s = stadiumSpectators[i];
+            if (keeperGoalCooldown > 0) {
+              s.position.y = s.userData.baseY + Math.abs(Math.sin(elapsed * 12 + s.userData.phase)) * 0.34;
+            } else {
+              s.position.y = s.userData.baseY;
+            }
+            const lookX = -(soccerBallState.x - s.position.x) * 0.025;
+            s.userData.headPivot.rotation.y = THREE.MathUtils.clamp(lookX, -0.48, 0.48);
           }
-          const lookX = -(soccerBallState.x - s.position.x) * 0.025;
-          s.userData.headPivot.rotation.y = THREE.MathUtils.clamp(lookX, -0.48, 0.48);
         }
 
         // 2. Era Tennis Court Match & Rally Simulation
@@ -18041,17 +18391,22 @@ export function EraVerse() {
           dt
         );
 
-        // Animate Grandstand Spectators cheering & tracking the tennis ball
-        for (let i = 0; i < tennisSpectators.length; i++) {
-          const spec = tennisSpectators[i];
-          if (tennisScoreCooldown > 0) {
-            spec.position.y = spec.userData.baseY + Math.abs(Math.sin(elapsed * 12 + spec.userData.phase)) * 0.28;
-          } else {
-            spec.position.y = spec.userData.baseY;
-          }
-          if (spec.userData.headPivot) {
-            const ballRelZ = (pickleBallState.z - spec.position.z) * 0.035;
-            spec.userData.headPivot.rotation.y = THREE.MathUtils.clamp(ballRelZ, -0.5, 0.5);
+        // Animate Grandstand Spectators only when near Era Tennis Court
+        const nearTennisCourt =
+          Math.abs(playerState.x - TENNIS_CENTER.x) < 80 &&
+          Math.abs(playerState.z - TENNIS_CENTER.z) < 80;
+        if (nearTennisCourt && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+          for (let i = 0; i < tennisSpectators.length; i++) {
+            const spec = tennisSpectators[i];
+            if (tennisScoreCooldown > 0) {
+              spec.position.y = spec.userData.baseY + Math.abs(Math.sin(elapsed * 12 + spec.userData.phase)) * 0.28;
+            } else {
+              spec.position.y = spec.userData.baseY;
+            }
+            if (spec.userData.headPivot) {
+              const ballRelZ = (pickleBallState.z - spec.position.z) * 0.035;
+              spec.userData.headPivot.rotation.y = THREE.MathUtils.clamp(ballRelZ, -0.5, 0.5);
+            }
           }
         }
       }
@@ -18133,11 +18488,17 @@ export function EraVerse() {
           playerState.x - npc.rig.root.position.x,
           playerState.z - npc.rig.root.position.z
         );
-        const isFarNpc = distToPlayerNpc > 125;
-        if (isFarNpc && (tickFrameCount + idx) % 2 !== 0) {
+        const npcSkipMod =
+          distToPlayerNpc > (isLowPerfFrame ? 95 : 130)
+            ? 4
+            : distToPlayerNpc > (isLowPerfFrame ? 48 : 80)
+            ? 2
+            : 1;
+        if (npcSkipMod > 1 && (tickFrameCount + idx) % npcSkipMod !== 0) {
           return;
         }
-        const stepDt = isFarNpc ? dt * 2 : dt;
+        const isFarNpc = npcSkipMod > 1;
+        const stepDt = dt * npcSkipMod;
 
         npc.activityTimer -= stepDt;
         if (npc.kickTimer > 0) npc.kickTimer -= stepDt;
@@ -18959,11 +19320,26 @@ export function EraVerse() {
         }
 
         const isNearAnyBeachFishingSpot =
+          boatSim.phase === 'idle' &&
           playerState.y < 15 &&
-          (playerState.z > 94 || (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
+          (boatSim.currentZone !== 'beach' ||
+            playerState.z > 94 ||
+            (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
         if (isNearAnyBeachFishingSpot !== hudSyncCache.nearFishing) {
           hudSyncCache.nearFishing = isNearAnyBeachFishingSpot;
           setNearFishingZone(isNearAnyBeachFishingSpot);
+        }
+
+        const activeIslForPort = getIslandSpec(boatSim.currentZone);
+        const isNearPortDock =
+          boatSim.phase === 'idle' &&
+          playerState.y < 15 &&
+          (activeIslForPort
+            ? Math.hypot(playerState.x - activeIslForPort.dockX, playerState.z - activeIslForPort.dockZ) < 6.8
+            : Math.hypot(playerState.x - MAINLAND_PORT_SPEC.x, playerState.z - 135) < 11.5);
+        if (isNearPortDock !== hudSyncCache.nearPort) {
+          hudSyncCache.nearPort = isNearPortDock;
+          setNearIslandPort(isNearPortDock);
         }
 
         // Detect proximity to Lower Base Cable Car Station / $5 Ticket Booth OR Upper Summit Terminal
@@ -19123,21 +19499,33 @@ export function EraVerse() {
             const rayLen = _rayDir.length();
             if (rayLen > 0.1) {
               _rayDir.normalize();
-              camOcclusionRaycaster.set(_camTarget, _rayDir);
-              camOcclusionRaycaster.far = rayLen;
-              const hits = camOcclusionRaycaster.intersectObjects(allBuildingOccluderMeshes, false);
-              if (hits.length > 0) {
-                const safeDist = Math.max(1.0, hits[0].distance - 0.35);
-                _desiredCamPos.copy(_camTarget).addScaledVector(_rayDir, safeDist);
-                const hitBuildingId = hits[0].object.userData?.buildingId;
-                const dc = doorControllers.find((d) => d.building.id === hitBuildingId);
-                if (dc) {
-                  dc.wallMaterials.forEach((mat) => {
-                    mat.opacity = 0.35;
-                  });
+              if (tickFrameCount % 2 === 0) {
+                camOcclusionRaycaster.set(_camTarget, _rayDir);
+                camOcclusionRaycaster.far = rayLen;
+                const hits = camOcclusionRaycaster.intersectObjects(allBuildingOccluderMeshes, false);
+                if (hits.length > 0) {
+                  cachedOcclusionSafeDist = Math.max(1.0, hits[0].distance - 0.35);
+                  cachedOcclusionBuildingId = hits[0].object.userData?.buildingId ?? null;
+                } else {
+                  cachedOcclusionSafeDist = null;
+                  cachedOcclusionBuildingId = null;
+                }
+              }
+              if (cachedOcclusionSafeDist !== null && cachedOcclusionSafeDist < rayLen) {
+                _desiredCamPos.copy(_camTarget).addScaledVector(_rayDir, cachedOcclusionSafeDist);
+                if (cachedOcclusionBuildingId) {
+                  const dc = doorControllers.find((d) => d.building.id === cachedOcclusionBuildingId);
+                  if (dc) {
+                    dc.wallMaterials.forEach((mat) => {
+                      mat.opacity = 0.35;
+                    });
+                  }
                 }
               }
             }
+          } else {
+            cachedOcclusionSafeDist = null;
+            cachedOcclusionBuildingId = null;
           }
         } else if (activeInteriorBuilding) {
           const maxWallX = activeInteriorBuilding.id === 'faculty_hq' ? 23.0 : 15.2;
@@ -19165,7 +19553,10 @@ export function EraVerse() {
       const activeZoneId = activeInteriorBuilding ? activeInteriorBuilding.id : 'campus';
       dynamicSky.update(dt, elapsed, playerState.x, playerState.z, isIndoorNow);
       if (!isIndoorNow) {
-        northAvenueDistrict.update(dt, elapsed, playerState.x, playerState.z, playerState.y);
+        const northThrottle = isLowPerfFrame || playerState.z > 20 ? 2 : 1;
+        if (northThrottle === 1 || tickFrameCount % northThrottle === 0) {
+          northAvenueDistrict.update(dt * northThrottle, elapsed, playerState.x, playerState.z, playerState.y);
+        }
       }
       questBeacon.update(elapsed, isIndoorNow);
 
@@ -19199,6 +19590,14 @@ export function EraVerse() {
       playerPosForMinimapRef.current.x = playerState.x;
       playerPosForMinimapRef.current.z = playerState.z;
       playerPosForMinimapRef.current.rotY = playerState.rotY;
+
+      // Refresh shadow map at a throttled cadence (cuts shadow-pass GPU cost by 66-75% with zero visible pop)
+      if (renderer.shadowMap.enabled && !isIndoorNow) {
+        const shadowMod = currentQuality === 'high' ? 3 : 4;
+        if (tickFrameCount % shadowMod === 0) {
+          renderer.shadowMap.needsUpdate = true;
+        }
+      }
 
       renderer.render(scene, camera);
 
@@ -19393,9 +19792,9 @@ export function EraVerse() {
       <div ref={canvasMountRef} className="w-full h-full cursor-grab active:cursor-grabbing touch-none" />
 
       {/* 2. UNIFIED RESPONSIVE TOP HUD BAR (MOBILE-FIRST, ZERO OVERLAP, ZERO BACKDROP-BLUR) */}
-      <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
-        {/* Left Scrollable Action & Wallet Strip */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-[calc(100vw-6.5rem)] sm:max-w-none pointer-events-auto">
+      <div className="absolute top-2 sm:top-4 inset-x-2 sm:inset-x-4 z-20 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+        {/* Left Scrollable Action & Wallet Strip (flex-1 min-w-0 guarantees zero collision with right controls) */}
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pointer-events-auto">
           {/* Compact Interactive Wallet: Click to open ERA Bank & Wallet (Shows $∞ for Admin Teacher Jan) */}
           <div className="relative flex items-center bg-slate-950/95 border border-white/15 rounded-2xl px-2 py-1.5 sm:px-2.5 sm:py-2 text-white shadow-xl shrink-0">
             <button
@@ -19442,11 +19841,13 @@ export function EraVerse() {
             type="button"
             onClick={() => {
               soundEngine.playUiClick();
+              setShowSettingsModal(false);
+              setShowChatModal(false);
               setShowQuestsModal(true);
             }}
-            className="md:hidden min-h-[44px] flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-extrabold text-xs px-3 py-2 rounded-2xl border border-amber-400/45 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+            className="md:hidden min-h-[40px] flex items-center gap-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-amber-400/45 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span>Quests</span>
           </button>
 
@@ -19454,9 +19855,11 @@ export function EraVerse() {
             type="button"
             onClick={() => {
               soundEngine.playUiClick();
+              setShowSettingsModal(false);
+              setShowChatModal(false);
               setShowMinimapExpanded(true);
             }}
-            className="md:hidden min-h-[44px] flex items-center gap-1.5 bg-slate-950/95 hover:bg-slate-800 text-sky-200 font-extrabold text-xs px-3 py-2 rounded-2xl border border-sky-400/40 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+            className="md:hidden min-h-[40px] flex items-center gap-1 bg-slate-950/95 hover:bg-slate-800 text-sky-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-sky-400/40 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Map</span>
           </button>
@@ -19546,9 +19949,10 @@ export function EraVerse() {
             type="button"
             onClick={() => {
               soundEngine.playUiClick();
+              setShowSettingsModal(false);
               setShowChatModal((prev) => !prev);
             }}
-            className={`min-h-[44px] flex items-center gap-1.5 font-bold text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] sm:min-h-[44px] flex items-center gap-1.5 font-bold text-xs px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               showChatModal
                 ? 'bg-sky-600 text-white border-sky-400'
                 : nearCharacterPrompt
@@ -19651,9 +20055,10 @@ export function EraVerse() {
             type="button"
             onClick={() => {
               soundEngine.playUiClick();
-              setShowSettingsModal(!showSettingsModal);
+              setShowChatModal(false);
+              setShowSettingsModal((prev) => !prev);
             }}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 bg-slate-950/95 hover:bg-slate-800 text-white font-bold text-xs px-3 sm:px-4 py-2 rounded-2xl shadow-xl border border-white/15 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center gap-2 bg-slate-950/95 hover:bg-slate-800 text-white font-bold text-xs px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl shadow-xl border border-white/15 transition-colors cursor-pointer whitespace-nowrap"
             title="Settings, Audio & Student Account"
           >
             <Settings className="w-4 h-4 text-blue-400 shrink-0" />
@@ -19663,7 +20068,7 @@ export function EraVerse() {
       </div>
 
       {/* 2A-BOOKSHOP. SIMPLE, CLEAN PICTURE-FIRST ERA TOWN SHOP VOCABULARY HUNT HUD */}
-      {insideBuilding && isEraTownShopBuilding(insideBuilding.id) && bookshopSessionWords.length > 0 && (() => {
+      {insideBuilding && isEraTownShopBuilding(insideBuilding.id) && bookshopSessionWords.length > 0 && !showSettingsModal && !showChatModal && (() => {
         const isSessionComplete = bookshopCurrentIndex >= bookshopSessionWords.length;
         const currentVocabTarget = !isSessionComplete
           ? bookshopSessionWords[bookshopCurrentIndex]
@@ -19673,20 +20078,49 @@ export function EraVerse() {
             ? getBookshopVocabPictureDataUrl(item.id)
             : getTownShopVocabPictureDataUrl(item);
         return (
-          <div className="absolute top-16 sm:top-20 inset-x-0 z-20 flex justify-center pointer-events-none px-3">
-            <div className="pointer-events-auto w-auto min-w-[min(95vw,560px)] max-w-3xl bg-slate-950/95 backdrop-blur-md border-2 border-amber-400/80 rounded-2xl shadow-2xl px-4 py-3 text-white">
+          <div className="absolute top-14 sm:top-20 inset-x-0 z-20 flex justify-center pointer-events-none px-2.5 sm:px-3">
+            <div className="pointer-events-auto w-full max-w-2xl bg-slate-950/95 border-2 border-amber-400/80 rounded-2xl shadow-2xl px-3 py-2 sm:px-4 sm:py-3 text-white">
               {currentVocabTarget ? (
-                <div className="flex items-center justify-between gap-4">
+                bookshopHudMinimized ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 shrink-0">
+                        {bookshopCurrentIndex + 1}/{bookshopSessionWords.length}
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-amber-300 truncate">
+                        Find: {currentVocabTarget.word}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => gameActionsRef.current?.speakCurrentBookshopWord()}
+                        className="p-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
+                        title="Listen"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBookshopHudMinimized(false)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-200 cursor-pointer"
+                      >
+                        Expand
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
                   {/* Left: Target Object Picture + Full Un-Truncated Question & Clue */}
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                     <img
                       src={getVocabPicUrl(currentVocabTarget)}
                       alt={currentVocabTarget.word}
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border-2 border-amber-300 shadow-md shrink-0 bg-amber-50 object-contain"
+                      className="w-12 h-12 sm:w-20 sm:h-20 rounded-xl border-2 border-amber-300 shadow-md shrink-0 bg-amber-50 object-contain"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-500 text-slate-950">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-500 text-slate-950">
                           {bookshopCurrentIndex + 1} / {bookshopSessionWords.length}
                         </span>
                         {/* 10 simple progress dots */}
@@ -19697,7 +20131,7 @@ export function EraVerse() {
                             return (
                               <span
                                 key={item.id}
-                                className={`w-2 h-2 rounded-full transition-all ${
+                                className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-all ${
                                   isFound
                                     ? 'bg-emerald-400'
                                     : isCurrent
@@ -19709,26 +20143,26 @@ export function EraVerse() {
                           })}
                         </div>
                         {currentVocabTarget.phonetic ? (
-                          <span className="text-xs font-mono text-sky-300/90">
+                          <span className="hidden sm:inline text-xs font-mono text-sky-300/90">
                             {currentVocabTarget.phonetic}
                           </span>
                         ) : null}
                       </div>
 
-                      <div className="mt-1 text-lg sm:text-xl font-black text-amber-300 leading-snug break-words">
-                        “Can you find the {currentVocabTarget.word.toLowerCase()}? Where&apos;s the {currentVocabTarget.word.toLowerCase()}?”
+                      <div className="mt-0.5 sm:mt-1 text-sm sm:text-xl font-black text-amber-300 leading-snug break-words">
+                        “Can you find the {currentVocabTarget.word.toLowerCase()}?”
                       </div>
 
-                      <div className="mt-0.5 text-xs sm:text-sm font-medium text-slate-200 leading-snug break-words">
+                      <div className="mt-0.5 text-[11px] sm:text-sm font-medium text-slate-200 leading-snug break-words line-clamp-2 sm:line-clamp-none">
                         {currentVocabTarget.definition}
                       </div>
 
                       {bookshopWrongClickItem ? (
-                        <div className="mt-1 text-xs font-bold text-rose-300 leading-snug break-words">
+                        <div className="mt-1 text-[11px] sm:text-xs font-bold text-rose-300 leading-snug break-words">
                           That&apos;s the <span className="text-amber-200">{bookshopWrongClickItem.word}</span>! Keep looking — where&apos;s the <span className="text-amber-300">{currentVocabTarget.word.toLowerCase()}</span>?
                         </div>
                       ) : bookshopHintActive ? (
-                        <div className="mt-1 text-xs font-semibold text-amber-200 leading-snug break-words">
+                        <div className="mt-1 text-[11px] sm:text-xs font-semibold text-amber-200 leading-snug break-words">
                           💡 Hint: {currentVocabTarget.locationHint}
                         </div>
                       ) : null}
@@ -19736,11 +20170,11 @@ export function EraVerse() {
                   </div>
 
                   {/* Right: Compact Action Buttons */}
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center justify-end gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => gameActionsRef.current?.speakCurrentBookshopWord()}
-                      className="p-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white border border-sky-300/40 cursor-pointer transition-colors"
+                      className="p-2 sm:p-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white border border-sky-300/40 cursor-pointer transition-colors"
                       title="Listen"
                     >
                       <Volume2 className="w-4 h-4" />
@@ -19748,7 +20182,7 @@ export function EraVerse() {
                     <button
                       type="button"
                       onClick={() => gameActionsRef.current?.toggleBookshopHint()}
-                      className={`px-3 py-2 rounded-xl font-bold text-xs border flex items-center gap-1 cursor-pointer transition-colors ${
+                      className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl font-bold text-xs border flex items-center gap-1 cursor-pointer transition-colors ${
                         bookshopHintActive
                           ? 'bg-amber-400 text-slate-950 border-white'
                           : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-amber-400/50'
@@ -19758,8 +20192,17 @@ export function EraVerse() {
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Hint</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setBookshopHudMinimized(true)}
+                      className="sm:hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs border border-white/10 cursor-pointer"
+                      title="Minimize"
+                    >
+                      Hide
+                    </button>
                   </div>
                 </div>
+                )
               ) : (
                 <div className="flex items-center justify-between gap-3 py-1">
                   <div className="text-sm sm:text-base font-black text-emerald-300">
@@ -19784,7 +20227,7 @@ export function EraVerse() {
 
       {/* 2A-BOOKSHOP-MODAL. SIMPLE PICTURE & WORD LIST MODAL */}
       {showBookshopGuideModal && insideBuilding && isEraTownShopBuilding(insideBuilding.id) && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
           <div className="bg-slate-900 border-2 border-amber-400/70 rounded-2xl max-w-2xl w-full max-h-[82vh] flex flex-col shadow-2xl overflow-hidden text-white">
             <div className="px-5 py-3.5 bg-slate-950 border-b border-white/10 flex items-center justify-between gap-3">
               <h3 className="text-base sm:text-lg font-black text-amber-300">
@@ -19875,15 +20318,17 @@ export function EraVerse() {
         onHit={() => gameActionsRef.current?.triggerHit()}
         onToggleCrouch={() => gameActionsRef.current?.toggleCrouch()}
         onTriggerEmote={(emote) => gameActionsRef.current?.triggerEmote(emote)}
+        hideScoreboard={showSettingsModal || showChatModal}
       />
 
       {/* 2B-2. CLICKED CHARACTER INTERACTION CARD (CHAT, WAVE, HIGH-FIVE) */}
-      {clickedCharacter && !showChatModal && !activeBuildingModal && !showFacultyModal && (
+      {clickedCharacter && !showChatModal && !showSettingsModal && !activeBuildingModal && !showFacultyModal && (
         <CharacterInteractionCard
           character={clickedCharacter}
           onChat={() => {
             soundEngine.playUiClick();
             setNearCharacterPrompt(clickedCharacter);
+            setShowSettingsModal(false);
             setShowChatModal(true);
           }}
           onWave={() => {
@@ -19915,7 +20360,7 @@ export function EraVerse() {
 
       {/* TOP-RIGHT SETTINGS & STUDENT ACCOUNT PANEL */}
       {showSettingsModal && (
-        <div className="absolute top-16 sm:top-20 right-2.5 sm:right-4 z-30 w-[min(21rem,calc(100vw-1.25rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-slate-950/95 border border-white/20 rounded-3xl p-4 sm:p-5 text-white shadow-2xl pointer-events-auto">
+        <div className="absolute top-14 sm:top-20 right-2 sm:right-4 z-30 w-[min(21rem,calc(100vw-1rem))] max-h-[calc(100dvh-13.5rem)] sm:max-h-[calc(100dvh-5.5rem)] overflow-y-auto bg-slate-950/95 border border-white/20 rounded-3xl p-4 sm:p-5 text-white shadow-2xl pointer-events-auto">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
             <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-blue-400" />
@@ -20183,26 +20628,27 @@ export function EraVerse() {
         </div>
       )}
 
-      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK WITH SPRINT RING */}
-      <div className="xl:hidden absolute bottom-3 left-3 sm:bottom-6 sm:left-6 z-20 flex items-center pointer-events-auto">
+      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK WITH SPRINT RING (ZERO REACT RE-RENDERS VIA DIRECT DOM REFS) */}
+      <div className="xl:hidden absolute bottom-3 left-3 sm:bottom-6 sm:left-6 mb-[env(safe-area-inset-bottom)] z-20 flex items-center pointer-events-auto">
         <div
-          className={`relative w-26 h-26 sm:w-28 sm:h-28 rounded-full bg-slate-950/85 border-2 shadow-2xl flex items-center justify-center touch-none transition-colors ${
-            Math.hypot(joystickThumbPos.x, joystickThumbPos.y) > 32
-              ? 'border-amber-400'
-              : 'border-white/25'
-          }`}
+          ref={joystickRingRef}
+          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-950/85 border-2 border-white/25 shadow-2xl flex items-center justify-center touch-none transition-colors"
           onPointerDown={(e) => {
             e.stopPropagation();
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            const el = e.currentTarget as HTMLElement;
+            el.setPointerCapture(e.pointerId);
+            const rect = el.getBoundingClientRect();
+            joystickBoundsRef.current = {
+              cx: rect.left + rect.width / 2,
+              cy: rect.top + rect.height / 2,
+              maxR: rect.width / 2 - 14
+            };
             touchJoystickRef.current.active = true;
           }}
           onPointerMove={(e) => {
             if (!touchJoystickRef.current.active) return;
             e.stopPropagation();
-            const rect = e.currentTarget.getBoundingClientRect();
-            const cx = rect.left + rect.width / 2;
-            const cy = rect.top + rect.height / 2;
-            const maxR = rect.width / 2 - 14;
+            const { cx, cy, maxR } = joystickBoundsRef.current;
             let dx = e.clientX - cx;
             let dy = e.clientY - cy;
             const dist = Math.hypot(dx, dy);
@@ -20210,42 +20656,57 @@ export function EraVerse() {
               dx = (dx / dist) * maxR;
               dy = (dy / dist) * maxR;
             }
-            setJoystickThumbPos({ x: dx, y: dy });
             touchJoystickRef.current.dx = dx / maxR;
             touchJoystickRef.current.dy = dy / maxR;
+            const isSprint = dist > maxR * 0.8;
+            if (joystickThumbRef.current) {
+              joystickThumbRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+              joystickThumbRef.current.style.backgroundColor = isSprint ? '#fbbf24' : '#0ea5e9';
+            }
+            if (joystickRingRef.current) {
+              joystickRingRef.current.style.borderColor = isSprint
+                ? 'rgba(251, 191, 36, 0.95)'
+                : 'rgba(255, 255, 255, 0.25)';
+            }
           }}
           onPointerUp={(e) => {
             e.stopPropagation();
             touchJoystickRef.current.active = false;
             touchJoystickRef.current.dx = 0;
             touchJoystickRef.current.dy = 0;
-            setJoystickThumbPos({ x: 0, y: 0 });
+            if (joystickThumbRef.current) {
+              joystickThumbRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+              joystickThumbRef.current.style.backgroundColor = '#0ea5e9';
+            }
+            if (joystickRingRef.current) {
+              joystickRingRef.current.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+            }
           }}
           onPointerCancel={() => {
             touchJoystickRef.current.active = false;
             touchJoystickRef.current.dx = 0;
             touchJoystickRef.current.dy = 0;
-            setJoystickThumbPos({ x: 0, y: 0 });
+            if (joystickThumbRef.current) {
+              joystickThumbRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+              joystickThumbRef.current.style.backgroundColor = '#0ea5e9';
+            }
+            if (joystickRingRef.current) {
+              joystickRingRef.current.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+            }
           }}
         >
           <div className="absolute inset-2 rounded-full border border-dashed border-white/15 pointer-events-none" />
           <div
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-white shadow-lg pointer-events-none ${
-              Math.hypot(joystickThumbPos.x, joystickThumbPos.y) > 32
-                ? 'bg-amber-400'
-                : 'bg-sky-500'
-            }`}
-            style={{
-              transform: `translate(${joystickThumbPos.x}px, ${joystickThumbPos.y}px)`
-            }}
+            ref={joystickThumbRef}
+            className="w-9 h-9 sm:w-11 sm:h-11 rounded-full border-2 border-white shadow-lg pointer-events-none bg-sky-500 will-change-transform"
           />
         </div>
       </div>
 
-      {/* 6. PROXIMITY INTERACTION PROMPTS (ELEVATED ABOVE BOTTOM DOCK & CLEAR OF RIGHT SPORTS CONTROLS) */}
-      {nearBuildingPrompt && !insideBuilding && (
-        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-          <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
+      {/* 6. PROXIMITY INTERACTION PROMPTS (CLEANLY ABOVE MOBILE THUMB CONTROLS & CLEAR OF DESKTOP DOCK) */}
+      {nearBuildingPrompt && !insideBuilding && !showSettingsModal && !showChatModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                 {nearBuildingEntrySide === 'back' ? 'NORTH BACK DOORS OPEN' : 'AUTOMATIC DOORS OPEN'}
@@ -20257,7 +20718,7 @@ export function EraVerse() {
               onClick={() =>
                 gameActionsRef.current?.enterBuildingInterior(nearBuildingPrompt, nearBuildingEntrySide)
               }
-              className="min-h-[44px] bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[44px] bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Enter (E)</span>
               <ArrowRight className="w-4 h-4" />
@@ -20267,14 +20728,14 @@ export function EraVerse() {
       )}
 
       {/* 6A. CAMPUS BIKE-SHARE MOUNT / DISMOUNT PROMPT ALONG NORTH CAMPUS AVENUE */}
-      {!insideBuilding && !nearBuildingPrompt && (nearBikeRack || sharedBikeColor) && (
-        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-          <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
+      {!insideBuilding && !nearBuildingPrompt && !showSettingsModal && !showChatModal && (nearBikeRack || sharedBikeColor) && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                 {sharedBikeColor ? 'CAMPUS BIKE-SHARE ACTIVE' : 'FREE CAMPUS BIKE-SHARE'}
               </div>
-              <div className="text-sm font-extrabold truncate">
+              <div className="text-xs sm:text-sm font-extrabold truncate">
                 {sharedBikeColor
                   ? 'Cruising on Bicycle • Bike Lane Boost Ready'
                   : nearBikeRack?.label || 'Campus Bike Rack'}
@@ -20283,7 +20744,7 @@ export function EraVerse() {
             <button
               type="button"
               onClick={() => gameActionsRef.current?.toggleSharedBike(nearBikeRack)}
-              className={`min-h-[42px] font-extrabold text-xs px-4 py-2 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] sm:min-h-[42px] font-extrabold text-xs px-3.5 sm:px-4 py-2 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 sharedBikeColor
                   ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                   : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
@@ -20298,11 +20759,13 @@ export function EraVerse() {
       {/* 6B. MOUNTAIN CABLE CAR $5 TICKET BOOTH, LIVE AERIAL RIDE & SUMMIT CITY OVERLOOK HUD */}
       {!insideBuilding &&
         !nearBuildingPrompt &&
+        !showSettingsModal &&
+        !showChatModal &&
         (nearCableCarStation !== null ||
           cableCarRidePhase !== 'idle' ||
           isAtMountainSummit ||
           activeTelescopeView !== null) && (
-          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
             {/* Active Panoramic Telescope City Overlook Bar */}
             {activeTelescopeView !== null && (
               <div className="bg-slate-950/95 border-2 border-sky-400/80 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-wrap items-center gap-2.5 pointer-events-auto">
@@ -20735,64 +21198,71 @@ export function EraVerse() {
         </div>
       )}
 
+      {/* Ferry Boat Sailing Banner */}
+      {boatRideState.active && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-sky-400/45 rounded-2xl px-4 py-2.5 text-white shadow-2xl flex items-center gap-2.5 text-xs font-extrabold">
+            <span>⛵</span>
+            <span>Sailing to {boatRideState.destinationName}...</span>
+          </div>
+        </div>
+      )}
+
       {(nearFishingZone || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
+        !boatRideState.active &&
         !nearBuildingPrompt &&
-        !insideBuilding && (
-          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2.5 pointer-events-none px-3 sm:px-4 md:pr-44">
-            {/* Catch Result Showcase Card: Shows exact Fish Caught (+$1 to +$10) with 1-Click Sell Button OR Trash Caught ($0 Value) */}
+        !insideBuilding &&
+        !showSettingsModal &&
+        !showChatModal && (
+          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
+            {/* Compact Catch Result Card */}
             {activeCatchCard && (
               <div
-                className={`pointer-events-auto rounded-2xl px-4 py-3 shadow-2xl border-2 flex items-center gap-3.5 transition-all max-w-md w-full ${
+                className={`pointer-events-auto rounded-2xl px-3.5 py-2.5 shadow-2xl border flex items-center gap-3 transition-all max-w-sm w-full bg-slate-950/95 text-white ${
                   activeCatchCard.isTrash || activeCatchCard.price <= 0
-                    ? 'bg-slate-950/95 border-rose-500/80 text-white'
-                    : 'bg-slate-950/95 border-emerald-400/80 text-white'
+                    ? 'border-rose-500/60'
+                    : 'border-emerald-400/60'
                 }`}
               >
                 <div
-                  className={`w-13 h-13 rounded-2xl flex items-center justify-center text-3xl shrink-0 border ${
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center text-2xl shrink-0 border ${
                     activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? 'bg-rose-950/80 border-rose-500/50'
-                      : 'bg-emerald-950/80 border-emerald-400/50'
+                      ? 'bg-rose-950/70 border-rose-500/40'
+                      : 'bg-emerald-950/70 border-emerald-400/40'
                   }`}
                 >
                   {activeCatchCard.emoji}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1.5">
                     <span
-                      className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                      className={`text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded ${
                         activeCatchCard.isTrash || activeCatchCard.price <= 0
-                          ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
-                          : 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-emerald-500/20 text-emerald-300'
                       }`}
                     >
                       {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                        ? '🗑️ TRASH CAUGHT'
-                        : `🐟 ${activeCatchCard.rarity.toUpperCase()} FISH CAUGHT`}
+                        ? 'Trash'
+                        : activeCatchCard.rarity}
                     </span>
                     {activeCatchCard.xpReward > 0 && (
-                      <span className="text-[10px] font-extrabold text-amber-300">
+                      <span className="text-[10px] font-bold text-amber-300">
                         +{activeCatchCard.xpReward} XP
                       </span>
                     )}
                   </div>
-
-                  <div className="text-base font-black text-white truncate mt-0.5">
+                  <div className="text-sm font-extrabold text-white truncate mt-0.5">
                     {activeCatchCard.name}
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-300">
-                    {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? 'No dollar value — keep fishing for $1 to $10 fish!'
-                      : `Market Value: $${activeCatchCard.price} Era Dollars — click Sell Fish to collect!`}
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {activeCatchCard.isTrash || activeCatchCard.price <= 0 ? (
-                    <div className="px-3 py-1.5 rounded-xl font-black text-sm border shadow-md bg-rose-600 text-white border-rose-300">
-                      $0 VALUE
-                    </div>
+                    <span className="px-2.5 py-1 rounded-lg font-extrabold text-xs bg-rose-500/20 text-rose-200 border border-rose-500/40">
+                      $0
+                    </span>
                   ) : (
                     <button
                       type="button"
@@ -20807,153 +21277,159 @@ export function EraVerse() {
                             reason: `Sold ${activeCatchCard.name}`
                           });
                           showToast(
-                            `Sold ${activeCatchCard.emoji} ${activeCatchCard.name} (+$${activeCatchCard.price} 💵)!`,
-                            `Added +$${activeCatchCard.price} Era Dollars to your wallet!`,
+                            `Sold ${activeCatchCard.emoji} ${activeCatchCard.name} (+$${activeCatchCard.price})`,
+                            '',
                             '#10B981'
                           );
                           setActiveCatchCard(null);
                         }
                       }}
-                      className="px-3.5 py-2 rounded-xl font-black text-xs border shadow-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg font-extrabold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      💰 Sell Fish (+${activeCatchCard.price} 💵)
+                      Sell +${activeCatchCard.price}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setActiveCatchCard(null)}
-                    className="text-[10px] font-bold text-slate-400 hover:text-white cursor-pointer"
+                    aria-label="Dismiss"
+                    className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
                   >
-                    {activeCatchCard.isTrash || activeCatchCard.price <= 0 ? 'Dismiss ✕' : 'Keep in Basket ✕'}
+                    ✕
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Main Beach Fishing Control Bar */}
-            {(nearFishingZone || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (
-              <div className="bg-slate-950/95 border-2 border-cyan-400/50 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-col gap-2 pointer-events-auto">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="flex items-center gap-2.5 pr-1">
-                    <span className="text-2xl">🎣</span>
-                    <div>
-                      <div className="text-xs font-black text-white flex items-center gap-2">
-                        <span>Beach Fishing</span>
-                        <span className="px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px]">
-                          🪱 {fishingBaitCount} Bait
-                        </span>
-                      </div>
-                      {lastCaughtFish ? (
-                        <div
-                          className={`text-[11px] font-extrabold ${
+            {/* Main Beach / Island Fishing Control Bar */}
+            {(nearFishingZone || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (() => {
+              const basketTotal = caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0);
+              const zoneLabel = getZoneDisplayName(activeFishingZone);
+              return (
+                <div className="bg-slate-950/95 border border-teal-400/35 rounded-2xl px-3.5 py-2.5 text-white shadow-2xl flex flex-col gap-2 pointer-events-auto max-w-[min(95vw,44rem)]">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2">
+                    <div className="flex items-center gap-2 pr-1">
+                      <span className="text-lg">🎣</span>
+                      <span className="text-xs font-extrabold text-white whitespace-nowrap">{zoneLabel}</span>
+                      <span className="px-2 py-0.5 rounded-lg bg-teal-500/20 border border-teal-400/30 text-teal-200 text-[11px] font-extrabold tabular-nums whitespace-nowrap">
+                        🪱 {fishingBaitCount}
+                      </span>
+                      {lastCaughtFish && (
+                        <span
+                          className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-bold truncate max-w-[140px] ${
                             lastCaughtFish.isTrash || lastCaughtFish.price <= 0
-                              ? 'text-rose-400'
-                              : 'text-emerald-400'
+                              ? 'text-rose-300'
+                              : 'text-emerald-300'
                           }`}
                         >
-                          Last catch: {lastCaughtFish.emoji} {lastCaughtFish.name} (
-                          {lastCaughtFish.isTrash || lastCaughtFish.price <= 0
-                            ? '$0 Trash'
-                            : `$${lastCaughtFish.price}`}
-                          )
-                        </div>
-                      ) : (
-                        <div className="text-[11px] font-semibold text-slate-400">
-                          Catch $1–$10 fish & sell them for Era Dollars!
-                        </div>
+                          <span>{lastCaughtFish.emoji}</span>
+                          <span className="truncate">{lastCaughtFish.name}</span>
+                        </span>
                       )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                      {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
+                        <button
+                          type="button"
+                          onClick={() => gameActionsRef.current?.reelInFish()}
+                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer animate-bounce whitespace-nowrap"
+                        >
+                          Reel In (E)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={fishingPhase !== 'idle'}
+                          onClick={() => gameActionsRef.current?.castFishingPole()}
+                          className="bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {fishingBaitCount > 0 ? '🎣 Cast' : 'Get Bait'}
+                        </button>
+                      )}
+
+                      {caughtFishBasket.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={sellAllFishFromBasket}
+                          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                        >
+                          {basketTotal > 0 ? `Sell +$${basketTotal}` : 'Clear ($0)'}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setShowIslandPortModal(true);
+                        }}
+                        className={`font-bold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
+                          nearIslandPort
+                            ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold'
+                            : 'bg-sky-600/90 hover:bg-sky-500 text-white'
+                        }`}
+                      >
+                        {activeFishingZone === 'beach' ? '⛵ Islands' : '⛵ Port'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setShowFishingModal(true);
+                        }}
+                        className="bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Quiz & Market
+                      </button>
                     </div>
                   </div>
 
-                  {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
-                    <button
-                      type="button"
-                      onClick={() => gameActionsRef.current?.reelInFish()}
-                      className="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer animate-bounce"
-                    >
-                      <span>🐟 Pull / Reel In! (E)</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={fishingPhase !== 'idle'}
-                      onClick={() => gameActionsRef.current?.castFishingPole()}
-                      className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:opacity-50 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>
-                        {fishingBaitCount > 0 ? '🎣 Cast Fishing Pole (1 🪱)' : '🪱 Get Bait to Fish'}
-                      </span>
-                    </button>
-                  )}
-
+                  {/* Compact Unsold Basket Strip */}
                   {caughtFishBasket.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={sellAllFishFromBasket}
-                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>
-                        💰 Sell Fish ({caughtFishBasket.length} 🐟 = +$
-                        {caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0)} 💵)
+                    <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+                        Basket
                       </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      setShowFishingModal(true);
-                    }}
-                    className="bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>➕ Bait Quiz (+$2) & Market</span>
-                  </button>
-                </div>
-
-                {/* Unsold Fish Basket Pill Strip (Click any fish to sell for $1-$10) */}
-                {caughtFishBasket.length > 0 && (
-                  <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto max-w-xl">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 shrink-0">
-                      Fish Basket (Tap to Sell):
-                    </span>
-                    {caughtFishBasket.map((item, idx) => {
-                      const isTrash = item.isTrash || item.price <= 0;
-                      return (
-                        <button
-                          key={`${item.id}-${idx}`}
-                          type="button"
-                          onClick={() => sellSingleFishFromBasket(idx)}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
-                            isTrash
-                              ? 'bg-rose-950/70 hover:bg-rose-900 border-rose-500/40 text-rose-300'
-                              : 'bg-emerald-950/70 hover:bg-emerald-800 border-emerald-500/40 text-emerald-300'
-                          }`}
-                        >
-                          <span>{item.emoji}</span>
-                          <span>{item.name}</span>
-                          <span
-                            className={`px-1 rounded font-black ${
-                              isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500 text-slate-950'
+                      {caughtFishBasket.map((item, idx) => {
+                        const isTrash = item.isTrash || item.price <= 0;
+                        return (
+                          <button
+                            key={`${item.id}-${idx}`}
+                            type="button"
+                            onClick={() => sellSingleFishFromBasket(idx)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
+                              isTrash
+                                ? 'bg-rose-950/70 hover:bg-rose-900 border-rose-500/40 text-rose-200'
+                                : 'bg-emerald-950/70 hover:bg-emerald-800 border-emerald-500/40 text-emerald-200'
                             }`}
                           >
-                            {isTrash ? '$0' : `Sell +$${item.price}`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+                            <span>{item.emoji}</span>
+                            <span>{item.name}</span>
+                            <span
+                              className={`px-1 rounded font-extrabold ${
+                                isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500 text-slate-950'
+                              }`}
+                            >
+                              {isTrash ? '$0' : `+$${item.price}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
 
-      {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && (() => {
+      {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && !showSettingsModal && !showChatModal && (() => {
         const station = getFacultyStationMeta(nearFacultyEmployee);
         return (
-          <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-            <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
+          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+            <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
                   ERA FACULTY • {station.subtitle}
@@ -20969,7 +21445,7 @@ export function EraVerse() {
                   setSelectedFacultyEmployee(nearFacultyEmployee);
                   setShowFacultyModal(true);
                 }}
-                className="min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[40px] sm:min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Open (E)</span>
                 <ArrowRight className="w-4 h-4" />
@@ -20979,30 +21455,30 @@ export function EraVerse() {
         );
       })()}
 
-      {isSittingAtDesk && insideBuilding && (
-        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-          <div className="bg-slate-950/95 border border-emerald-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto">
-            <div>
+      {isSittingAtDesk && insideBuilding && !showSettingsModal && !showChatModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-emerald-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
+            <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                 CLASSROOM STUDENT SEAT
               </div>
-              <div className="text-sm sm:text-base font-extrabold">Seated at Classroom Desk</div>
+              <div className="text-sm sm:text-base font-extrabold truncate">Seated at Classroom Desk</div>
             </div>
             <button
               type="button"
               onClick={() => gameActionsRef.current?.standUpFromDesk()}
-              className="min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[44px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <span>Stand Up (Space)</span>
+              <span>Stand Up</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       )}
 
-      {!isSittingAtDesk && nearClassroomDesk && !nearFacultyEmployee && insideBuilding && (
-        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-          <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-md">
+      {!isSittingAtDesk && nearClassroomDesk && !nearFacultyEmployee && insideBuilding && !showSettingsModal && !showChatModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
                 {insideBuilding.name} · STUDENT SEAT
@@ -21012,7 +21488,7 @@ export function EraVerse() {
             <button
               type="button"
               onClick={() => gameActionsRef.current?.sitAtClassroomDesk(nearClassroomDesk)}
-              className="min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Sit Down (E)</span>
               <ArrowRight className="w-4 h-4" />
@@ -21021,9 +21497,9 @@ export function EraVerse() {
         </div>
       )}
 
-      {!isSittingAtDesk && !nearClassroomDesk && nearBoardPrompt && !nearFacultyEmployee && insideBuilding && (
-        <div className="absolute bottom-32 md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
-          <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-lg">
+      {!isSittingAtDesk && !nearClassroomDesk && nearBoardPrompt && !nearFacultyEmployee && insideBuilding && !showSettingsModal && !showChatModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
                 {nearBoardPrompt.category}
@@ -21033,7 +21509,7 @@ export function EraVerse() {
             <button
               type="button"
               onClick={() => handleBoardAction(nearBoardPrompt)}
-              className="min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>{nearBoardPrompt.badge} (E)</span>
               <ArrowRight className="w-4 h-4" />
@@ -21750,6 +22226,11 @@ export function EraVerse() {
         caughtFishBasket={caughtFishBasket}
         onSellFish={sellSingleFishFromBasket}
         onSellAllFish={sellAllFishFromBasket}
+        activeFishingZone={activeFishingZone}
+        onOpenPortModal={() => {
+          soundEngine.playUiClick();
+          setShowIslandPortModal(true);
+        }}
         onOpenEraShop={() => {
           soundEngine.playUiClick();
           setShowFishingModal(false);
@@ -21773,6 +22254,17 @@ export function EraVerse() {
             '#10B981'
           );
         }}
+      />
+
+      <EraIslandPortModal
+        isOpen={showIslandPortModal}
+        onClose={() => setShowIslandPortModal(false)}
+        eraDollars={eraDollars}
+        isAdmin={isSuperAdminTeacherJan}
+        activeFishingZone={activeFishingZone}
+        isBoatSailing={boatRideState.active}
+        onSailToIsland={(islandId) => gameActionsRef.current?.sailToIsland(islandId)}
+        onReturnToMainlandPort={() => gameActionsRef.current?.returnToMainlandPort()}
       />
 
       {/* INTERACTIVE CAMPUS MINIMAP (TOP-RIGHT, CLEANLY BELOW EXPAND & SETTINGS) */}
@@ -21899,27 +22391,29 @@ export function EraVerse() {
         onEquipPet={handleEquipPet}
       />
 
-      {/* MEGA STADIUM ARENA ENTRANCE PROMPT (RIGHT NEXT TO ERA TENNIS COURT) */}
-      {nearMegaStadium && !showMegaStadiumModal && !insideBuilding && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-950/95 border-2 border-pink-500/80 shadow-2xl text-white">
-          <div className="text-left">
-            <div className="text-xs font-black text-pink-300 tracking-wide">
-              🏟️ MEGA BATTLE STADIUM • CHAMPIONS COLOSSEUM
+      {/* MEGA STADIUM ARENA ENTRANCE PROMPT (CLEANLY ABOVE MOBILE CONTROLS, ZERO OVERLAP) */}
+      {nearMegaStadium && !showMegaStadiumModal && !insideBuilding && !showSettingsModal && !showChatModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-20 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3 px-3.5 py-2.5 sm:px-4 rounded-2xl bg-slate-950/95 border-2 border-pink-500/80 shadow-2xl text-white max-w-[min(94vw,30rem)]">
+            <div className="text-left min-w-0">
+              <div className="text-[11px] sm:text-xs font-black text-pink-300 tracking-wide truncate">
+                🏟️ MEGA BATTLE STADIUM
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold truncate">
+                Battle Computer AI across 5 arenas!
+              </div>
             </div>
-            <div className="text-[11px] text-slate-300 font-semibold">
-              Walk through the arch or click to battle Computer AI across 5 arenas!
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setShowMegaStadiumModal(true);
+              }}
+              className="px-3 sm:px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Battle AI
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playUiClick();
-              setShowMegaStadiumModal(true);
-            }}
-            className="px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-black shadow cursor-pointer whitespace-nowrap"
-          >
-            Enter Battle vs AI
-          </button>
         </div>
       )}
 
