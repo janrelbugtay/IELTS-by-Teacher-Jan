@@ -91,9 +91,13 @@ import {
 import { EraIslandPortModal } from '../components/EraIslandPortModal';
 import {
   buildPortAndIslands3D,
+  FISHING_ISLANDS,
   getIslandSpec,
   getZoneDisplayName,
+  ISLAND_BOAT_THEMES,
   MAINLAND_PORT_SPEC,
+  PORT_FISH_MARKET_SPEC,
+  type BoatKey,
   type FishingZoneId,
   type IslandId
 } from '../utils/eraverseIslands';
@@ -1869,7 +1873,13 @@ export function EraVerse() {
   const navigate = useNavigate();
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const touchJoystickRef = useRef<{ dx: number; dy: number; active: boolean }>({ dx: 0, dy: 0, active: false });
+  const touchJoystickRef = useRef<{
+    dx: number;
+    dy: number;
+    active: boolean;
+    forwardHoldSec: number;
+    autoSprint: boolean;
+  }>({ dx: 0, dy: 0, active: false, forwardHoldSec: 0, autoSprint: false });
 
   const gameActionsRef = useRef<{
     teleportToBuilding: (buildingId: string) => void;
@@ -1919,6 +1929,7 @@ export function EraVerse() {
     standUpFromDesk: () => void;
     castFishingPole: () => void;
     reelInFish: () => void;
+    buyBoatTicket: (islandId: IslandId) => void;
     sailToIsland: (islandId: IslandId) => void;
     returnToMainlandPort: () => void;
     buyTicketAtBooth: () => void;
@@ -2023,6 +2034,7 @@ export function EraVerse() {
   const [bookshopHudMinimized, setBookshopHudMinimized] = useState<boolean>(false);
   const joystickRingRef = useRef<HTMLDivElement | null>(null);
   const joystickThumbRef = useRef<HTMLDivElement | null>(null);
+  const joystickSprintBadgeRef = useRef<HTMLDivElement | null>(null);
   const joystickBoundsRef = useRef<{ cx: number; cy: number; maxR: number }>({ cx: 0, cy: 0, maxR: 34 });
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -2051,12 +2063,19 @@ export function EraVerse() {
     classCohort: string;
   } | null>(null);
   const [showFishingModal, setShowFishingModal] = useState<boolean>(false);
+  const [fishingModalInitialTab, setFishingModalInitialTab] = useState<'quiz' | 'market'>('quiz');
   const [nearFishingZone, setNearFishingZone] = useState<boolean>(false);
+  const [nearFishMarket, setNearFishMarket] = useState<boolean>(false);
   const [activeFishingZone, setActiveFishingZone] = useState<FishingZoneId>('beach');
   const activeFishingZoneRef = useRef<FishingZoneId>('beach');
   activeFishingZoneRef.current = activeFishingZone;
   const [showIslandPortModal, setShowIslandPortModal] = useState<boolean>(false);
   const [nearIslandPort, setNearIslandPort] = useState<boolean>(false);
+  const [nearPortAttendant, setNearPortAttendant] = useState<boolean>(false);
+  const [nearBoatSlipIsland, setNearBoatSlipIsland] = useState<IslandId | null>(null);
+  const [purchasedBoatTicket, setPurchasedBoatTicket] = useState<IslandId | null>(null);
+  const purchasedBoatTicketRef = useRef<IslandId | null>(null);
+  purchasedBoatTicketRef.current = purchasedBoatTicket;
   const [boatRideState, setBoatRideState] = useState<{ active: boolean; destinationName: string }>({
     active: false,
     destinationName: ''
@@ -8590,13 +8609,17 @@ export function EraVerse() {
       };
       buildTropicalSignpost(9.2, 90.5);
 
-      // Ocean Waterline Colliders (Keep player on Sandy Beach Z <= 132, with walkable openings for Island Port X = -20 & Boardwalk Pier X = 14)
-      const portMinX = MAINLAND_PORT_SPEC.x - MAINLAND_PORT_SPEC.dockHalfWidth + 0.3;
-      const portMaxX = MAINLAND_PORT_SPEC.x + MAINLAND_PORT_SPEC.dockHalfWidth - 0.3;
+      // Ocean Waterline Colliders (Keep player on Sandy Beach Z <= 132, with walkable openings for T-shaped 3-Slip Island Port Marina & Boardwalk Pier X = 14)
+      const portWalkMinX = MAINLAND_PORT_SPEC.x - MAINLAND_PORT_SPEC.dockHalfWidth + 0.3;
+      const portWalkMaxX = MAINLAND_PORT_SPEC.x + MAINLAND_PORT_SPEC.dockHalfWidth - 0.3;
+      const marinaMinX = MAINLAND_PORT_SPEC.marinaMinX + 0.3;
+      const marinaMaxX = MAINLAND_PORT_SPEC.marinaMaxX - 0.3;
       colliders.push(
-        { minX: -220, maxX: portMinX, minZ: 132.5, maxZ: 250 },
-        { minX: portMaxX, maxX: pierX - pierW / 2 + 0.3, minZ: 132.5, maxZ: 250 },
-        { minX: portMinX - 0.5, maxX: portMaxX + 0.5, minZ: MAINLAND_PORT_SPEC.dockEndZ - 0.4, maxZ: 250 },
+        { minX: -220, maxX: marinaMinX, minZ: 132.5, maxZ: 250 },
+        { minX: marinaMinX, maxX: portWalkMinX, minZ: 132.5, maxZ: MAINLAND_PORT_SPEC.marinaStartZ + 0.2 },
+        { minX: portWalkMaxX, maxX: marinaMaxX, minZ: 132.5, maxZ: MAINLAND_PORT_SPEC.marinaStartZ + 0.2 },
+        { minX: marinaMaxX, maxX: pierX - pierW / 2 + 0.3, minZ: 132.5, maxZ: 250 },
+        { minX: marinaMinX - 0.5, maxX: marinaMaxX + 0.5, minZ: MAINLAND_PORT_SPEC.marinaEndZ - 0.4, maxZ: 250 },
         { minX: pierX + pierW / 2 - 0.3, maxX: 220, minZ: 132.5, maxZ: 250 },
         { minX: pierX - pierW / 2 - 1, maxX: pierX + pierW / 2 + 1, minZ: pierEndZ - 0.8, maxZ: 250 }
       );
@@ -8605,19 +8628,65 @@ export function EraVerse() {
     };
     buildSouthBeachAndOcean();
 
-    // Build 3D Mainland Island Port, Composite Ferry Boat & Three Tropical Fishing Islands
+    // Build 3D Mainland 3-Slip Island Port, Boarding Gate, 6 Color-Coded Boats (with 3D Boat Drivers) & 3 Tropical Fishing Islands
     const portAndIslands = buildPortAndIslands3D(scene, maxAnisotropy, lowPerfDevice);
     colliders.push(...portAndIslands.portColliders);
+
+    // Animated 3D Port Attendant Sam standing next to the Harbor Ticket Booth to collect boat fares & unlock the boarding gate
+    const portAttendantRig = buildCharacterAvatar({
+      shirtColor: '#0284c7',
+      hairColor: '#1e293b',
+      skinColor: '#f5c29b',
+      hatType: 'cap',
+      accessoryType: 'glasses',
+      name: 'Port Attendant Sam',
+      cohort: 'BOAT TICKETS ($20–$100)',
+      gender: 'boy',
+      hairStyle: 'short',
+      clothingType: 'blazer',
+      pantsColor: '#0f172a'
+    });
+    portAttendantRig.root.position.set(MAINLAND_PORT_SPEC.attendantX, 0.4, MAINLAND_PORT_SPEC.attendantZ);
+    portAttendantRig.root.rotation.y = Math.PI * 0.72;
+    scene.add(portAttendantRig.root);
+
+    // Animated 3D Fish Market Vendor Kai standing behind the Port Fish Market counter to buy caught fish for Era Dollars
+    const marketVendorRig = buildCharacterAvatar({
+      shirtColor: '#0d9488',
+      hairColor: '#0f172a',
+      skinColor: '#f1c27d',
+      hatType: 'cap',
+      accessoryType: 'none',
+      name: 'Market Vendor Kai',
+      cohort: 'SELL FISH FOR $',
+      gender: 'boy',
+      hairStyle: 'short',
+      clothingType: 'tshirt',
+      pantsColor: '#1e293b'
+    });
+    marketVendorRig.root.position.set(PORT_FISH_MARKET_SPEC.vendorX, 0.24, PORT_FISH_MARKET_SPEC.vendorZ);
+    marketVendorRig.root.rotation.y = Math.PI;
+    scene.add(marketVendorRig.root);
+
     const boatSim = {
       phase: 'idle' as 'idle' | 'sailing',
       progress: 0,
-      duration: 3.1,
-      startX: MAINLAND_PORT_SPEC.boatDockX as number,
-      startZ: MAINLAND_PORT_SPEC.boatDockZ as number,
-      endX: MAINLAND_PORT_SPEC.boatDockX as number,
-      endZ: MAINLAND_PORT_SPEC.boatDockZ as number,
+      duration: 3.4,
+      activeBoatKey: null as BoatKey | null,
+      startX: MAINLAND_PORT_SPEC.returnDropoffBoatX as number,
+      startZ: MAINLAND_PORT_SPEC.returnDropoffBoatZ as number,
+      endX: MAINLAND_PORT_SPEC.returnDropoffBoatX as number,
+      endZ: MAINLAND_PORT_SPEC.returnDropoffBoatZ as number,
       targetZone: 'beach' as FishingZoneId,
-      currentZone: 'beach' as FishingZoneId
+      currentZone: 'beach' as FishingZoneId,
+      attendantRoot: portAttendantRig.root,
+      attendantRig: portAttendantRig,
+      attendantSpeechTimer: 1.5,
+      attendantLineIdx: 0,
+      marketVendorRoot: marketVendorRig.root,
+      marketVendorRig: marketVendorRig,
+      marketSpeechTimer: 2.5,
+      gateWarnTimer: 0
     };
 
     // D. EAST HORIZON (+X): Extended Sandy Beach Behind Era Football Club, Connecting Walkway Patch,
@@ -14852,18 +14921,27 @@ export function EraVerse() {
         // Reset island / boat state cleanly whenever fast traveling to a mainland landmark
         if (boatSim.phase !== 'idle' || boatSim.currentZone !== 'beach') {
           boatSim.phase = 'idle';
+          boatSim.activeBoatKey = null;
           boatSim.currentZone = 'beach';
           boatSim.targetZone = 'beach';
-          portAndIslands.ferryBoat.position.set(MAINLAND_PORT_SPEC.boatDockX, 0.05, MAINLAND_PORT_SPEC.boatDockZ);
-          portAndIslands.ferryBoat.rotation.set(0, 0, 0);
+          portAndIslands.resetAllBoatsHome();
           activeFishingZoneRef.current = 'beach';
           setActiveFishingZone('beach');
           setBoatRideState({ active: false, destinationName: '' });
         }
         if (landmarkId === 'island_port') {
-          playerState.x = MAINLAND_PORT_SPEC.playerSpawnX;
+          playerState.x = MAINLAND_PORT_SPEC.playerSpawnX + 1.2;
+          playerState.y = 0.4;
+          playerState.z = 128.5;
+          playerState.vy = 0;
+          playerState.rotY = 0;
+          camState.yaw = Math.PI;
+          return;
+        }
+        if (landmarkId === 'fish_market') {
+          playerState.x = PORT_FISH_MARKET_SPEC.interactX;
           playerState.y = 0;
-          playerState.z = MAINLAND_PORT_SPEC.playerSpawnZ - 3.0;
+          playerState.z = PORT_FISH_MARKET_SPEC.interactZ;
           playerState.vy = 0;
           playerState.rotY = 0;
           camState.yaw = Math.PI;
@@ -15339,8 +15417,9 @@ export function EraVerse() {
 
         if (fishingBaitCountRef.current <= 0) {
           soundEngine.playUiClick();
+          setFishingModalInitialTab('quiz');
           setShowFishingModal(true);
-          showToast('Out of Bait 🪱', 'Answer a quick question for +2 Bait.', '#06B6D4');
+          showToast('No Bait 🪱', '1 Question = 1 Bait', '#06B6D4');
           return;
         }
 
@@ -15428,23 +15507,108 @@ export function EraVerse() {
         leapingTrash3D.visible = isTrashCatch;
         setFishingPhase('reeling_in');
       },
-      sailToIsland: (islandId: IslandId) => {
+      buyBoatTicket: (islandId: IslandId) => {
         if (boatSim.phase !== 'idle') return;
         const spec = getIslandSpec(islandId);
         if (!spec) return;
-        if (boatSim.currentZone === islandId) {
-          showToast(`Already at ${spec.name}`, '', '#10B981');
-          return;
-        }
-        if (!isSuperAdminTeacherJanRef.current && eraDollarsRef.current < spec.ticketPrice) {
+        const theme = ISLAND_BOAT_THEMES[islandId];
+
+        if (purchasedBoatTicketRef.current === islandId) {
           soundEngine.playUiClick();
           showToast(
-            `Need $${spec.ticketPrice} for Boat`,
-            `You have $${eraDollarsRef.current}. Catch & sell fish or answer quizzes to earn more.`,
+            `${theme.label} Unlocked! 🎟️`,
+            `Gate is open — walk down to the ${theme.boatColorName} boat or click Board Boat!`,
+            spec.accentHex
+          );
+          return;
+        }
+
+        if (!isSuperAdminTeacherJanRef.current && eraDollarsRef.current < spec.ticketPrice) {
+          soundEngine.playUiClick();
+          attachSpeechBubble(
+            boatSim.attendantRoot,
+            'Port Attendant Sam',
+            `You need $${spec.ticketPrice} for the ${theme.label} to ${spec.name}! Catch & sell fish or take quizzes to earn more.`,
+            true
+          );
+          showToast(
+            `Need $${spec.ticketPrice} for ${spec.name}`,
+            `Wallet: $${eraDollarsRef.current}. Catch & sell fish or answer quizzes to earn more.`,
             '#F59E0B'
           );
           return;
         }
+
+        if (!isSuperAdminTeacherJanRef.current) {
+          awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
+            source: 'Port Attendant Sam',
+            reason: `Boat gate pass for ${spec.name}`
+          });
+        }
+
+        purchasedBoatTicketRef.current = islandId;
+        setPurchasedBoatTicket(islandId);
+        soundEngine.playGoalCheer();
+        attachSpeechBubble(
+          boatSim.attendantRoot,
+          'Port Attendant Sam',
+          `Gate unlocked! Board the ${theme.label} (${theme.boatColorName}) for ${spec.name}!`,
+          false
+        );
+        showToast(
+          `Gate Unlocked: ${spec.name} ${spec.emoji}`,
+          `Walk through the gate to the ${theme.label} or press Board Boat!`,
+          spec.accentHex
+        );
+      },
+      sailToIsland: (islandId: IslandId) => {
+        if (boatSim.phase !== 'idle') return;
+        const spec = getIslandSpec(islandId);
+        if (!spec) return;
+        const theme = ISLAND_BOAT_THEMES[islandId];
+
+        if (boatSim.currentZone === islandId) {
+          showToast(`Already at ${spec.name}`, '', '#10B981');
+          return;
+        }
+
+        // On Mainland Port, require paying Port Attendant Sam first to unlock boat access
+        if (boatSim.currentZone === 'beach') {
+          if (purchasedBoatTicketRef.current !== islandId) {
+            soundEngine.playUiClick();
+            attachSpeechBubble(
+              boatSim.attendantRoot,
+              'Port Attendant Sam',
+              `Please pay $${spec.ticketPrice} at my booth first to unlock the ${theme.label}!`,
+              true
+            );
+            setShowIslandPortModal(true);
+            showToast(
+              'Pay Port Attendant First',
+              `Buy the $${spec.ticketPrice} ticket for ${spec.name} to open the boat gate.`,
+              '#F59E0B'
+            );
+            return;
+          }
+        } else if (purchasedBoatTicketRef.current !== islandId) {
+          // Island-to-island charter requires fare
+          if (!isSuperAdminTeacherJanRef.current && eraDollarsRef.current < spec.ticketPrice) {
+            soundEngine.playUiClick();
+            showToast(
+              `Need $${spec.ticketPrice} for ${spec.name}`,
+              `You have $${eraDollarsRef.current}. Sell fish or answer quizzes to earn more.`,
+              '#F59E0B'
+            );
+            return;
+          }
+          if (!isSuperAdminTeacherJanRef.current) {
+            awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
+              source: 'Era Island Port',
+              reason: `Boat ticket to ${spec.name}`
+            });
+          }
+        }
+
         if (activeInteriorBuilding) {
           exitBuildingInterior();
         }
@@ -15457,27 +15621,34 @@ export function EraVerse() {
         playerState.isSitting = false;
         playerState.isCrouching = false;
 
-        if (!isSuperAdminTeacherJanRef.current) {
-          awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
-            source: 'Era Island Port',
-            reason: `Boat ticket to ${spec.name}`
-          });
-        }
+        // Consume ticket when boarding
+        purchasedBoatTicketRef.current = null;
+        setPurchasedBoatTicket(null);
+        setShowIslandPortModal(false);
+
+        const boatKey: BoatKey =
+          boatSim.currentZone === 'beach'
+            ? (`port_${islandId}` as BoatKey)
+            : (`island_${boatSim.currentZone}` as BoatKey);
+        const activeBoat = portAndIslands.boats[boatKey];
+        activeBoat.autoPhase = 'moored';
+
         spatialAudio.playFastTravelWhoosh();
         soundEngine.playGoalCheer();
 
-        const fromIsland = getIslandSpec(boatSim.currentZone);
-        boatSim.startX = fromIsland ? fromIsland.boatDockX : MAINLAND_PORT_SPEC.boatDockX;
-        boatSim.startZ = fromIsland ? fromIsland.boatDockZ : MAINLAND_PORT_SPEC.boatDockZ;
-        boatSim.endX = spec.boatDockX;
-        boatSim.endZ = spec.boatDockZ;
+        boatSim.activeBoatKey = boatKey;
+        boatSim.startX = activeBoat.group.position.x;
+        boatSim.startZ = activeBoat.group.position.z;
+        boatSim.endX = spec.arrivalBoatX;
+        boatSim.endZ = spec.arrivalBoatZ;
         boatSim.targetZone = islandId;
         boatSim.progress = 0;
         boatSim.phase = 'sailing';
-        setBoatRideState({ active: true, destinationName: spec.name });
+        setBoatRideState({ active: true, destinationName: `${spec.name} (${theme.label})` });
       },
       returnToMainlandPort: () => {
         if (boatSim.phase !== 'idle' || boatSim.currentZone === 'beach') return;
+        const currentIslandId = boatSim.currentZone;
         fishingSimState.phase = 'idle';
         fishingSimState.celebrateTimer = 0;
         fishingWorldGroup.visible = false;
@@ -15485,13 +15656,18 @@ export function EraVerse() {
         setActiveCatchCard(null);
         playerState.isSitting = false;
         playerState.isCrouching = false;
+        setShowIslandPortModal(false);
+
+        const returnBoatKey = `island_${currentIslandId}` as BoatKey;
+        const returnBoat = portAndIslands.boats[returnBoatKey];
+        returnBoat.autoPhase = 'moored';
 
         spatialAudio.playFastTravelWhoosh();
-        const fromIsland = getIslandSpec(boatSim.currentZone);
-        boatSim.startX = fromIsland ? fromIsland.boatDockX : portAndIslands.ferryBoat.position.x;
-        boatSim.startZ = fromIsland ? fromIsland.boatDockZ : portAndIslands.ferryBoat.position.z;
-        boatSim.endX = MAINLAND_PORT_SPEC.boatDockX;
-        boatSim.endZ = MAINLAND_PORT_SPEC.boatDockZ;
+        boatSim.activeBoatKey = returnBoatKey;
+        boatSim.startX = returnBoat.group.position.x;
+        boatSim.startZ = returnBoat.group.position.z;
+        boatSim.endX = MAINLAND_PORT_SPEC.returnDropoffBoatX;
+        boatSim.endZ = MAINLAND_PORT_SPEC.returnDropoffBoatZ;
         boatSim.targetZone = 'beach';
         boatSim.progress = 0;
         boatSim.phase = 'sailing';
@@ -15948,15 +16124,66 @@ export function EraVerse() {
             gameActionsRef.current?.boardCableCar(false);
             return;
           }
-          // Check if standing at the Mainland Island Port ticket booth/dock
-          if (
-            boatSim.phase === 'idle' &&
-            boatSim.currentZone === 'beach' &&
-            Math.hypot(playerState.x - MAINLAND_PORT_SPEC.x, playerState.z - 135) < 8.5
-          ) {
-            soundEngine.playUiClick();
-            setShowIslandPortModal(true);
-            return;
+          // Check if standing at the Mainland Island Port (Boat Slips or Port Attendant Sam) or an Island Return Jetty
+          if (boatSim.phase === 'idle') {
+            if (boatSim.currentZone === 'beach') {
+              // Standing on the 3-Slip Marina near one of the 3 colored boats
+              if (
+                playerState.z > 140.5 &&
+                playerState.z < 147.8 &&
+                playerState.x > MAINLAND_PORT_SPEC.marinaMinX - 0.5 &&
+                playerState.x < MAINLAND_PORT_SPEC.marinaMaxX + 0.5
+              ) {
+                let nearestSlip = FISHING_ISLANDS[0];
+                let minSlipDist = Infinity;
+                for (const isl of FISHING_ISLANDS) {
+                  const d = Math.abs(playerState.x - isl.portSlipX);
+                  if (d < minSlipDist) {
+                    minSlipDist = d;
+                    nearestSlip = isl;
+                  }
+                }
+                if (purchasedBoatTicketRef.current === nearestSlip.id) {
+                  gameActionsRef.current?.sailToIsland(nearestSlip.id);
+                } else {
+                  soundEngine.playUiClick();
+                  setShowIslandPortModal(true);
+                }
+                return;
+              }
+              // Standing near the 3D Port Fish Market Stall
+              if (
+                Math.hypot(
+                  playerState.x - PORT_FISH_MARKET_SPEC.x,
+                  playerState.z - PORT_FISH_MARKET_SPEC.interactZ
+                ) < 6.4
+              ) {
+                soundEngine.playUiClick();
+                setFishingModalInitialTab('market');
+                setShowFishingModal(true);
+                return;
+              }
+              // Standing near Port Attendant Sam / Ticket Booth
+              if (
+                Math.hypot(
+                  playerState.x - MAINLAND_PORT_SPEC.attendantX,
+                  playerState.z - MAINLAND_PORT_SPEC.attendantZ
+                ) < 7.2
+              ) {
+                soundEngine.playUiClick();
+                setShowIslandPortModal(true);
+                return;
+              }
+            } else {
+              const activeIsl = getIslandSpec(boatSim.currentZone);
+              if (
+                activeIsl &&
+                Math.hypot(playerState.x - activeIsl.dockX, playerState.z - activeIsl.dockZ) < 6.5
+              ) {
+                gameActionsRef.current?.returnToMainlandPort();
+                return;
+              }
+            }
           }
           // Check if standing at the South Beach, East Beach, or any Fishing Island
           const atBeachFishingZone =
@@ -15970,6 +16197,7 @@ export function EraVerse() {
               gameActionsRef.current?.castFishingPole();
             } else {
               soundEngine.playUiClick();
+              setFishingModalInitialTab('quiz');
               setShowFishingModal(true);
             }
             return;
@@ -16281,6 +16509,9 @@ export function EraVerse() {
       bikeRackId: '' as string,
       nearFishing: false,
       nearPort: false,
+      nearMarket: false,
+      nearAttendant: false,
+      nearSlipIsland: null as IslandId | null,
       cableStation: null as 'base' | 'summit' | null,
       nearTelescope: false,
       benchKey: '' as string,
@@ -16389,7 +16620,19 @@ export function EraVerse() {
             const mat = fb.mesh.material as THREE.MeshBasicMaterial;
             mat.opacity = 0.42 + (waveCycle + 1) * 0.22;
           }
-          portAndIslands.update(elapsed, dt, boatSim.phase === 'sailing');
+          portAndIslands.update(
+            elapsed,
+            dt,
+            boatSim.activeBoatKey,
+            Boolean(purchasedBoatTicketRef.current)
+          );
+        } else if (boatSim.phase === 'sailing') {
+          portAndIslands.update(
+            elapsed,
+            dt,
+            boatSim.activeBoatKey,
+            Boolean(purchasedBoatTicketRef.current)
+          );
         }
 
         if (playerState.x < -30) {
@@ -16517,6 +16760,53 @@ export function EraVerse() {
       if (touchJoystickRef.current.active) {
         moveRight += touchJoystickRef.current.dx;
         moveForward -= touchJoystickRef.current.dy;
+        // Mobile 3-second continuous forward push triggers Fast Running (Sprint)
+        if (-touchJoystickRef.current.dy > 0.45) {
+          touchJoystickRef.current.forwardHoldSec = Math.min(3.2, touchJoystickRef.current.forwardHoldSec + dt);
+          if (touchJoystickRef.current.forwardHoldSec >= 3.0) {
+            touchJoystickRef.current.autoSprint = true;
+          }
+        } else if (-touchJoystickRef.current.dy <= 0.25) {
+          touchJoystickRef.current.forwardHoldSec = 0;
+          touchJoystickRef.current.autoSprint = false;
+        }
+      } else if (touchJoystickRef.current.forwardHoldSec > 0 || touchJoystickRef.current.autoSprint) {
+        touchJoystickRef.current.forwardHoldSec = 0;
+        touchJoystickRef.current.autoSprint = false;
+      }
+
+      // Direct DOM update for mobile 3-second Fast Run indicator (zero React re-renders)
+      const mobileHoldSec = touchJoystickRef.current.forwardHoldSec;
+      const mobileAutoSprint = touchJoystickRef.current.autoSprint;
+      if (joystickThumbRef.current) {
+        joystickThumbRef.current.style.backgroundColor = mobileAutoSprint
+          ? '#fbbf24'
+          : mobileHoldSec > 0.35
+          ? '#38bdf8'
+          : '#0ea5e9';
+      }
+      if (joystickRingRef.current) {
+        joystickRingRef.current.style.borderColor = mobileAutoSprint
+          ? 'rgba(251, 191, 36, 0.95)'
+          : mobileHoldSec > 0.35
+          ? 'rgba(56, 189, 248, 0.75)'
+          : 'rgba(255, 255, 255, 0.25)';
+      }
+      if (joystickSprintBadgeRef.current) {
+        if (mobileAutoSprint) {
+          joystickSprintBadgeRef.current.style.opacity = '1';
+          joystickSprintBadgeRef.current.textContent = '⚡ FAST RUN';
+          joystickSprintBadgeRef.current.style.backgroundColor = 'rgba(251, 191, 36, 0.95)';
+          joystickSprintBadgeRef.current.style.color = '#0f172a';
+        } else if (mobileHoldSec >= 0.6) {
+          const secsLeft = Math.max(1, Math.ceil(3.0 - mobileHoldSec));
+          joystickSprintBadgeRef.current.style.opacity = '1';
+          joystickSprintBadgeRef.current.textContent = `Hold ${secsLeft}s`;
+          joystickSprintBadgeRef.current.style.backgroundColor = 'rgba(15, 23, 42, 0.88)';
+          joystickSprintBadgeRef.current.style.color = '#7dd3fc';
+        } else {
+          joystickSprintBadgeRef.current.style.opacity = '0';
+        }
       }
 
       const inputMag = Math.min(1, Math.hypot(moveForward, moveRight));
@@ -16551,7 +16841,8 @@ export function EraVerse() {
           : effectiveVehicle === 'skateboard'
           ? 1.35
           : 1.0;
-      const baseSpeed = (playerState.isCrouching ? 5.6 : playerState.sprinting ? 15.2 : 10.2) * vehicleBoost;
+      const isSprintingNow = playerState.sprinting || mobileAutoSprint;
+      const baseSpeed = (playerState.isCrouching ? 5.6 : isSprintingNow ? 16.4 : 10.2) * vehicleBoost;
 
       if (isMoving && !playerState.isSitting) {
         const fwdX = -Math.sin(camState.yaw);
@@ -16738,7 +17029,8 @@ export function EraVerse() {
             const specialRigs = [
               pickleOpponentRig.root.position,
               footballKeeperRig.root.position,
-              allyKeeperRig.root.position
+              allyKeeperRig.root.position,
+              boatSim.attendantRoot.position
             ];
             for (const sp of specialRigs) {
               const dSq = (tx - sp.x) * (tx - sp.x) + (tz - sp.z) * (tz - sp.z);
@@ -16750,6 +17042,34 @@ export function EraVerse() {
 
           if (!blockedX && checkExteriorPersonHit(nextX, playerState.z)) blockedX = true;
           if (!blockedZ && checkExteriorPersonHit(playerState.x, nextZ)) blockedZ = true;
+
+          // Physical Port Boarding Gate at Z = 138.8 — locked until player pays Port Attendant Sam for a boat ticket
+          if (
+            !blockedZ &&
+            !purchasedBoatTicketRef.current &&
+            boatSim.currentZone === 'beach' &&
+            playerState.x > -26.0 &&
+            playerState.x < -14.0 &&
+            playerState.z <= MAINLAND_PORT_SPEC.gateZ &&
+            nextZ > MAINLAND_PORT_SPEC.gateZ - 0.55
+          ) {
+            blockedZ = true;
+            if (boatSim.gateWarnTimer <= 0) {
+              boatSim.gateWarnTimer = 3.2;
+              soundEngine.playUiClick();
+              attachSpeechBubble(
+                boatSim.attendantRoot,
+                'Port Attendant Sam',
+                'Gate locked! Pay at my booth ($20, $50, or $100) to unlock access to the 3 island boats!',
+                true
+              );
+              showToast(
+                'Boat Gate Locked 🔒',
+                'Talk to Port Attendant Sam (E) to pay for a boat ticket & open the gate.',
+                '#F59E0B'
+              );
+            }
+          }
 
           if (!blockedX) playerState.x = Math.max(-158, Math.min(161, nextX));
           if (!blockedZ) playerState.z = Math.max(-142, Math.min(170, nextZ));
@@ -17722,11 +18042,172 @@ export function EraVerse() {
           cableCarSim.playerGondola.rotation.z = Math.sin(elapsed * 1.5) * 0.012;
         }
 
-        // Vertical Jump & Multi-Elevation Ground Floor Physics (Y = 72.0 on Summit Deck, Y = 0 on Campus)
+        // Animate 3D Port Attendant Sam at the Mainland Island Port Booth (-21.0, 0.4, 131.8)
+        if (boatSim.gateWarnTimer > 0) {
+          boatSim.gateWarnTimer = Math.max(0, boatSim.gateWarnTimer - dt);
+        }
+        if (boatSim.attendantRig && boatSim.attendantRoot && playerState.z > 75 && playerState.y < 15) {
+          const distToSam = Math.hypot(
+            playerState.x - MAINLAND_PORT_SPEC.attendantX,
+            playerState.z - MAINLAND_PORT_SPEC.attendantZ
+          );
+          boatSim.attendantRig.hipsGroup.position.y =
+            boatSim.attendantRig.defaultHipsY + Math.sin(elapsed * 3.0) * 0.03;
+
+          if (distToSam < 18.0 && boatSim.currentZone === 'beach') {
+            const targetAngle = Math.atan2(
+              playerState.x - MAINLAND_PORT_SPEC.attendantX,
+              playerState.z - MAINLAND_PORT_SPEC.attendantZ
+            );
+            boatSim.attendantRoot.rotation.y = THREE.MathUtils.damp(
+              boatSim.attendantRoot.rotation.y,
+              targetAngle,
+              6,
+              dt
+            );
+            boatSim.attendantRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.attendantRig.rightArm.rotation.x,
+              -2.25 + Math.sin(elapsed * 7.8) * 0.22,
+              8,
+              dt
+            );
+            boatSim.attendantRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              boatSim.attendantRig.rightArm.rotation.z,
+              -0.32 + Math.sin(elapsed * 10.5) * 0.25,
+              8,
+              dt
+            );
+            boatSim.attendantRig.leftArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.attendantRig.leftArm.rotation.x,
+              -0.48 + Math.cos(elapsed * 3.8) * 0.14,
+              8,
+              dt
+            );
+
+            boatSim.attendantSpeechTimer -= dt;
+            if (boatSim.attendantSpeechTimer <= 0 && boatSim.phase === 'idle') {
+              const samLines = purchasedBoatTicketRef.current
+                ? [
+                    `Gate is open! Walk past to board your ${ISLAND_BOAT_THEMES[purchasedBoatTicketRef.current].label}!`,
+                    'Your boat captain is ready at the colored slip — press E at the dock to depart!'
+                  ]
+                : [
+                    'Ahoy! Pay me for a boat ticket ($20 Coral, $50 Emerald, $100 Golden) to open the boat gate!',
+                    'Each island has its own colored boat & captain — and every boat returns automatically!',
+                    'Press E near my booth to pick your island boat and catch rare fish up to $100!'
+                  ];
+              attachSpeechBubble(
+                boatSim.attendantRoot,
+                'Port Attendant Sam',
+                samLines[boatSim.attendantLineIdx % samLines.length],
+                false
+              );
+              boatSim.attendantLineIdx++;
+              boatSim.attendantSpeechTimer = 9.0;
+            }
+          } else {
+            boatSim.attendantRoot.rotation.y = THREE.MathUtils.damp(
+              boatSim.attendantRoot.rotation.y,
+              Math.PI * 0.72,
+              4,
+              dt
+            );
+            boatSim.attendantRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.attendantRig.rightArm.rotation.x,
+              0,
+              6,
+              dt
+            );
+            boatSim.attendantRig.rightArm.rotation.z = THREE.MathUtils.damp(
+              boatSim.attendantRig.rightArm.rotation.z,
+              -0.08,
+              6,
+              dt
+            );
+            boatSim.attendantRig.leftArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.attendantRig.leftArm.rotation.x,
+              0,
+              6,
+              dt
+            );
+          }
+        }
+
+        // Animate 3D Fish Market Vendor Kai behind the Port Fish Market stall (-9.2, 0.24, 125.3)
+        if (boatSim.marketVendorRig && boatSim.marketVendorRoot && playerState.z > 80 && playerState.y < 15) {
+          const distToKai = Math.hypot(
+            playerState.x - PORT_FISH_MARKET_SPEC.vendorX,
+            playerState.z - PORT_FISH_MARKET_SPEC.vendorZ
+          );
+          boatSim.marketVendorRig.hipsGroup.position.y =
+            boatSim.marketVendorRig.defaultHipsY + Math.sin(elapsed * 3.1 + 1.2) * 0.025;
+
+          if (distToKai < 14.0 && boatSim.currentZone === 'beach') {
+            const targetAngle = Math.atan2(
+              playerState.x - PORT_FISH_MARKET_SPEC.vendorX,
+              playerState.z - PORT_FISH_MARKET_SPEC.vendorZ
+            );
+            boatSim.marketVendorRoot.rotation.y = THREE.MathUtils.damp(
+              boatSim.marketVendorRoot.rotation.y,
+              targetAngle,
+              6,
+              dt
+            );
+            boatSim.marketVendorRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.marketVendorRig.rightArm.rotation.x,
+              -2.0 + Math.sin(elapsed * 7.2) * 0.2,
+              8,
+              dt
+            );
+            boatSim.marketSpeechTimer -= dt;
+            if (boatSim.marketSpeechTimer <= 0 && boatSim.phase === 'idle') {
+              const basketCount = caughtFishBasketRef.current.length;
+              attachSpeechBubble(
+                boatSim.marketVendorRoot,
+                'Market Vendor Kai',
+                basketCount > 0
+                  ? `Welcome! Exchange your ${basketCount} fish here for Era Dollars ($)!`
+                  : 'Port Fish Market! Bring Beach ($1) or Island ($3–$100) fish here to sell!',
+                false
+              );
+              boatSim.marketSpeechTimer = 9.5;
+            }
+          } else {
+            boatSim.marketVendorRoot.rotation.y = THREE.MathUtils.damp(
+              boatSim.marketVendorRoot.rotation.y,
+              Math.PI,
+              4,
+              dt
+            );
+            boatSim.marketVendorRig.rightArm.rotation.x = THREE.MathUtils.damp(
+              boatSim.marketVendorRig.rightArm.rotation.x,
+              0,
+              6,
+              dt
+            );
+          }
+        }
+
+        // Vertical Jump & Multi-Elevation Ground Floor Physics (Y = 72.0 on Summit Deck, Y = 0.4 on Mainland Port Deck, Y = 0 on Campus)
+        const isOnMainlandPortDeck =
+          !activeInteriorBuilding &&
+          boatSim.currentZone === 'beach' &&
+          playerState.y < 15 &&
+          ((playerState.x >= MAINLAND_PORT_SPEC.x - MAINLAND_PORT_SPEC.dockHalfWidth - 0.2 &&
+            playerState.x <= MAINLAND_PORT_SPEC.x + MAINLAND_PORT_SPEC.dockHalfWidth + 0.2 &&
+            playerState.z >= MAINLAND_PORT_SPEC.dockStartZ &&
+            playerState.z <= MAINLAND_PORT_SPEC.marinaStartZ) ||
+            (playerState.x >= MAINLAND_PORT_SPEC.marinaMinX - 0.2 &&
+              playerState.x <= MAINLAND_PORT_SPEC.marinaMaxX + 0.2 &&
+              playerState.z >= MAINLAND_PORT_SPEC.marinaStartZ &&
+              playerState.z <= MAINLAND_PORT_SPEC.marinaEndZ));
+
         const activeGroundFloorY =
           !activeInteriorBuilding && (cableCarSim.isAtSummit || (playerState.x < -168 && playerState.y > 40))
             ? 72.0
-            : 0;
+            : isOnMainlandPortDeck
+              ? 0.4
+              : 0;
 
         if (playerState.isSitting) {
           playerState.y = activeGroundFloorY;
@@ -17744,8 +18225,9 @@ export function EraVerse() {
         }
       }
 
-      // Animate 3D Ferry Boat Sailing between Mainland Port & Fishing Islands
-      if (boatSim.phase === 'sailing') {
+      // Animate Active Color-Coded Boat Sailing between Mainland Port & Fishing Islands (with 3D Boat Driver at the helm!)
+      if (boatSim.phase === 'sailing' && boatSim.activeBoatKey) {
+        const sailingBoat = portAndIslands.boats[boatSim.activeBoatKey];
         boatSim.progress = Math.min(1, boatSim.progress + dt / boatSim.duration);
         const t = boatSim.progress;
         const ease = t * t * (3 - 2 * t);
@@ -17756,14 +18238,14 @@ export function EraVerse() {
         const heading = Math.atan2(dx, dz);
         const bobY = 0.1 + Math.sin(elapsed * 5.2) * 0.12;
 
-        portAndIslands.ferryBoat.position.set(curX, bobY, curZ);
-        portAndIslands.ferryBoat.rotation.y = heading;
-        portAndIslands.ferryBoat.rotation.z = Math.sin(elapsed * 3.8) * 0.055;
-        portAndIslands.ferryBoat.rotation.x = -0.05 + Math.cos(elapsed * 4.2) * 0.035;
+        sailingBoat.group.position.set(curX, bobY, curZ);
+        sailingBoat.group.rotation.y = heading;
+        sailingBoat.group.rotation.z = Math.sin(elapsed * 3.8) * 0.055;
+        sailingBoat.group.rotation.x = -0.05 + Math.cos(elapsed * 4.2) * 0.035;
 
-        // Seat player securely on the aft deck of the moving ferry boat
-        playerState.x = curX - Math.sin(heading) * 1.45;
-        playerState.z = curZ - Math.cos(heading) * 1.45;
+        // Seat player comfortably on the aft passenger bench behind the 3D Boat Driver
+        playerState.x = curX - Math.sin(heading) * 1.55;
+        playerState.z = curZ - Math.cos(heading) * 1.55;
         playerState.y = bobY + 1.15;
         playerState.vy = 0;
         playerState.rotY = heading;
@@ -17772,12 +18254,16 @@ export function EraVerse() {
         playerRig.rightLeg.rotation.x = -0.95;
 
         if (boatSim.progress >= 1) {
+          const finishedBoatKey = boatSim.activeBoatKey;
           boatSim.phase = 'idle';
+          boatSim.activeBoatKey = null;
           boatSim.currentZone = boatSim.targetZone;
-          portAndIslands.ferryBoat.rotation.set(0, 0, 0);
           activeFishingZoneRef.current = boatSim.targetZone;
           setActiveFishingZone(boatSim.targetZone);
           setBoatRideState({ active: false, destinationName: '' });
+
+          // Immediately trigger the captain to turn around & automatically sail the boat back to its home slip/jetty!
+          portAndIslands.startBoatAutoReturn(finishedBoatKey);
 
           const arrivedIsland = getIslandSpec(boatSim.targetZone);
           if (arrivedIsland) {
@@ -17788,16 +18274,20 @@ export function EraVerse() {
             camState.yaw = Math.PI;
             showToast(
               `Arrived at ${arrivedIsland.name} ${arrivedIsland.emoji}`,
-              `Catch fish up to $${arrivedIsland.maxFishPrice}!`,
+              `Your boat is returning to Port automatically. Catch fish up to $${arrivedIsland.maxFishPrice}!`,
               arrivedIsland.accentHex
             );
           } else {
             playerState.x = MAINLAND_PORT_SPEC.playerSpawnX;
             playerState.z = MAINLAND_PORT_SPEC.playerSpawnZ;
-            playerState.y = 0.2;
+            playerState.y = 0.4;
             playerState.rotY = Math.PI;
             camState.yaw = 0;
-            showToast('Returned to Mainland Port ⚓', '', '#0EA5E9');
+            showToast(
+              'Returned to Mainland Port ⚓',
+              'The island boat is automatically heading back to its island jetty!',
+              '#0EA5E9'
+            );
           }
         }
       }
@@ -19331,12 +19821,64 @@ export function EraVerse() {
         }
 
         const activeIslForPort = getIslandSpec(boatSim.currentZone);
+        const isNearAttendant =
+          boatSim.phase === 'idle' &&
+          boatSim.currentZone === 'beach' &&
+          playerState.y < 15 &&
+          Math.hypot(
+            playerState.x - MAINLAND_PORT_SPEC.attendantX,
+            playerState.z - MAINLAND_PORT_SPEC.attendantZ
+          ) < 7.5;
+        if (isNearAttendant !== hudSyncCache.nearAttendant) {
+          hudSyncCache.nearAttendant = isNearAttendant;
+          setNearPortAttendant(isNearAttendant);
+        }
+
+        let detectedSlipIsland: IslandId | null = null;
+        if (
+          boatSim.phase === 'idle' &&
+          boatSim.currentZone === 'beach' &&
+          playerState.y < 15 &&
+          playerState.z > 140.5 &&
+          playerState.z < 147.8 &&
+          playerState.x > MAINLAND_PORT_SPEC.marinaMinX - 0.5 &&
+          playerState.x < MAINLAND_PORT_SPEC.marinaMaxX + 0.5
+        ) {
+          let bestDist = Infinity;
+          for (const isl of FISHING_ISLANDS) {
+            const d = Math.abs(playerState.x - isl.portSlipX);
+            if (d < 4.2 && d < bestDist) {
+              bestDist = d;
+              detectedSlipIsland = isl.id;
+            }
+          }
+        }
+        if (detectedSlipIsland !== hudSyncCache.nearSlipIsland) {
+          hudSyncCache.nearSlipIsland = detectedSlipIsland;
+          setNearBoatSlipIsland(detectedSlipIsland);
+        }
+
+        const isNearPortMarket =
+          boatSim.phase === 'idle' &&
+          boatSim.currentZone === 'beach' &&
+          playerState.y < 15 &&
+          Math.hypot(
+            playerState.x - PORT_FISH_MARKET_SPEC.x,
+            playerState.z - PORT_FISH_MARKET_SPEC.interactZ
+          ) < 6.6;
+        if (isNearPortMarket !== hudSyncCache.nearMarket) {
+          hudSyncCache.nearMarket = isNearPortMarket;
+          setNearFishMarket(isNearPortMarket);
+        }
+
         const isNearPortDock =
           boatSim.phase === 'idle' &&
           playerState.y < 15 &&
           (activeIslForPort
             ? Math.hypot(playerState.x - activeIslForPort.dockX, playerState.z - activeIslForPort.dockZ) < 6.8
-            : Math.hypot(playerState.x - MAINLAND_PORT_SPEC.x, playerState.z - 135) < 11.5);
+            : isNearAttendant ||
+              detectedSlipIsland !== null ||
+              Math.hypot(playerState.x - MAINLAND_PORT_SPEC.x, playerState.z - 137) < 12.5);
         if (isNearPortDock !== hudSyncCache.nearPort) {
           hudSyncCache.nearPort = isNearPortDock;
           setNearIslandPort(isNearPortDock);
@@ -19836,6 +20378,28 @@ export function EraVerse() {
             </div>
           </div>
 
+          {/* Prominent Upper Bait Counter — Always Visible on Mobile & Desktop right beside Wallet */}
+          {!insideBuilding && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setFishingModalInitialTab('quiz');
+                setShowFishingModal(true);
+              }}
+              className={`min-h-[40px] sm:min-h-[44px] flex items-center gap-1.5 font-extrabold text-xs px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                fishingBaitCount > 0
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-200'
+                  : 'bg-slate-950/95 hover:bg-cyan-950/95 text-cyan-200 border-cyan-400/45'
+              }`}
+              title="Bait Count — 1 Question = 1 Bait"
+            >
+              <span className="text-sm leading-none">🪱</span>
+              <span className="tabular-nums font-black">{fishingBaitCount}</span>
+              <span className="hidden sm:inline">Bait</span>
+            </button>
+          )}
+
           {/* Mobile Quick Quests & Map Triggers */}
           <button
             type="button"
@@ -19894,27 +20458,6 @@ export function EraVerse() {
             >
               <ShoppingBag className="w-4 h-4 text-amber-200 shrink-0" />
               <span>EraSHOP</span>
-            </button>
-          )}
-
-          {/* East Beach Fishing Club Button */}
-          {!insideBuilding && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setShowFishingModal(true);
-              }}
-              className={`min-h-[44px] flex items-center gap-1.5 font-extrabold text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                nearFishingZone
-                  ? 'bg-cyan-500 text-slate-950 border-amber-300'
-                  : 'bg-slate-950/95 hover:bg-cyan-950/95 text-cyan-200 border-cyan-400/35'
-              }`}
-              title="East Beach Fishing Lagoon — Answer Course Questions for Bait & Catch $1–$10 Fish!"
-            >
-              <span className="text-sm sm:text-base leading-none">🎣</span>
-              <span className="hidden sm:inline">Fishing ({fishingBaitCount} 🪱)</span>
-              <span className="sm:hidden tabular-nums">{fishingBaitCount} 🪱</span>
             </button>
           )}
 
@@ -20658,15 +21201,8 @@ export function EraVerse() {
             }
             touchJoystickRef.current.dx = dx / maxR;
             touchJoystickRef.current.dy = dy / maxR;
-            const isSprint = dist > maxR * 0.8;
             if (joystickThumbRef.current) {
               joystickThumbRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-              joystickThumbRef.current.style.backgroundColor = isSprint ? '#fbbf24' : '#0ea5e9';
-            }
-            if (joystickRingRef.current) {
-              joystickRingRef.current.style.borderColor = isSprint
-                ? 'rgba(251, 191, 36, 0.95)'
-                : 'rgba(255, 255, 255, 0.25)';
             }
           }}
           onPointerUp={(e) => {
@@ -20674,18 +21210,25 @@ export function EraVerse() {
             touchJoystickRef.current.active = false;
             touchJoystickRef.current.dx = 0;
             touchJoystickRef.current.dy = 0;
+            touchJoystickRef.current.forwardHoldSec = 0;
+            touchJoystickRef.current.autoSprint = false;
             if (joystickThumbRef.current) {
               joystickThumbRef.current.style.transform = 'translate3d(0px, 0px, 0)';
               joystickThumbRef.current.style.backgroundColor = '#0ea5e9';
             }
             if (joystickRingRef.current) {
               joystickRingRef.current.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+            }
+            if (joystickSprintBadgeRef.current) {
+              joystickSprintBadgeRef.current.style.opacity = '0';
             }
           }}
           onPointerCancel={() => {
             touchJoystickRef.current.active = false;
             touchJoystickRef.current.dx = 0;
             touchJoystickRef.current.dy = 0;
+            touchJoystickRef.current.forwardHoldSec = 0;
+            touchJoystickRef.current.autoSprint = false;
             if (joystickThumbRef.current) {
               joystickThumbRef.current.style.transform = 'translate3d(0px, 0px, 0)';
               joystickThumbRef.current.style.backgroundColor = '#0ea5e9';
@@ -20693,8 +21236,18 @@ export function EraVerse() {
             if (joystickRingRef.current) {
               joystickRingRef.current.style.borderColor = 'rgba(255, 255, 255, 0.25)';
             }
+            if (joystickSprintBadgeRef.current) {
+              joystickSprintBadgeRef.current.style.opacity = '0';
+            }
           }}
         >
+          <div
+            ref={joystickSprintBadgeRef}
+            style={{ opacity: 0 }}
+            className="absolute -top-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[10px] font-black tracking-wide whitespace-nowrap pointer-events-none transition-opacity shadow-md"
+          >
+            ⚡ FAST RUN
+          </div>
           <div className="absolute inset-2 rounded-full border border-dashed border-white/15 pointer-events-none" />
           <div
             ref={joystickThumbRef}
@@ -21208,211 +21761,182 @@ export function EraVerse() {
         </div>
       )}
 
-      {(nearFishingZone || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
+      {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || activeCatchCard || caughtFishBasket.length > 0) &&
         !boatRideState.active &&
         !nearBuildingPrompt &&
         !insideBuilding &&
         !showSettingsModal &&
         !showChatModal && (
           <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
-            {/* Compact Catch Result Card */}
+            {/* Ultra-Clean Caught Fish Display (Kind + Value Only) */}
             {activeCatchCard && (
               <div
-                className={`pointer-events-auto rounded-2xl px-3.5 py-2.5 shadow-2xl border flex items-center gap-3 transition-all max-w-sm w-full bg-slate-950/95 text-white ${
+                className={`pointer-events-auto rounded-2xl px-3.5 py-2 shadow-2xl border flex items-center gap-2.5 bg-slate-950/95 text-white ${
                   activeCatchCard.isTrash || activeCatchCard.price <= 0
                     ? 'border-rose-500/60'
                     : 'border-emerald-400/60'
                 }`}
               >
-                <div
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center text-2xl shrink-0 border ${
+                <span className="text-2xl leading-none">{activeCatchCard.emoji}</span>
+                <span className="text-sm font-extrabold text-white whitespace-nowrap">
+                  {activeCatchCard.name}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-lg font-black text-xs tabular-nums whitespace-nowrap ${
                     activeCatchCard.isTrash || activeCatchCard.price <= 0
-                      ? 'bg-rose-950/70 border-rose-500/40'
-                      : 'bg-emerald-950/70 border-emerald-400/40'
+                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                   }`}
                 >
-                  {activeCatchCard.emoji}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                        activeCatchCard.isTrash || activeCatchCard.price <= 0
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
-                      }`}
-                    >
-                      {activeCatchCard.isTrash || activeCatchCard.price <= 0
-                        ? 'Trash'
-                        : activeCatchCard.rarity}
-                    </span>
-                    {activeCatchCard.xpReward > 0 && (
-                      <span className="text-[10px] font-bold text-amber-300">
-                        +{activeCatchCard.xpReward} XP
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-sm font-extrabold text-white truncate mt-0.5">
-                    {activeCatchCard.name}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {activeCatchCard.isTrash || activeCatchCard.price <= 0 ? (
-                    <span className="px-2.5 py-1 rounded-lg font-extrabold text-xs bg-rose-500/20 text-rose-200 border border-rose-500/40">
-                      $0
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const idx = caughtFishBasket.findIndex((f) => f.id === activeCatchCard.id);
-                        if (idx >= 0) {
-                          sellSingleFishFromBasket(idx);
-                        } else {
-                          soundEngine.playGoalCheer();
-                          awardPlayerCurrency(activeCatchCard.price, 0, activeCatchCard.xpReward || 10, {
-                            source: 'Era Fish Market',
-                            reason: `Sold ${activeCatchCard.name}`
-                          });
-                          showToast(
-                            `Sold ${activeCatchCard.emoji} ${activeCatchCard.name} (+$${activeCatchCard.price})`,
-                            '',
-                            '#10B981'
-                          );
-                          setActiveCatchCard(null);
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-lg font-extrabold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Sell +${activeCatchCard.price}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveCatchCard(null)}
-                    aria-label="Dismiss"
-                    className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
+                  ${activeCatchCard.isTrash ? 0 : activeCatchCard.price}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveCatchCard(null)}
+                  aria-label="Close"
+                  className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
               </div>
             )}
 
-            {/* Main Beach / Island Fishing Control Bar */}
-            {(nearFishingZone || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (() => {
+            {/* Minimal Fishing Control Bar: Get Bait · Cast · Fish Caught · Port/Market */}
+            {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || caughtFishBasket.length > 0) && (() => {
               const basketTotal = caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0);
               const zoneLabel = getZoneDisplayName(activeFishingZone);
               return (
-                <div className="bg-slate-950/95 border border-teal-400/35 rounded-2xl px-3.5 py-2.5 text-white shadow-2xl flex flex-col gap-2 pointer-events-auto max-w-[min(95vw,44rem)]">
-                  <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2">
-                    <div className="flex items-center gap-2 pr-1">
-                      <span className="text-lg">🎣</span>
-                      <span className="text-xs font-extrabold text-white whitespace-nowrap">{zoneLabel}</span>
-                      <span className="px-2 py-0.5 rounded-lg bg-teal-500/20 border border-teal-400/30 text-teal-200 text-[11px] font-extrabold tabular-nums whitespace-nowrap">
-                        🪱 {fishingBaitCount}
-                      </span>
-                      {lastCaughtFish && (
-                        <span
-                          className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-bold truncate max-w-[140px] ${
-                            lastCaughtFish.isTrash || lastCaughtFish.price <= 0
-                              ? 'text-rose-300'
-                              : 'text-emerald-300'
-                          }`}
-                        >
-                          <span>{lastCaughtFish.emoji}</span>
-                          <span className="truncate">{lastCaughtFish.name}</span>
-                        </span>
-                      )}
-                    </div>
+                <div className="bg-slate-950/95 border border-teal-400/35 rounded-2xl px-3 py-2 text-white shadow-2xl flex flex-col gap-1.5 pointer-events-auto max-w-[min(95vw,42rem)]">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="text-xs font-extrabold text-slate-200 px-1.5 whitespace-nowrap">
+                      {zoneLabel}
+                    </span>
 
-                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                      {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
-                        <button
-                          type="button"
-                          onClick={() => gameActionsRef.current?.reelInFish()}
-                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer animate-bounce whitespace-nowrap"
-                        >
-                          Reel In (E)
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={fishingPhase !== 'idle'}
-                          onClick={() => gameActionsRef.current?.castFishingPole()}
-                          className="bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {fishingBaitCount > 0 ? '🎣 Cast' : 'Get Bait'}
-                        </button>
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setFishingModalInitialTab('quiz');
+                        setShowFishingModal(true);
+                      }}
+                      className="bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Get Bait
+                    </button>
 
-                      {caughtFishBasket.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={sellAllFishFromBasket}
-                          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                        >
-                          {basketTotal > 0 ? `Sell +$${basketTotal}` : 'Clear ($0)'}
-                        </button>
-                      )}
-
+                    {fishingPhase === 'bite_ready' || fishingPhase === 'bobbing' ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          setShowIslandPortModal(true);
-                        }}
-                        className={`font-bold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
-                          nearIslandPort
-                            ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold'
-                            : 'bg-sky-600/90 hover:bg-sky-500 text-white'
-                        }`}
+                        onClick={() => gameActionsRef.current?.reelInFish()}
+                        className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer animate-bounce whitespace-nowrap"
                       >
-                        {activeFishingZone === 'beach' ? '⛵ Islands' : '⛵ Port'}
+                        Reel In
                       </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={fishingPhase !== 'idle' || fishingBaitCount <= 0}
+                        onClick={() => gameActionsRef.current?.castFishingPole()}
+                        className="bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        🎣 Cast
+                      </button>
+                    )}
 
+                    {nearFishMarket ? (
                       <button
                         type="button"
                         onClick={() => {
                           soundEngine.playUiClick();
+                          setFishingModalInitialTab('market');
                           setShowFishingModal(true);
                         }}
-                        className="bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
                       >
-                        Quiz & Market
+                        {basketTotal > 0 ? `🐟 Sell Fish (+$${basketTotal}) (E)` : '🐟 Fish Market (E)'}
                       </button>
-                    </div>
+                    ) : caughtFishBasket.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setFishingModalInitialTab('market');
+                          setShowFishingModal(true);
+                        }}
+                        className="bg-slate-800 hover:bg-slate-700 border border-emerald-400/35 text-emerald-200 font-bold text-xs px-2.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                      >
+                        🐟 {caughtFishBasket.length} · ${basketTotal}
+                      </button>
+                    ) : null}
+
+                    {activeFishingZone === 'beach' ? (
+                      purchasedBoatTicket && (nearBoatSlipIsland === purchasedBoatTicket || nearIslandPort) ? (
+                        <button
+                          type="button"
+                          onClick={() => gameActionsRef.current?.sailToIsland(purchasedBoatTicket)}
+                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          ⛵ Board{nearBoatSlipIsland === purchasedBoatTicket ? ' (E)' : ''}
+                        </button>
+                      ) : nearPortAttendant || nearIslandPort ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setShowIslandPortModal(true);
+                          }}
+                          className="bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          ⚓ Port{nearPortAttendant ? ' (E)' : ''}
+                        </button>
+                      ) : null
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => gameActionsRef.current?.returnToMainlandPort()}
+                        className={`font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
+                          nearIslandPort
+                            ? 'bg-sky-400 hover:bg-sky-300 text-slate-950'
+                            : 'bg-sky-600 hover:bg-sky-500 text-white'
+                        }`}
+                      >
+                        ⛵ Return{nearIslandPort ? ' (E)' : ''}
+                      </button>
+                    )}
                   </div>
 
-                  {/* Compact Unsold Basket Strip */}
+                  {/* Caught Fish Strip (Shows Kind + Exact Value) */}
                   {caughtFishBasket.length > 0 && (
                     <div className="pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
-                        Basket
-                      </span>
                       {caughtFishBasket.map((item, idx) => {
                         const isTrash = item.isTrash || item.price <= 0;
                         return (
                           <button
                             key={`${item.id}-${idx}`}
                             type="button"
-                            onClick={() => sellSingleFishFromBasket(idx)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
+                            onClick={() => {
+                              if (nearFishMarket) {
+                                sellSingleFishFromBasket(idx);
+                              } else {
+                                soundEngine.playUiClick();
+                                setFishingModalInitialTab('market');
+                                setShowFishingModal(true);
+                              }
+                            }}
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
                               isTrash
-                                ? 'bg-rose-950/70 hover:bg-rose-900 border-rose-500/40 text-rose-200'
-                                : 'bg-emerald-950/70 hover:bg-emerald-800 border-emerald-500/40 text-emerald-200'
+                                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
+                                : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
                             }`}
                           >
                             <span>{item.emoji}</span>
                             <span>{item.name}</span>
                             <span
-                              className={`px-1 rounded font-extrabold ${
+                              className={`px-1 rounded font-extrabold tabular-nums ${
                                 isTrash ? 'bg-rose-500/30 text-rose-200' : 'bg-emerald-500 text-slate-950'
                               }`}
                             >
-                              {isTrash ? '$0' : `+$${item.price}`}
+                              ${isTrash ? 0 : item.price}
                             </span>
                           </button>
                         );
@@ -22227,6 +22751,11 @@ export function EraVerse() {
         onSellFish={sellSingleFishFromBasket}
         onSellAllFish={sellAllFishFromBasket}
         activeFishingZone={activeFishingZone}
+        initialTab={fishingModalInitialTab}
+        canSellAtMarket={nearFishMarket}
+        onGoToFishMarket={() => {
+          gameActionsRef.current?.fastTravelToLandmark('fish_market');
+        }}
         onOpenPortModal={() => {
           soundEngine.playUiClick();
           setShowIslandPortModal(true);
@@ -22243,16 +22772,17 @@ export function EraVerse() {
         }}
         onEarnDollars={(dollarsWon, xpWon, reason) => {
           soundEngine.playGoalCheer();
-          awardPlayerCurrency(dollarsWon, 0, xpWon, {
-            source: 'Era Fishing Club Quiz',
-            reason
-          });
+          if (dollarsWon > 0) {
+            awardPlayerCurrency(dollarsWon, 0, xpWon, {
+              source: 'Era Fishing Club Quiz',
+              reason
+            });
+            showToast(`+$${dollarsWon} & +${xpWon} XP`, reason, '#10B981');
+          } else {
+            setXp((prev) => prev + xpWon);
+            showToast('+1 🪱 Bait', '', '#10B981');
+          }
           updateQuestProgressByKind('campus_life', 1, 'fishing_quiz');
-          showToast(
-            `+$${dollarsWon} Era Dollars & +${xpWon} XP!`,
-            reason,
-            '#10B981'
-          );
         }}
       />
 
@@ -22263,7 +22793,9 @@ export function EraVerse() {
         isAdmin={isSuperAdminTeacherJan}
         activeFishingZone={activeFishingZone}
         isBoatSailing={boatRideState.active}
-        onSailToIsland={(islandId) => gameActionsRef.current?.sailToIsland(islandId)}
+        purchasedBoatTicket={purchasedBoatTicket}
+        onBuyBoatTicket={(islandId) => gameActionsRef.current?.buyBoatTicket(islandId)}
+        onBoardBoatToIsland={(islandId) => gameActionsRef.current?.sailToIsland(islandId)}
         onReturnToMainlandPort={() => gameActionsRef.current?.returnToMainlandPort()}
       />
 

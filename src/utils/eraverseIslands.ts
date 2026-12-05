@@ -2,6 +2,61 @@ import * as THREE from 'three';
 
 export type FishingZoneId = 'beach' | 'coral_cove' | 'emerald_atoll' | 'golden_reef';
 export type IslandId = 'coral_cove' | 'emerald_atoll' | 'golden_reef';
+export type BoatKey =
+  | 'port_coral_cove'
+  | 'port_emerald_atoll'
+  | 'port_golden_reef'
+  | 'island_coral_cove'
+  | 'island_emerald_atoll'
+  | 'island_golden_reef';
+
+export interface IslandBoatColorTheme {
+  label: string;
+  hullHex: number;
+  stripeHex: number;
+  roofHex: number;
+  accentHex: number;
+  signBg: string;
+  signBorder: string;
+  swatchClass: string;
+  boatColorName: string;
+}
+
+export const ISLAND_BOAT_THEMES: Record<IslandId, IslandBoatColorTheme> = {
+  coral_cove: {
+    label: 'Coral Ferry',
+    hullHex: 0x0891b2,
+    stripeHex: 0xfb7185,
+    roofHex: 0xf43f5e,
+    accentHex: 0x67e8f9,
+    signBg: '#0e7490',
+    signBorder: '#fb7185',
+    swatchClass: 'bg-cyan-500 border-rose-300',
+    boatColorName: 'Coral & Turquoise'
+  },
+  emerald_atoll: {
+    label: 'Emerald Cruiser',
+    hullHex: 0x065f46,
+    stripeHex: 0x34d399,
+    roofHex: 0x10b981,
+    accentHex: 0xa7f3d0,
+    signBg: '#065f46',
+    signBorder: '#34d399',
+    swatchClass: 'bg-emerald-500 border-emerald-200',
+    boatColorName: 'Emerald & Mint'
+  },
+  golden_reef: {
+    label: 'Royal Gold Yacht',
+    hullHex: 0x1e1b4b,
+    stripeHex: 0xf59e0b,
+    roofHex: 0xd97706,
+    accentHex: 0xfde047,
+    signBg: '#78350f',
+    signBorder: '#fbbf24',
+    swatchClass: 'bg-amber-400 border-indigo-900',
+    boatColorName: 'Royal Navy & Gold'
+  }
+};
 
 export interface IslandSpec {
   id: IslandId;
@@ -17,9 +72,16 @@ export interface IslandSpec {
   centerZ: number;
   walkRadius: number;
   dockX: number;
-  dockZ: number; // Where player spawns on the island jetty
-  boatDockX: number;
-  boatDockZ: number; // Where the ferry boat pulls up
+  dockZ: number;
+  /** Port slip X position on the Mainland 3-Slip Marina */
+  portSlipX: number;
+  portSlipBoatZ: number;
+  /** Arrival berth on west side of the island jetty (for incoming Port boat) */
+  arrivalBoatX: number;
+  arrivalBoatZ: number;
+  /** Permanent home berth on east side of the island jetty (for Island's own Return boat) */
+  islandBoatX: number;
+  islandBoatZ: number;
   dockMinX: number;
   dockMaxX: number;
   dockMinZ: number;
@@ -31,14 +93,35 @@ export const MAINLAND_PORT_SPEC = {
   name: 'Era Island Port',
   x: -20,
   dockStartZ: 122,
-  dockEndZ: 146,
+  dockEndZ: 147,
   dockHalfWidth: 5.0,
+  /** Wide 3-slip marina apron at south end of Port */
+  marinaMinX: -32.5,
+  marinaMaxX: -7.5,
+  marinaStartZ: 139.5,
+  marinaEndZ: 147.0,
+  /** Boarding gate Z line right past the Port Attendant booth */
+  gateZ: 138.8,
   boothX: -23.6,
   boothZ: 131.5,
+  attendantX: -21.0,
+  attendantZ: 131.8,
+  /** Where player stands when returning to mainland port (in front of attendant) */
   playerSpawnX: -20,
-  playerSpawnZ: 141.5,
-  boatDockX: -20,
-  boatDockZ: 150.2
+  playerSpawnZ: 136.0,
+  /** Drop-off dock coordinates for returning Island boats */
+  returnDropoffBoatX: -20,
+  returnDropoffBoatZ: 151.6
+} as const;
+
+export const PORT_FISH_MARKET_SPEC = {
+  name: 'Port Fish Market',
+  x: -9.2,
+  z: 125.6,
+  vendorX: -9.2,
+  vendorZ: 125.3,
+  interactX: -9.2,
+  interactZ: 122.0
 } as const;
 
 export const FISHING_ISLANDS: IslandSpec[] = [
@@ -56,15 +139,19 @@ export const FISHING_ISLANDS: IslandSpec[] = [
     walkRadius: 19.2,
     dockX: -76,
     dockZ: 196.2,
-    boatDockX: -76,
-    boatDockZ: 190.5,
-    dockMinX: -79.2,
-    dockMaxX: -72.8,
+    portSlipX: -28.0,
+    portSlipBoatZ: 151.4,
+    arrivalBoatX: -79.4,
+    arrivalBoatZ: 190.4,
+    islandBoatX: -72.2,
+    islandBoatZ: 190.4,
+    dockMinX: -79.4,
+    dockMaxX: -72.6,
     dockMinZ: 193.5,
     dockMaxZ: 202.0,
     obstacles: [
-      { x: -84, z: 218, radius: 3.8 }, // Bamboo fishing hut
-      { x: -67, z: 222, radius: 2.6 }  // Coral rock outcrop
+      { x: -84, z: 218, radius: 3.8 },
+      { x: -67, z: 222, radius: 2.6 }
     ]
   },
   {
@@ -82,15 +169,19 @@ export const FISHING_ISLANDS: IslandSpec[] = [
     walkRadius: 21.2,
     dockX: -4,
     dockZ: 216.2,
-    boatDockX: -4,
-    boatDockZ: 210.5,
-    dockMinX: -7.2,
-    dockMaxX: -0.8,
+    portSlipX: -20.0,
+    portSlipBoatZ: 151.4,
+    arrivalBoatX: -7.4,
+    arrivalBoatZ: 210.4,
+    islandBoatX: -0.2,
+    islandBoatZ: 210.4,
+    dockMinX: -7.4,
+    dockMaxX: -0.6,
     dockMinZ: 213.5,
     dockMaxZ: 222.0,
     obstacles: [
-      { x: -4, z: 241, radius: 5.4 },   // Central emerald hill monolith
-      { x: -15, z: 237, radius: 2.3 }   // Stone tiki shrine
+      { x: -4, z: 241, radius: 5.4 },
+      { x: -15, z: 237, radius: 2.3 }
     ]
   },
   {
@@ -108,15 +199,19 @@ export const FISHING_ISLANDS: IslandSpec[] = [
     walkRadius: 22.0,
     dockX: 76,
     dockZ: 197.2,
-    boatDockX: 76,
-    boatDockZ: 191.5,
-    dockMinX: 72.8,
-    dockMaxX: 79.2,
+    portSlipX: -12.0,
+    portSlipBoatZ: 151.4,
+    arrivalBoatX: 72.6,
+    arrivalBoatZ: 191.4,
+    islandBoatX: 79.8,
+    islandBoatZ: 191.4,
+    dockMinX: 72.6,
+    dockMaxX: 79.4,
     dockMinZ: 194.5,
     dockMaxZ: 203.0,
     obstacles: [
-      { x: 76, z: 224, radius: 5.8 },   // Golden lighthouse spire
-      { x: 87, z: 218, radius: 2.4 }    // Volcanic basalt arch
+      { x: 76, z: 224, radius: 5.8 },
+      { x: 87, z: 218, radius: 2.4 }
     ]
   }
 ];
@@ -131,16 +226,43 @@ export function getZoneDisplayName(zone: FishingZoneId): string {
   return getIslandSpec(zone)?.name || 'Normal Beach';
 }
 
+export interface ManagedBoatEntity {
+  key: BoatKey;
+  islandId: IslandId;
+  role: 'port' | 'island';
+  group: THREE.Group;
+  wakeMesh: THREE.Mesh;
+  steeringWheel: THREE.Group;
+  driverHead: THREE.Group;
+  homeX: number;
+  homeZ: number;
+  homeRotY: number;
+  /** Autonomous sailing state (used when a boat drops off the player and returns home by itself) */
+  autoPhase: 'moored' | 'pause_before_return' | 'returning';
+  autoTimer: number;
+  autoDuration: number;
+  autoStartX: number;
+  autoStartZ: number;
+}
+
 export interface PortAndIslandsRig {
   group: THREE.Group;
-  ferryBoat: THREE.Group;
-  boatWakeMesh: THREE.Mesh;
+  boats: Record<BoatKey, ManagedBoatEntity>;
+  gateBarPivot: THREE.Group;
+  gateStatusLight: THREE.Mesh;
   lighthouseBeacon: THREE.Mesh;
   portBeacon: THREE.Mesh;
   floatingCrystals: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }>;
   buoys: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }>;
   portColliders: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
-  update: (elapsed: number, dt: number, isBoatSailing: boolean) => void;
+  startBoatAutoReturn: (boatKey: BoatKey) => void;
+  resetAllBoatsHome: () => void;
+  update: (
+    elapsed: number,
+    dt: number,
+    activePlayerBoatKey: BoatKey | null,
+    isGateOpen: boolean
+  ) => void;
 }
 
 function makeCanvasSignTexture(
@@ -163,13 +285,13 @@ function makeCanvasSignTexture(
   ctx.strokeRect(10, 10, 492, 172);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 44px Inter, system-ui, sans-serif';
+  ctx.font = '900 42px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, 74);
+  ctx.fillText(title, 256, 72);
 
   ctx.fillStyle = '#fef08a';
-  ctx.font = '800 30px Inter, system-ui, sans-serif';
+  ctx.font = '800 28px Inter, system-ui, sans-serif';
   ctx.fillText(subtitle, 256, 134);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -218,7 +340,7 @@ function buildCompositePalmTree(
   let curY = 0;
   for (let i = 0; i < segments; i++) {
     const rBot = 0.34 - i * 0.04;
-    const rTop = 0.30 - i * 0.04;
+    const rTop = 0.3 - i * 0.04;
     const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH + 0.08, 7), trunkMat);
     const bend = (i + 0.5) * 0.14 * leanAngle;
     curX += Math.sin(bend) * segH * 0.65;
@@ -232,7 +354,6 @@ function buildCompositePalmTree(
   crown.position.set(curX, curY, 0);
   tree.add(crown);
 
-  // 3 coconuts under crown
   for (let c = 0; c < 3; c++) {
     const ang = (c / 3) * Math.PI * 2;
     const nut = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 7), coconutMat);
@@ -240,7 +361,6 @@ function buildCompositePalmTree(
     crown.add(nut);
   }
 
-  // 6 arched fronds
   for (let f = 0; f < 6; f++) {
     const ang = (f / 6) * Math.PI * 2;
     const frondPivot = new THREE.Group();
@@ -259,135 +379,255 @@ function buildCompositePalmTree(
   return tree;
 }
 
-function buildCompositeFerryBoat(maxAnisotropy: number): {
+/**
+ * Builds a composite 3D color-coded ferry boat with a 3D Boat Driver at the helm
+ * gripping a spoked wooden ship steering wheel.
+ */
+function buildCompositeFerryBoat(
+  theme: IslandBoatColorTheme,
+  deckWoodMat: THREE.Material,
+  skinHex: number
+): {
   boat: THREE.Group;
   wakeMesh: THREE.Mesh;
+  steeringWheel: THREE.Group;
+  driverHead: THREE.Group;
 } {
   const boat = new THREE.Group();
 
-  const hullWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.08 });
-  const hullNavyMat = new THREE.MeshStandardMaterial({ color: 0x0f3b5c, roughness: 0.35, metalness: 0.12 });
-  const stripeRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.1 });
-  const deckWoodMat = new THREE.MeshStandardMaterial({ map: createWoodPlankTexture(maxAnisotropy), roughness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.25,
-    roughness: 0.12,
-    metalness: 0.45
+  const hullColorMat = new THREE.MeshStandardMaterial({
+    color: theme.hullHex,
+    roughness: 0.32,
+    metalness: 0.14
   });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.06 });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: theme.stripeHex,
+    roughness: 0.3,
+    metalness: 0.22
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: theme.roofHex,
+    roughness: 0.35,
+    metalness: 0.18
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: theme.accentHex,
+    emissive: theme.hullHex,
+    emissiveIntensity: 0.2,
+    roughness: 0.12,
+    metalness: 0.4,
+    transparent: true,
+    opacity: 0.58
+  });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.85 });
+  const woodWheelMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
 
-  // 1. Sculpted Hull (Extruded pointed boat shape rotated horizontally)
+  // 1. Sculpted Hull (Extruded pointed bow)
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(-1.85, -3.4);
-  hullShape.lineTo(1.85, -3.4);
-  hullShape.lineTo(2.05, 1.4);
-  hullShape.quadraticCurveTo(1.5, 3.6, 0, 4.7);
-  hullShape.quadraticCurveTo(-1.5, 3.6, -2.05, 1.4);
+  hullShape.moveTo(-1.68, -3.15);
+  hullShape.lineTo(1.68, -3.15);
+  hullShape.lineTo(1.86, 1.25);
+  hullShape.quadraticCurveTo(1.36, 3.25, 0, 4.35);
+  hullShape.quadraticCurveTo(-1.36, 3.25, -1.86, 1.25);
   hullShape.closePath();
 
   const lowerHullGeo = new THREE.ExtrudeGeometry(hullShape, {
-    depth: 1.05,
+    depth: 0.96,
     bevelEnabled: true,
-    bevelThickness: 0.16,
-    bevelSize: 0.14,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
     bevelSegments: 2
   });
   lowerHullGeo.rotateX(Math.PI / 2);
-  const lowerHull = new THREE.Mesh(lowerHullGeo, hullNavyMat);
-  lowerHull.position.y = 0.75;
+  const lowerHull = new THREE.Mesh(lowerHullGeo, hullColorMat);
+  lowerHull.position.y = 0.72;
   boat.add(lowerHull);
 
   // Upper White Gunwale Rim
   const upperHullGeo = new THREE.ExtrudeGeometry(hullShape, {
-    depth: 0.42,
+    depth: 0.36,
     bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.08,
+    bevelThickness: 0.07,
+    bevelSize: 0.07,
     bevelSegments: 2
   });
   upperHullGeo.rotateX(Math.PI / 2);
-  const upperHull = new THREE.Mesh(upperHullGeo, hullWhiteMat);
-  upperHull.position.y = 1.15;
+  const upperHull = new THREE.Mesh(upperHullGeo, whiteMat);
+  upperHull.position.y = 1.08;
   boat.add(upperHull);
 
-  // Red Nautical Trim Stripe
-  const trimBand = new THREE.Mesh(new THREE.BoxGeometry(4.24, 0.16, 4.9), stripeRedMat);
-  trimBand.position.set(0, 0.88, -0.9);
-  boat.add(trimBand);
+  // Signature Island Color Stripe along sides
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(3.86, 0.2, 4.45), stripeMat);
+  sideStripe.position.set(0, 0.84, -0.8);
+  boat.add(sideStripe);
 
   // 2. Wooden Interior Deck Floor
-  const deckFloor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 6.2), deckWoodMat);
-  deckFloor.position.set(0, 1.16, -0.3);
+  const deckFloor = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.14, 5.75), deckWoodMat);
+  deckFloor.position.set(0, 1.08, -0.25);
   boat.add(deckFloor);
 
-  // 3. Captain's Wheelhouse Cabin (forward-mid)
-  const cabinBase = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.55, 2.35), hullWhiteMat);
-  cabinBase.position.set(0, 1.98, 0.85);
-  boat.add(cabinBase);
+  // 3. Open-Back Captain's Wheelhouse (so the 3D Boat Driver is clearly visible!)
+  // Forward console & windshield frame
+  const helmConsole = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.92, 0.82), whiteMat);
+  helmConsole.position.set(0, 1.56, 1.68);
+  boat.add(helmConsole);
 
-  const cabinWindowBand = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.68, 2.42), glassMat);
-  cabinWindowBand.position.set(0, 2.25, 0.85);
-  boat.add(cabinWindowBand);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.82, 0.1), glassMat);
+  windshield.position.set(0, 2.34, 1.98);
+  windshield.rotation.x = -0.18;
+  boat.add(windshield);
 
-  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 2.95), roofMat);
-  cabinRoof.position.set(0, 2.82, 0.78);
+  // 4 Canopy Pillars supporting the colored Sun Roof
+  [
+    [-1.08, 1.92],
+    [1.08, 1.92],
+    [-1.08, 0.12],
+    [1.08, 0.12]
+  ].forEach(([cx, cz]) => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.72, 7), whiteMat);
+    pillar.position.set(cx, 1.96, cz);
+    boat.add(pillar);
+  });
+
+  // Color-coded Roof Canopy + Trim
+  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.18, 2.45), roofMat);
+  cabinRoof.position.set(0, 2.86, 0.98);
   boat.add(cabinRoof);
 
-  // Mast, Radar & Warm Navigation Beacon
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.65, 8), brassMat);
-  mast.position.set(0, 3.65, 0.9);
+  const roofRim = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.07, 2.52), stripeMat);
+  roofRim.position.set(0, 2.74, 0.98);
+  boat.add(roofRim);
+
+  // Mast & Warm Navigation Beacon
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.35, 8), brassMat);
+  mast.position.set(0, 3.56, 1.15);
   boat.add(mast);
 
-  const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), brassMat);
-  crossBar.rotation.z = Math.PI / 2;
-  crossBar.position.set(0, 4.15, 0.9);
-  boat.add(crossBar);
-
   const navLight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 10, 10),
+    new THREE.SphereGeometry(0.13, 8, 8),
     new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.1 })
   );
-  navLight.position.set(0, 4.52, 0.9);
+  navLight.position.set(0, 4.28, 1.15);
   boat.add(navLight);
 
-  // 4. Passenger Benches (aft deck where player sits during ride)
-  [-1.25, 1.25].forEach((bx) => {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 2.3), deckWoodMat);
-    bench.position.set(bx, 1.38, -1.7);
+  // 4. Spoked Wooden Ship Steering Wheel mounted at Helm
+  const steeringWheel = new THREE.Group();
+  steeringWheel.position.set(0, 1.92, 1.24);
+  steeringWheel.rotation.x = 0.25;
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 7, 16), woodWheelMat);
+  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8), brassMat);
+  wheelHub.rotation.x = Math.PI / 2;
+  steeringWheel.add(wheelRim, wheelHub);
+  for (let s = 0; s < 6; s++) {
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 6), woodWheelMat);
+    spoke.rotation.z = (s / 6) * Math.PI;
+    steeringWheel.add(spoke);
+  }
+  boat.add(steeringWheel);
+
+  // 5. Composite 3D BOAT DRIVER standing behind the Steering Wheel (facing forward +Z)
+  const driver = new THREE.Group();
+  driver.position.set(0, 1.12, 0.68);
+
+  const uniformMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+  const shirtWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.6 });
+  const darkVisorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.3 });
+
+  // Legs & Trousers
+  [-0.14, 0.14].forEach((lx) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 8), uniformMat);
+    leg.position.set(lx, 0.31, 0);
+    driver.add(leg);
+  });
+  // Captain Torso Jacket + Colored Neckerchief + Gold Epaulettes
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.26), shirtWhiteMat);
+  torso.position.set(0, 0.88, 0);
+  driver.add(torso);
+
+  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.42, 0.28), hullColorMat);
+  vest.position.set(0, 0.84, 0);
+  driver.add(vest);
+
+  [-0.25, 0.25].forEach((ex) => {
+    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.16), brassMat);
+    ep.position.set(ex, 1.16, 0);
+    driver.add(ep);
+  });
+
+  // Left & Right Arms reaching forward onto the Steering Wheel
+  [-0.27, 0.27].forEach((ax) => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.58, 7), shirtWhiteMat);
+    arm.position.set(ax * 0.92, 0.94, 0.26);
+    arm.rotation.x = Math.PI / 2 - 0.18;
+    arm.rotation.z = ax > 0 ? 0.16 : -0.16;
+    driver.add(arm);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 7, 7), skinMat);
+    hand.position.set(ax * 0.78, 0.86, 0.52);
+    driver.add(hand);
+  });
+
+  // Driver Head + Sunglasses + White Peaked Captain's Hat
+  const driverHead = new THREE.Group();
+  driverHead.position.set(0, 1.32, 0);
+  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skinMat);
+  driverHead.add(headSphere);
+
+  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.08), darkVisorMat);
+  shades.position.set(0, 0.02, 0.18);
+  driverHead.add(shades);
+
+  // Peaked Captain's Hat
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 12), uniformMat);
+  hatBand.position.set(0, 0.15, 0);
+  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.13, 12), whiteMat);
+  hatCrown.position.set(0, 0.24, -0.02);
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 10, 1, false, -0.9, 1.8), darkVisorMat);
+  hatBrim.position.set(0, 0.13, 0.14);
+  const hatBadge = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), brassMat);
+  hatBadge.position.set(0, 0.2, 0.21);
+  driverHead.add(hatBand, hatCrown, hatBrim, hatBadge);
+
+  driver.add(driverHead);
+  boat.add(driver);
+
+  // 6. Passenger Benches (aft deck where player sits during ride)
+  [-1.15, 1.15].forEach((bx) => {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 2.05), deckWoodMat);
+    bench.position.set(bx, 1.28, -1.55);
     boat.add(bench);
   });
 
-  // 5. Aft Outboard Motor & Side Lifebuoys
-  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 0.55), hullNavyMat);
-  motor.position.set(0, 0.95, -3.55);
+  // 7. Outboard Motor & Colored Lifebuoys
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.88, 0.5), hullColorMat);
+  motor.position.set(0, 0.88, -3.28);
   boat.add(motor);
 
-  [-1.32, 1.32].forEach((sx) => {
-    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 16), stripeRedMat);
+  [-1.16, 1.16].forEach((sx) => {
+    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 8, 14), stripeMat);
     buoy.rotation.y = Math.PI / 2;
-    buoy.position.set(sx, 1.72, 0.85);
+    buoy.position.set(sx, 1.56, -0.45);
     boat.add(buoy);
   });
 
-  // 6. Foam Wake Plane behind boat
+  // 8. Foam Wake behind boat
   const wakeMesh = new THREE.Mesh(
-    new THREE.RingGeometry(1.4, 3.2, 16),
+    new THREE.RingGeometry(1.25, 2.9, 16),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.45,
       side: THREE.DoubleSide,
       depthWrite: false
     })
   );
   wakeMesh.rotation.x = -Math.PI / 2;
-  wakeMesh.position.set(0, 0.08, -4.3);
+  wakeMesh.position.set(0, 0.08, -4.0);
   boat.add(wakeMesh);
 
-  return { boat, wakeMesh };
+  return { boat, wakeMesh, steeringWheel, driverHead };
 }
 
 function buildIslandJetty(
@@ -407,7 +647,7 @@ function buildIslandJetty(
   const g = new THREE.Group();
   const len = Math.abs(zEnd - zStart);
   const midZ = (zStart + zEnd) * 0.5;
-  const width = 5.4;
+  const width = 5.8;
 
   const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.28, len), plankMat);
   deck.position.set(x, 0.24, midZ);
@@ -432,16 +672,15 @@ function buildIslandJetty(
     });
   }
 
-  // Welcome / Return Arch Sign
   const archZ = Math.max(zStart, zEnd) - 1.2;
-  [-2.35, 2.35].forEach((ox) => {
+  [-2.5, 2.5].forEach((ox) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.8, 8), pilingMat);
     pole.position.set(x + ox, 2.0, archZ);
     g.add(pole);
   });
   const signTex = makeCanvasSignTexture(signTitle, signSub, signBg, signBorder, maxAnisotropy);
   const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(5.1, 1.6, 0.22),
+    new THREE.BoxGeometry(5.3, 1.6, 0.22),
     new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 })
   );
   signBoard.position.set(x, 3.6, archZ);
@@ -476,43 +715,112 @@ export function buildPortAndIslands3D(
   const coconutMat = new THREE.MeshStandardMaterial({ color: 0x57260b, roughness: 0.8 });
 
   // =========================================================================
-  // 1. MAINLAND ERA ISLAND PORT (X = -20, Z = 122 to 146)
+  // 1. MAINLAND ERA ISLAND PORT + 3-SLIP MARINA APRON + BOARDING GATE
   // =========================================================================
   const portGroup = new THREE.Group();
   const px = MAINLAND_PORT_SPEC.x;
-  const dockLen = MAINLAND_PORT_SPEC.dockEndZ - MAINLAND_PORT_SPEC.dockStartZ;
-  const dockMidZ = (MAINLAND_PORT_SPEC.dockStartZ + MAINLAND_PORT_SPEC.dockEndZ) * 0.5;
-  const dockW = MAINLAND_PORT_SPEC.dockHalfWidth * 2;
+  const entryLen = MAINLAND_PORT_SPEC.marinaStartZ - MAINLAND_PORT_SPEC.dockStartZ;
+  const entryMidZ = (MAINLAND_PORT_SPEC.dockStartZ + MAINLAND_PORT_SPEC.marinaStartZ) * 0.5;
+  const entryW = MAINLAND_PORT_SPEC.dockHalfWidth * 2;
 
-  // Main Timber Port Deck
-  const portDeck = new THREE.Mesh(new THREE.BoxGeometry(dockW, 0.36, dockLen), plankMat);
-  portDeck.position.set(px, 0.22, dockMidZ);
+  // Port Approach Walkway Deck (X = -25 to -15, Z = 122 to 139.5)
+  const portDeck = new THREE.Mesh(new THREE.BoxGeometry(entryW, 0.36, entryLen), plankMat);
+  portDeck.position.set(px, 0.22, entryMidZ);
   portDeck.receiveShadow = true;
   portGroup.add(portDeck);
 
-  // Port Pilings, Bollards & Lanterns
-  for (let pz = MAINLAND_PORT_SPEC.dockStartZ + 1.5; pz <= MAINLAND_PORT_SPEC.dockEndZ - 1; pz += 5.5) {
-    [-dockW / 2 + 0.4, dockW / 2 - 0.4].forEach((ox) => {
-      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.2, 10), pilingMat);
+  // Wide 3-Slip Marina Boarding Apron (X = -32.5 to -7.5, Z = 139.5 to 147)
+  const marinaW = MAINLAND_PORT_SPEC.marinaMaxX - MAINLAND_PORT_SPEC.marinaMinX;
+  const marinaLen = MAINLAND_PORT_SPEC.marinaEndZ - MAINLAND_PORT_SPEC.marinaStartZ;
+  const marinaMidZ = (MAINLAND_PORT_SPEC.marinaStartZ + MAINLAND_PORT_SPEC.marinaEndZ) * 0.5;
+  const marinaDeck = new THREE.Mesh(new THREE.BoxGeometry(marinaW, 0.36, marinaLen), plankMat);
+  marinaDeck.position.set(px, 0.22, marinaMidZ);
+  marinaDeck.receiveShadow = true;
+  portGroup.add(marinaDeck);
+
+  // Pilings along approach walkway & wide marina edge
+  for (let pz = MAINLAND_PORT_SPEC.dockStartZ + 1.5; pz <= MAINLAND_PORT_SPEC.marinaStartZ; pz += 5.5) {
+    [-entryW / 2 + 0.4, entryW / 2 - 0.4].forEach((ox) => {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.2, 8), pilingMat);
       piling.position.set(px + ox, -1.0, pz);
       portGroup.add(piling);
-
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.95, 8), navyMat);
-      bollard.position.set(px + ox, 0.82, pz);
+    });
+  }
+  [-32.0, -24.0, -16.0, -8.0].forEach((mx) => {
+    [140.2, 146.5].forEach((mz) => {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.2, 8), pilingMat);
+      piling.position.set(mx, -1.0, mz);
+      portGroup.add(piling);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.9, 8), navyMat);
+      bollard.position.set(mx, 0.8, mz);
       portGroup.add(bollard);
-
-      if (pz > 134) {
-        const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), navyMat);
-        lampPole.position.set(px + ox, 1.85, pz);
-        portGroup.add(lampPole);
-        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), lanternMat);
-        lamp.position.set(px + ox, 2.65, pz);
+      if (mz > 145) {
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), lanternMat);
+        lamp.position.set(mx, 1.42, mz);
         portGroup.add(lamp);
       }
     });
-  }
+  });
 
-  // Harbor Entrance Arch & Sign ("ERA ISLAND PORT • BOAT TICKETS $20–$100")
+  // 3 Color-Coded Boat Slip Signs & Deck Strips along Z = 146.2
+  FISHING_ISLANDS.forEach((isl) => {
+    const theme = ISLAND_BOAT_THEMES[isl.id];
+    const slipStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 0.08, 0.9),
+      new THREE.MeshStandardMaterial({ color: theme.stripeHex, roughness: 0.35 })
+    );
+    slipStrip.position.set(isl.portSlipX, 0.42, 146.3);
+    portGroup.add(slipStrip);
+
+    const slipSignTex = makeCanvasSignTexture(
+      `${isl.emoji} ${isl.name.toUpperCase()}`,
+      `BOAT TICKET: $${isl.ticketPrice}`,
+      theme.signBg,
+      theme.signBorder,
+      maxAnisotropy
+    );
+    const slipSign = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 1.15, 0.16),
+      new THREE.MeshStandardMaterial({ map: slipSignTex, roughness: 0.38 })
+    );
+    slipSign.position.set(isl.portSlipX, 2.35, 145.8);
+    portGroup.add(slipSign);
+
+    [-1.4, 1.4].forEach((sox) => {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.1, 6), whiteTrimMat);
+      sp.position.set(isl.portSlipX + sox, 1.25, 145.8);
+      portGroup.add(sp);
+    });
+  });
+
+  // Animated Boarding Access Gate Barrier at Z = 138.8 (Pay Port Attendant to Lift Gate!)
+  const gatePostLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 0.45), navyMat);
+  gatePostLeft.position.set(px - 4.3, 1.05, MAINLAND_PORT_SPEC.gateZ);
+  const gatePostRight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 0.45), navyMat);
+  gatePostRight.position.set(px + 4.3, 1.05, MAINLAND_PORT_SPEC.gateZ);
+  portGroup.add(gatePostLeft, gatePostRight);
+
+  const gateStatusLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 1.3 })
+  );
+  gateStatusLight.position.set(px - 4.3, 1.88, MAINLAND_PORT_SPEC.gateZ);
+  portGroup.add(gateStatusLight);
+
+  const gateBarPivot = new THREE.Group();
+  gateBarPivot.position.set(px - 4.1, 1.22, MAINLAND_PORT_SPEC.gateZ);
+  const gateBarMatRed = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.35 });
+  for (let seg = 0; seg < 8; seg++) {
+    const segMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.04, 0.14, 0.12),
+      seg % 2 === 0 ? gateBarMatRed : whiteTrimMat
+    );
+    segMesh.position.set(0.54 + seg * 1.04, 0, 0);
+    gateBarPivot.add(segMesh);
+  }
+  portGroup.add(gateBarPivot);
+
+  // Harbor Entrance Arch & Sign
   [-4.4, 4.4].forEach((ox) => {
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.8, 10), whiteTrimMat);
     pillar.position.set(px + ox, 2.5, MAINLAND_PORT_SPEC.dockStartZ + 1.2);
@@ -520,19 +828,19 @@ export function buildPortAndIslands3D(
   });
   const portSignTex = makeCanvasSignTexture(
     '⚓ ISLAND PORT',
-    'BOAT TICKETS: $20 • $50 • $100',
+    'PAY ATTENDANT • BOATS $20 • $50 • $100',
     '#0f172a',
     '#14b8a6',
     maxAnisotropy
   );
   const portArchSign = new THREE.Mesh(
-    new THREE.BoxGeometry(8.6, 2.1, 0.3),
+    new THREE.BoxGeometry(8.8, 2.1, 0.3),
     new THREE.MeshStandardMaterial({ map: portSignTex, roughness: 0.35 })
   );
   portArchSign.position.set(px, 4.65, MAINLAND_PORT_SPEC.dockStartZ + 1.2);
   portGroup.add(portArchSign);
 
-  // Harbor Ticket Office & Mini Lighthouse on West Edge of Port (X = -23.6, Z = 131.5)
+  // Harbor Ticket Office & Mini Lighthouse on West Edge of Port
   const boothGroup = new THREE.Group();
   boothGroup.position.set(MAINLAND_PORT_SPEC.boothX, 0.38, MAINLAND_PORT_SPEC.boothZ);
 
@@ -561,7 +869,6 @@ export function buildPortAndIslands3D(
   boothRoof.position.y = 3.4;
   boothGroup.add(boothRoof);
 
-  // Mini Harbor Lighthouse Tower beside Booth
   const portTower = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.92, 6.2, 12), whiteTrimMat);
   portTower.position.set(-0.3, 3.1, -2.5);
   boothGroup.add(portTower);
@@ -589,12 +896,162 @@ export function buildPortAndIslands3D(
     maxZ: MAINLAND_PORT_SPEC.boothZ + 2.1
   });
 
-  // Floating Navigation Buoys leading out from Port
+  // ============================================================================
+  // 3D PORT FISH MARKET STALL (Right beside the Mainland Island Port entrance!)
+  // Players bring caught Beach & Island fish here to exchange them for Era Dollars
+  // ============================================================================
+  const marketGroup = new THREE.Group();
+  marketGroup.position.set(PORT_FISH_MARKET_SPEC.x, 0, PORT_FISH_MARKET_SPEC.z);
+
+  // Raised timber boardwalk platform
+  const mktFloor = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.24, 5.4), plankMat);
+  mktFloor.position.set(0, 0.12, 0);
+  mktFloor.receiveShadow = true;
+  marketGroup.add(mktFloor);
+
+  // 4 corner timber support posts
+  const mktPostGeo = new THREE.CylinderGeometry(0.14, 0.16, 3.6, 8);
+  [
+    [-3.2, -1.9],
+    [3.2, -1.9],
+    [-3.2, 1.9],
+    [3.2, 1.9]
+  ].forEach(([mx, mz]) => {
+    const post = new THREE.Mesh(mktPostGeo, whiteTrimMat);
+    post.position.set(mx, 1.95, mz);
+    marketGroup.add(post);
+  });
+
+  // Coastal Teal & White Striped Awning Roof
+  const stripeColors = [0x0d9488, 0xf8fafc];
+  const stripeCount = 9;
+  const stripeW = 7.4 / stripeCount;
+  for (let si = 0; si < stripeCount; si++) {
+    const sMat = new THREE.MeshStandardMaterial({
+      color: stripeColors[si % 2],
+      roughness: 0.65
+    });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(stripeW + 0.01, 0.14, 4.7), sMat);
+    strip.position.set(-3.7 + stripeW * (si + 0.5), 3.75, 0);
+    strip.rotation.x = -0.14;
+    marketGroup.add(strip);
+  }
+
+  // Overhead Fish Market Signboard (facing North toward beach & port walkway)
+  const marketSignTex = makeCanvasSignTexture(
+    '🐟 FISH MARKET',
+    'SELL FISH FOR ERA DOLLARS ($)',
+    '#064e3b',
+    '#34d399',
+    maxAnisotropy
+  );
+  const marketSign = new THREE.Mesh(
+    new THREE.BoxGeometry(6.2, 1.35, 0.22),
+    new THREE.MeshStandardMaterial({ map: marketSignTex, roughness: 0.35 })
+  );
+  marketSign.position.set(0, 4.45, -1.9);
+  marketGroup.add(marketSign);
+
+  // Market Counter & Marble Top (facing North -Z so player walks right up in front)
+  const counterBase = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.05, 1.15), navyMat);
+  counterBase.position.set(0, 0.74, -1.35);
+  marketGroup.add(counterBase);
+
+  const counterTop = new THREE.Mesh(
+    new THREE.BoxGeometry(6.1, 0.12, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25 })
+  );
+  counterTop.position.set(0, 1.32, -1.35);
+  marketGroup.add(counterTop);
+
+  // 3 Wooden Ice Crates filled with colorful 3D display fish on the front counter
+  const iceMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.18, metalness: 0.15 });
+  const crateMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+  const displayFishColors = [0x06b6d4, 0xf97316, 0xfbbf24];
+  [-1.7, 0.0, 1.7].forEach((cx, ci) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.28, 0.84), crateMat);
+    crate.position.set(cx, 1.5, -1.42);
+    crate.rotation.x = -0.18;
+    marketGroup.add(crate);
+
+    const iceBed = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.12, 0.7), iceMat);
+    iceBed.position.set(cx, 1.6, -1.42);
+    iceBed.rotation.x = -0.18;
+    marketGroup.add(iceBed);
+
+    const fMat = new THREE.MeshStandardMaterial({
+      color: displayFishColors[ci % displayFishColors.length],
+      roughness: 0.35,
+      metalness: 0.2
+    });
+    for (let fi = -1; fi <= 1; fi++) {
+      const fishBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), fMat);
+      fishBody.scale.set(0.65, 0.55, 1.7);
+      fishBody.position.set(cx + fi * 0.3, 1.69, -1.44);
+      fishBody.rotation.y = fi * 0.22;
+      marketGroup.add(fishBody);
+    }
+  });
+
+  // Brass Cash Register & Hanging Scale on East Counter End
+  const registerBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.42, 0.48),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.45 })
+  );
+  registerBox.position.set(2.55, 1.58, -1.32);
+  marketGroup.add(registerBox);
+
+  const registerScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.16, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9 })
+  );
+  registerScreen.position.set(2.55, 1.85, -1.46);
+  marketGroup.add(registerScreen);
+
+  // Hanging brass weighing pan
+  const scaleRod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.03, 1.25, 6),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.75, roughness: 0.25 })
+  );
+  scaleRod.position.set(-2.55, 3.05, -1.35);
+  marketGroup.add(scaleRod);
+
+  const scalePan = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.22, 0.12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.28 })
+  );
+  scalePan.position.set(-2.55, 2.38, -1.35);
+  marketGroup.add(scalePan);
+
+  // Back display shelves & price board
+  const priceSignTex = makeCanvasSignTexture(
+    'FRESH CATCH RATES',
+    'BEACH $1 • ISLANDS $3–$100',
+    '#0f172a',
+    '#fbbf24',
+    maxAnisotropy
+  );
+  const priceBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 1.05, 0.14),
+    new THREE.MeshStandardMaterial({ map: priceSignTex, roughness: 0.4 })
+  );
+  priceBoard.position.set(0, 2.35, 1.85);
+  marketGroup.add(priceBoard);
+
+  portGroup.add(marketGroup);
+  portColliders.push({
+    minX: PORT_FISH_MARKET_SPEC.x - 3.3,
+    maxX: PORT_FISH_MARKET_SPEC.x + 3.3,
+    minZ: PORT_FISH_MARKET_SPEC.z - 2.1,
+    maxZ: PORT_FISH_MARKET_SPEC.z + 2.2
+  });
+
+  // Floating Navigation Buoys
   const buoyMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 });
   [
-    { x: -34, z: 168 },
-    { x: -12, z: 174 },
-    { x: 18, z: 178 }
+    { x: -38, z: 168 },
+    { x: -16, z: 176 },
+    { x: 16, z: 178 }
   ].forEach((bPos, idx) => {
     const bGroup = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.8, 0.65, 10), buoyMat);
@@ -611,11 +1068,63 @@ export function buildPortAndIslands3D(
   group.add(portGroup);
 
   // =========================================================================
-  // 2. COMPOSITE 3D FERRY BOAT (Moored at Port, animates to all 3 Islands)
+  // 2. SIX COLOR-CODED COMPOSITE FERRY BOATS (3 AT PORT + 1 AT EACH ISLAND)
+  //    Every boat has its own 3D Boat Driver & auto-return state!
   // =========================================================================
-  const { boat: ferryBoat, wakeMesh: boatWakeMesh } = buildCompositeFerryBoat(maxAnisotropy);
-  ferryBoat.position.set(MAINLAND_PORT_SPEC.boatDockX, 0.05, MAINLAND_PORT_SPEC.boatDockZ);
-  group.add(ferryBoat);
+  const boats = {} as Record<BoatKey, ManagedBoatEntity>;
+  const driverSkins = [0xfcd34d, 0xd97706, 0xfdba74];
+
+  FISHING_ISLANDS.forEach((isl, idx) => {
+    const theme = ISLAND_BOAT_THEMES[isl.id];
+
+    // A. Mainland Port Boat for this island (moored at its colored slip facing South +Z)
+    const portKey = `port_${isl.id}` as BoatKey;
+    const builtPort = buildCompositeFerryBoat(theme, plankMat, driverSkins[idx % driverSkins.length]);
+    builtPort.boat.position.set(isl.portSlipX, 0.05, isl.portSlipBoatZ);
+    builtPort.boat.rotation.y = 0;
+    group.add(builtPort.boat);
+    boats[portKey] = {
+      key: portKey,
+      islandId: isl.id,
+      role: 'port',
+      group: builtPort.boat,
+      wakeMesh: builtPort.wakeMesh,
+      steeringWheel: builtPort.steeringWheel,
+      driverHead: builtPort.driverHead,
+      homeX: isl.portSlipX,
+      homeZ: isl.portSlipBoatZ,
+      homeRotY: 0,
+      autoPhase: 'moored',
+      autoTimer: 0,
+      autoDuration: 3.6,
+      autoStartX: isl.portSlipX,
+      autoStartZ: isl.portSlipBoatZ
+    };
+
+    // B. Island Return Boat permanently stationed at this island's jetty (facing North toward Mainland Port)
+    const islandKey = `island_${isl.id}` as BoatKey;
+    const builtIsland = buildCompositeFerryBoat(theme, plankMat, driverSkins[(idx + 1) % driverSkins.length]);
+    builtIsland.boat.position.set(isl.islandBoatX, 0.05, isl.islandBoatZ);
+    builtIsland.boat.rotation.y = Math.PI;
+    group.add(builtIsland.boat);
+    boats[islandKey] = {
+      key: islandKey,
+      islandId: isl.id,
+      role: 'island',
+      group: builtIsland.boat,
+      wakeMesh: builtIsland.wakeMesh,
+      steeringWheel: builtIsland.steeringWheel,
+      driverHead: builtIsland.driverHead,
+      homeX: isl.islandBoatX,
+      homeZ: isl.islandBoatZ,
+      homeRotY: Math.PI,
+      autoPhase: 'moored',
+      autoTimer: 0,
+      autoDuration: 3.6,
+      autoStartX: isl.islandBoatX,
+      autoStartZ: isl.islandBoatZ
+    };
+  });
 
   // =========================================================================
   // 3. THREE DISTINCT 3D FISHING ISLANDS
@@ -629,7 +1138,6 @@ export function buildPortAndIslands3D(
     const cx = coralSpec.centerX;
     const cz = coralSpec.centerZ;
 
-    // Turquoise Shallow Reef Ring
     const shallowRing = new THREE.Mesh(
       new THREE.CylinderGeometry(26.5, 29, 0.35, 28),
       new THREE.MeshStandardMaterial({ color: 0x67e8f9, roughness: 0.45, transparent: true, opacity: 0.68 })
@@ -637,7 +1145,6 @@ export function buildPortAndIslands3D(
     shallowRing.position.set(cx, -0.14, cz);
     isl.add(shallowRing);
 
-    // Warm Coral Sand Island Base
     const sandDisk = new THREE.Mesh(
       new THREE.CylinderGeometry(20.6, 23.2, 1.35, 28),
       new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.88 })
@@ -646,7 +1153,6 @@ export function buildPortAndIslands3D(
     sandDisk.receiveShadow = true;
     isl.add(sandDisk);
 
-    // Inner Grassy Tropical Mound
     const grassMound = new THREE.Mesh(
       new THREE.CylinderGeometry(11.5, 14.5, 0.65, 20),
       new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85 })
@@ -654,7 +1160,6 @@ export function buildPortAndIslands3D(
     grassMound.position.set(cx - 2, 0.18, cz + 2);
     isl.add(grassMound);
 
-    // Rustic Bamboo Fishing Shack (composite)
     const hut = new THREE.Group();
     hut.position.set(-84, 0.15, 218);
     const hutFloor = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 4.4), plankMat);
@@ -679,7 +1184,6 @@ export function buildPortAndIslands3D(
     hut.add(hutRoof);
     isl.add(hut);
 
-    // Pastel Pink & Orange Coral Formations
     const coralPinkMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.6 });
     const coralOrangeMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.65 });
     [
@@ -693,17 +1197,17 @@ export function buildPortAndIslands3D(
       isl.add(rock);
     });
 
-    // Palm Trees
     [
       { x: -82, z: 207, h: 6.4, lean: 0.9 },
       { x: -68, z: 211, h: 5.8, lean: -0.8 },
       { x: -78, z: 227, h: 6.8, lean: 0.6 },
       { x: -64, z: 217, h: 5.4, lean: -1.1 }
-    ].slice(0, lowPerfDevice ? 3 : 4).forEach((p) => {
-      isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
-    });
+    ]
+      .slice(0, lowPerfDevice ? 3 : 4)
+      .forEach((p) => {
+        isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
+      });
 
-    // Landing Jetty
     isl.add(
       buildIslandJetty(
         coralSpec.dockX,
@@ -714,9 +1218,9 @@ export function buildPortAndIslands3D(
         whiteTrimMat,
         lanternMat,
         '🏝️ CORAL COVE',
-        'FISH UP TO $10 • ⛵ PORT',
+        'FISH UP TO $10 • ⛵ RETURN BOAT',
         '#0e7490',
-        '#67e8f9',
+        '#fb7185',
         maxAnisotropy
       )
     );
@@ -730,7 +1234,6 @@ export function buildPortAndIslands3D(
     const cx = emeraldSpec.centerX;
     const cz = emeraldSpec.centerZ;
 
-    // Glowing Emerald Shallow Ring
     const shallowRing = new THREE.Mesh(
       new THREE.CylinderGeometry(29.0, 31.5, 0.35, 30),
       new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.42, transparent: true, opacity: 0.64 })
@@ -738,7 +1241,6 @@ export function buildPortAndIslands3D(
     shallowRing.position.set(cx, -0.14, cz);
     isl.add(shallowRing);
 
-    // Golden-White Sand Base
     const sandDisk = new THREE.Mesh(
       new THREE.CylinderGeometry(22.6, 25.4, 1.4, 30),
       new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 })
@@ -747,7 +1249,6 @@ export function buildPortAndIslands3D(
     sandDisk.receiveShadow = true;
     isl.add(sandDisk);
 
-    // Lush Emerald Terraced Lawn
     const lawn = new THREE.Mesh(
       new THREE.CylinderGeometry(16.0, 18.2, 0.45, 24),
       new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.82 })
@@ -755,7 +1256,6 @@ export function buildPortAndIslands3D(
     lawn.position.set(cx, 0.14, cz + 1.5);
     isl.add(lawn);
 
-    // Central Emerald Crystal Rock Sanctuary (composite 5-part monolith)
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
     const crystalMat = new THREE.MeshStandardMaterial({
       color: 0x10b981,
@@ -778,7 +1278,6 @@ export function buildPortAndIslands3D(
     isl.add(mainCrystal);
     floatingCrystals.push({ mesh: mainCrystal, baseY: 9.2, phase: 0.5 });
 
-    // Orbiting Emerald Reef Shards
     [
       { x: cx - 15, z: cz - 1, s: 1.1 },
       { x: cx + 14, z: cz + 8, s: 1.25 },
@@ -794,17 +1293,17 @@ export function buildPortAndIslands3D(
       floatingCrystals.push({ mesh: shard, baseY: 2.7, phase: idx * 2.1 });
     });
 
-    // Tropical Palms
     [
       { x: cx - 14, z: cz - 10, h: 6.6, lean: -0.9 },
       { x: cx + 13, z: cz - 9, h: 6.2, lean: 0.8 },
       { x: cx + 15, z: cz + 1, h: 7.0, lean: 0.7 },
       { x: cx - 13, z: cz + 10, h: 6.0, lean: -0.7 }
-    ].slice(0, lowPerfDevice ? 3 : 4).forEach((p) => {
-      isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
-    });
+    ]
+      .slice(0, lowPerfDevice ? 3 : 4)
+      .forEach((p) => {
+        isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
+      });
 
-    // Landing Jetty
     isl.add(
       buildIslandJetty(
         emeraldSpec.dockX,
@@ -815,7 +1314,7 @@ export function buildPortAndIslands3D(
         whiteTrimMat,
         lanternMat,
         '🌴 EMERALD ATOLL',
-        'RARE FISH UP TO $50 • ⛵ PORT',
+        'RARE FISH UP TO $50 • ⛵ RETURN BOAT',
         '#065f46',
         '#34d399',
         maxAnisotropy
@@ -831,7 +1330,6 @@ export function buildPortAndIslands3D(
     const cx = goldenSpec.centerX;
     const cz = goldenSpec.centerZ;
 
-    // Shimmering Gold-Amber Reef Halo
     const shallowRing = new THREE.Mesh(
       new THREE.CylinderGeometry(30.5, 33.0, 0.35, 32),
       new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.35, transparent: true, opacity: 0.52 })
@@ -839,7 +1337,6 @@ export function buildPortAndIslands3D(
     shallowRing.position.set(cx, -0.14, cz);
     isl.add(shallowRing);
 
-    // Golden Sand Sanctuary Base
     const sandDisk = new THREE.Mesh(
       new THREE.CylinderGeometry(23.6, 26.5, 1.45, 32),
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.78, metalness: 0.08 })
@@ -848,7 +1345,6 @@ export function buildPortAndIslands3D(
     sandDisk.receiveShadow = true;
     isl.add(sandDisk);
 
-    // Dark Volcanic Basalt & Brushed Gold Sanctuary Lighthouse Tower
     const basaltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.82 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.85 });
     const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.35 });
@@ -895,13 +1391,11 @@ export function buildPortAndIslands3D(
     crownRoof.position.set(cx, 15.65, cz + 4);
     isl.add(crownRoof);
 
-    // Floating Golden Crown Relic Orb above Spire
     const orb = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), goldMat);
     orb.position.set(cx, 18.2, cz + 4);
     isl.add(orb);
     floatingCrystals.push({ mesh: orb, baseY: 18.2, phase: 1.4 });
 
-    // Basalt Rock Outcrop & Royal Palms
     const basaltRock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), basaltMat);
     basaltRock.position.set(87, 1.4, 218);
     isl.add(basaltRock);
@@ -911,11 +1405,12 @@ export function buildPortAndIslands3D(
       { x: cx + 14, z: cz - 10, h: 6.8, lean: 0.9 },
       { x: cx - 15, z: cz + 11, h: 6.5, lean: -0.6 },
       { x: cx + 15, z: cz + 12, h: 7.4, lean: 0.7 }
-    ].slice(0, lowPerfDevice ? 3 : 4).forEach((p) => {
-      isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
-    });
+    ]
+      .slice(0, lowPerfDevice ? 3 : 4)
+      .forEach((p) => {
+        isl.add(buildCompositePalmTree(p.x, 0.1, p.z, p.h, p.lean, trunkMat, frondMat, coconutMat));
+      });
 
-    // Landing Jetty
     isl.add(
       buildIslandJetty(
         goldenSpec.dockX,
@@ -926,7 +1421,7 @@ export function buildPortAndIslands3D(
         goldMat,
         lanternMat,
         '👑 GOLDEN REEF',
-        'RARE FISH UP TO $100 • ⛵ PORT',
+        'RARE FISH UP TO $100 • ⛵ RETURN BOAT',
         '#78350f',
         '#fbbf24',
         maxAnisotropy
@@ -937,41 +1432,127 @@ export function buildPortAndIslands3D(
 
   scene.add(group);
 
+  const boatList = Object.values(boats);
+
+  const startBoatAutoReturn = (boatKey: BoatKey) => {
+    const b = boats[boatKey];
+    if (!b) return;
+    b.autoStartX = b.group.position.x;
+    b.autoStartZ = b.group.position.z;
+    b.autoTimer = 0;
+    b.autoPhase = 'pause_before_return';
+  };
+
+  const resetAllBoatsHome = () => {
+    for (let i = 0; i < boatList.length; i++) {
+      const b = boatList[i];
+      b.autoPhase = 'moored';
+      b.autoTimer = 0;
+      b.group.position.set(b.homeX, 0.05, b.homeZ);
+      b.group.rotation.set(0, b.homeRotY, 0);
+    }
+  };
+
   return {
     group,
-    ferryBoat,
-    boatWakeMesh,
+    boats,
+    gateBarPivot,
+    gateStatusLight,
     lighthouseBeacon: lighthouseBeaconRef,
     portBeacon,
     floatingCrystals,
     buoys,
     portColliders,
-    update: (elapsed: number, _dt: number, isBoatSailing: boolean) => {
+    startBoatAutoReturn,
+    resetAllBoatsHome,
+    update: (elapsed: number, dt: number, activePlayerBoatKey: BoatKey | null, isGateOpen: boolean) => {
+      // Smoothly lift/lower the Port Boarding Gate arm & update gate status light
+      const targetGateRot = isGateOpen ? 1.32 : 0;
+      gateBarPivot.rotation.z = THREE.MathUtils.damp(gateBarPivot.rotation.z, targetGateRot, 7, dt);
+      const gateMat = gateStatusLight.material as THREE.MeshStandardMaterial;
+      const desiredColor = isGateOpen ? 0x10b981 : 0xf43f5e;
+      if (gateMat.color.getHex() !== desiredColor) {
+        gateMat.color.setHex(desiredColor);
+        gateMat.emissive.setHex(desiredColor);
+      }
+
       // Gently bob floating crystals and golden spire orb
       for (let i = 0; i < floatingCrystals.length; i++) {
         const fc = floatingCrystals[i];
         fc.mesh.position.y = fc.baseY + Math.sin(elapsed * 2.1 + fc.phase) * 0.28;
         fc.mesh.rotation.y = elapsed * 0.85 + fc.phase;
       }
-      // Bob navigation buoys on the swells
+
+      // Bob navigation buoys
       for (let i = 0; i < buoys.length; i++) {
         const b = buoys[i];
         b.mesh.position.y = b.baseY + Math.sin(elapsed * 2.4 + b.phase) * 0.12;
         b.mesh.rotation.z = Math.sin(elapsed * 1.9 + b.phase) * 0.14;
       }
-      // Subtle lighthouse pulse
+
+      // Lighthouse beacon pulse
       const pulse = 1.2 + Math.sin(elapsed * 3.0) * 0.35;
       (lighthouseBeaconRef.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
       (portBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
 
-      // Idle boat gentle rock when moored (sailing loop controls position & rock while moving)
-      if (!isBoatSailing) {
-        ferryBoat.position.y = 0.06 + Math.sin(elapsed * 2.0) * 0.09;
-        ferryBoat.rotation.z = Math.sin(elapsed * 1.55) * 0.035;
-        ferryBoat.rotation.x = Math.cos(elapsed * 1.3) * 0.02;
-        boatWakeMesh.scale.setScalar(0.85 + Math.sin(elapsed * 2.2) * 0.08);
-      } else {
-        boatWakeMesh.scale.setScalar(1.15 + Math.sin(elapsed * 9.0) * 0.18);
+      // Update all 6 boats (active steering, autonomous return trips, and moored bobbing)
+      for (let i = 0; i < boatList.length; i++) {
+        const b = boatList[i];
+        const phaseOff = i * 1.15;
+
+        if (b.key === activePlayerBoatKey) {
+          // Player is currently aboard this boat — driver actively steers!
+          b.steeringWheel.rotation.z = Math.sin(elapsed * 4.0) * 0.55;
+          b.driverHead.rotation.y = Math.sin(elapsed * 1.8) * 0.22;
+          b.wakeMesh.scale.setScalar(1.2 + Math.sin(elapsed * 9.0) * 0.18);
+          continue;
+        }
+
+        if (b.autoPhase === 'pause_before_return') {
+          b.autoTimer += dt;
+          b.group.position.y = 0.06 + Math.sin(elapsed * 2.2 + phaseOff) * 0.08;
+          b.driverHead.rotation.y = Math.sin(elapsed * 2.4) * 0.35;
+          if (b.autoTimer >= 0.65) {
+            b.autoTimer = 0;
+            b.autoPhase = 'returning';
+          }
+        } else if (b.autoPhase === 'returning') {
+          // Boat automatically sails back to its home berth driven by its 3D Boat Driver!
+          b.autoTimer += dt;
+          const t = Math.min(1, b.autoTimer / b.autoDuration);
+          const ease = t * t * (3 - 2 * t);
+          const curX = THREE.MathUtils.lerp(b.autoStartX, b.homeX, ease);
+          const curZ = THREE.MathUtils.lerp(b.autoStartZ, b.homeZ, ease);
+          const dx = b.homeX - b.autoStartX;
+          const dz = b.homeZ - b.autoStartZ;
+          const heading = Math.atan2(dx, dz);
+
+          b.group.position.set(curX, 0.1 + Math.sin(elapsed * 5.0 + phaseOff) * 0.11, curZ);
+          b.group.rotation.y = heading;
+          b.group.rotation.z = Math.sin(elapsed * 3.6 + phaseOff) * 0.05;
+          b.group.rotation.x = -0.04 + Math.cos(elapsed * 4.0) * 0.03;
+          b.steeringWheel.rotation.z = Math.sin(elapsed * 4.2 + phaseOff) * 0.5;
+          b.driverHead.rotation.y = Math.sin(elapsed * 1.7 + phaseOff) * 0.2;
+          b.wakeMesh.scale.setScalar(1.18 + Math.sin(elapsed * 8.5) * 0.16);
+
+          if (t >= 1) {
+            b.autoPhase = 'moored';
+            b.autoTimer = 0;
+            b.group.position.set(b.homeX, 0.05, b.homeZ);
+            b.group.rotation.set(0, b.homeRotY, 0);
+          }
+        } else {
+          // Moored at its home berth (either Port slip or Island jetty)
+          b.group.position.x = b.homeX;
+          b.group.position.z = b.homeZ;
+          b.group.position.y = 0.06 + Math.sin(elapsed * 2.0 + phaseOff) * 0.08;
+          b.group.rotation.y = THREE.MathUtils.damp(b.group.rotation.y, b.homeRotY, 5, dt);
+          b.group.rotation.z = Math.sin(elapsed * 1.55 + phaseOff) * 0.032;
+          b.group.rotation.x = Math.cos(elapsed * 1.3 + phaseOff) * 0.018;
+          b.steeringWheel.rotation.z = Math.sin(elapsed * 1.2 + phaseOff) * 0.15;
+          b.driverHead.rotation.y = Math.sin(elapsed * 1.1 + phaseOff) * 0.28;
+          b.wakeMesh.scale.setScalar(0.84 + Math.sin(elapsed * 2.2 + phaseOff) * 0.08);
+        }
       }
     }
   };
