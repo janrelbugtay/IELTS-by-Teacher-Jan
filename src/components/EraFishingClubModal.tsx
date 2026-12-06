@@ -1,7 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Fish, GraduationCap, Store, X, XCircle } from 'lucide-react';
 import {
-  ESL_COURSES,
+  ArrowRight,
+  CheckCircle2,
+  Fish,
+  GraduationCap,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  X,
+  XCircle
+} from 'lucide-react';
+import {
   NATIVE_COURSE_DECKS,
   normalizeCourseLevel,
   playGameSfx
@@ -31,6 +40,636 @@ export interface FishSpeciesSpec {
   chanceWeight: number;
   isTrash?: boolean;
 }
+
+export const STARTER_FISH_BAG_CAPACITY = 10;
+export const MEDIUM_FISH_BAG_CAPACITY = 25;
+export const LARGE_FISH_BAG_CAPACITY = 50;
+
+export interface FishBagTierInfo {
+  tierId: 'starter' | 'medium' | 'large';
+  name: string;
+  capacity: number;
+  badgeColor: string;
+  nextUpgrade: {
+    id: 'fish-bag-medium' | 'fish-bag-large';
+    name: string;
+    capacity: number;
+    dollarPrice: number;
+  } | null;
+}
+
+export function resolveFishBagTier(ownedShopItems: string[] = []): FishBagTierInfo {
+  const owned = new Set(ownedShopItems);
+  if (owned.has('fish-bag-large')) {
+    return {
+      tierId: 'large',
+      name: 'Large Fish Bag',
+      capacity: LARGE_FISH_BAG_CAPACITY,
+      badgeColor: 'from-amber-400 via-yellow-500 to-orange-500',
+      nextUpgrade: null
+    };
+  }
+  if (owned.has('fish-bag-medium')) {
+    return {
+      tierId: 'medium',
+      name: 'Medium Fish Bag',
+      capacity: MEDIUM_FISH_BAG_CAPACITY,
+      badgeColor: 'from-cyan-500 via-sky-500 to-blue-600',
+      nextUpgrade: {
+        id: 'fish-bag-large',
+        name: 'Large Fish Bag',
+        capacity: LARGE_FISH_BAG_CAPACITY,
+        dollarPrice: 75
+      }
+    };
+  }
+  return {
+    tierId: 'starter',
+    name: 'Starter Fish Bag',
+    capacity: STARTER_FISH_BAG_CAPACITY,
+    badgeColor: 'from-emerald-500 via-teal-500 to-cyan-600',
+    nextUpgrade: {
+      id: 'fish-bag-medium',
+      name: 'Medium Fish Bag',
+      capacity: MEDIUM_FISH_BAG_CAPACITY,
+      dollarPrice: 35
+    }
+  };
+}
+
+export const FishBagArtwork: React.FC<{
+  tierId: 'starter' | 'medium' | 'large';
+  className?: string;
+}> = ({ tierId, className = 'w-10 h-10' }) => {
+  const palette =
+    tierId === 'large'
+      ? {
+          body: '#F59E0B',
+          bodyDark: '#B45309',
+          flap: '#FDE68A',
+          strap: '#78350F',
+          badge: '#10B981',
+          label: '50'
+        }
+      : tierId === 'medium'
+      ? {
+          body: '#0EA5E9',
+          bodyDark: '#0369A1',
+          flap: '#BAE6FD',
+          strap: '#0C4A6E',
+          badge: '#F59E0B',
+          label: '25'
+        }
+      : {
+          body: '#10B981',
+          bodyDark: '#047857',
+          flap: '#A7F3D0',
+          strap: '#064E3B',
+          badge: '#0284C7',
+          label: '10'
+        };
+
+  return (
+    <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+      {/* Top Carry Handle */}
+      <path
+        d="M28 20 C28 10, 52 10, 52 20"
+        fill="none"
+        stroke={palette.strap}
+        strokeWidth="5"
+        strokeLinecap="round"
+      />
+      {/* Main Angler Creel / Backpack Body */}
+      <rect
+        x="14"
+        y="20"
+        width="52"
+        height="48"
+        rx="14"
+        fill={palette.body}
+        stroke={palette.bodyDark}
+        strokeWidth="3"
+      />
+      {/* Side Mesh Pockets */}
+      <rect x="8" y="34" width="7" height="24" rx="3.5" fill={palette.bodyDark} />
+      <rect x="65" y="34" width="7" height="24" rx="3.5" fill={palette.bodyDark} />
+      {/* Little Fish Tail Peeking Out */}
+      <path
+        d="M52 18 L61 10 L63 19 L55 21 Z"
+        fill="#38BDF8"
+        stroke="#0284C7"
+        strokeWidth="1.5"
+      />
+      {/* Top Flap */}
+      <path
+        d="M15 26 C15 19, 65 19, 65 26 L62 37 C62 41, 18 41, 18 37 Z"
+        fill={palette.flap}
+        stroke={palette.bodyDark}
+        strokeWidth="2.5"
+      />
+      {/* Buckle Straps */}
+      <rect x="24" y="22" width="5" height="22" rx="2" fill={palette.strap} />
+      <rect x="51" y="22" width="5" height="22" rx="2" fill={palette.strap} />
+      <rect x="23" y="33" width="7" height="6" rx="1.5" fill="#FACC15" />
+      <rect x="50" y="33" width="7" height="6" rx="1.5" fill="#FACC15" />
+      {/* Front Fish Emblem & Capacity Pill */}
+      <circle cx="40" cy="52" r="11" fill="#FFFFFF" stroke={palette.bodyDark} strokeWidth="2" />
+      <text
+        x="40"
+        y="56"
+        textAnchor="middle"
+        fill={palette.bodyDark}
+        fontSize="11"
+        fontWeight="900"
+        fontFamily="system-ui, sans-serif"
+      >
+        {palette.label}
+      </text>
+    </svg>
+  );
+};
+
+// ============================================================================
+// CUSTOM BESPOKE MULTI-COLOR VECTOR SVG ARTWORK FOR EVERY FISH SPECIES
+// ============================================================================
+export const FishSpeciesArtwork: React.FC<{
+  fish: Pick<FishSpeciesSpec, 'id' | 'name' | 'rarity' | 'isTrash' | 'price'>;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}> = ({ fish, size = 'md', className = '' }) => {
+  const sizeClass =
+    size === 'xl'
+      ? 'w-24 h-24 sm:w-28 sm:h-28'
+      : size === 'lg'
+      ? 'w-16 h-16 sm:w-20 sm:h-20'
+      : size === 'sm'
+      ? 'w-7 h-7'
+      : 'w-11 h-11';
+
+  const id = fish.id;
+
+  // 1. OCEAN TRASH ($0)
+  if (fish.isTrash || id.startsWith('trash-')) {
+    if (id === 'trash-boot') {
+      return (
+        <svg viewBox="0 0 96 96" className={`${sizeClass} ${className}`} aria-label={fish.name}>
+          <path
+            d="M30 20 H54 V52 L72 58 C77 60 79 65 78 72 H24 V26 C24 22 26 20 30 20 Z"
+            fill="#92400E"
+            stroke="#451A03"
+            strokeWidth="3.5"
+          />
+          <rect x="22" y="70" width="58" height="8" rx="3" fill="#451A03" />
+          <path d="M32 30 H48 M32 38 H46 M32 46 H46" stroke="#FDE68A" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="64" cy="63" r="4" fill="#78350F" />
+        </svg>
+      );
+    }
+    if (id === 'trash-can') {
+      return (
+        <svg viewBox="0 0 96 96" className={`${sizeClass} ${className}`} aria-label={fish.name}>
+          <rect x="28" y="24" width="40" height="52" rx="6" fill="#94A3B8" stroke="#475569" strokeWidth="3.5" />
+          <ellipse cx="48" cy="24" rx="20" ry="6" fill="#CBD5E1" stroke="#475569" strokeWidth="3" />
+          <rect x="28" y="38" width="40" height="22" fill="#EF4444" />
+          <path d="M34 49 H62" stroke="#FEF2F2" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (id === 'trash-seaweed') {
+      return (
+        <svg viewBox="0 0 96 96" className={`${sizeClass} ${className}`} aria-label={fish.name}>
+          <path
+            d="M32 78 C24 62, 42 50, 32 34 C26 24, 36 16, 40 14 C46 28, 34 42, 42 56 C48 66, 38 74, 32 78 Z"
+            fill="#16A34A"
+            stroke="#14532D"
+            strokeWidth="2.5"
+          />
+          <path
+            d="M52 80 C46 64, 64 52, 54 32 C48 22, 58 14, 62 12 C68 26, 56 42, 64 58 C70 68, 58 76, 52 80 Z"
+            fill="#22C55E"
+            stroke="#14532D"
+            strokeWidth="2.5"
+          />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 96 96" className={`${sizeClass} ${className}`} aria-label={fish.name}>
+        <rect x="38" y="14" width="20" height="9" rx="2" fill="#0284C7" />
+        <path
+          d="M34 26 L62 26 L66 36 V74 C66 78 62 82 58 82 H38 C34 82 30 78 30 74 V36 Z"
+          fill="#BAE6FD"
+          stroke="#0284C7"
+          strokeWidth="3"
+        />
+        <rect x="31" y="46" width="34" height="16" fill="#38BDF8" />
+      </svg>
+    );
+  }
+
+  // 2. GOLDEN DRAGON KOI ($100 Mythic Legend)
+  if (id === 'golden-dragon-koi') {
+    return (
+      <svg viewBox="0 0 110 96" className={`${sizeClass} ${className} drop-shadow-md`} aria-label={fish.name}>
+        <defs>
+          <linearGradient id="dragonKoiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FEF08A" />
+            <stop offset="45%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#DC2626" />
+          </linearGradient>
+        </defs>
+        {/* Flowing Imperial Tail */}
+        <path
+          d="M28 48 L4 22 C12 36, 12 44, 6 48 C12 52, 12 60, 4 74 Z"
+          fill="url(#dragonKoiGrad)"
+          stroke="#B45309"
+          strokeWidth="2.5"
+        />
+        {/* Flared Dragon Dorsal Crest */}
+        <path
+          d="M36 32 C44 12, 64 12, 76 28 L66 35 Z"
+          fill="#EF4444"
+          stroke="#FBBF24"
+          strokeWidth="2"
+        />
+        {/* Lower Flowing Pectoral & Ventral Fins */}
+        <path d="M44 60 L30 78 L54 66 Z" fill="#F59E0B" stroke="#B45309" strokeWidth="2" />
+        <path d="M66 60 L56 80 L76 64 Z" fill="#EF4444" stroke="#FBBF24" strokeWidth="2" />
+        {/* Main Dragon Koi Body */}
+        <path
+          d="M24 48 C34 26, 74 24, 92 48 C74 72, 34 70, 24 48 Z"
+          fill="url(#dragonKoiGrad)"
+          stroke="#78350F"
+          strokeWidth="2.8"
+        />
+        {/* Golden Dragon Scales */}
+        <path
+          d="M42 42 Q48 48 42 54 M54 39 Q61 48 54 57 M66 41 Q72 48 66 55"
+          fill="none"
+          stroke="#FEF08A"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        {/* Imperial Whiskers */}
+        <path
+          d="M90 44 C98 36, 104 38, 107 32 M90 53 C98 61, 104 59, 107 65"
+          fill="none"
+          stroke="#FBBF24"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+        {/* Crown Jewel & Eye */}
+        <circle cx="80" cy="44" r="4.5" fill="#FFFFFF" />
+        <circle cx="81.2" cy="44" r="2.5" fill="#0F172A" />
+        <polygon points="84,26 88,18 92,26" fill="#FEF08A" stroke="#B45309" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+
+  // 3. CELESTIAL SUNFISH ($90)
+  if (id === 'golden-sunfish') {
+    return (
+      <svg viewBox="0 0 110 96" className={`${sizeClass} ${className} drop-shadow-md`} aria-label={fish.name}>
+        <defs>
+          <linearGradient id="sunfishGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FDE047" />
+            <stop offset="55%" stopColor="#F97316" />
+            <stop offset="100%" stopColor="#EC4899" />
+          </linearGradient>
+        </defs>
+        {/* Tall Mola Dorsal & Ventral Wings */}
+        <path d="M42 26 L32 4 L58 24 Z" fill="#F59E0B" stroke="#9A3412" strokeWidth="2.5" />
+        <path d="M42 70 L32 92 L58 72 Z" fill="#F59E0B" stroke="#9A3412" strokeWidth="2.5" />
+        {/* Scalloped Clavus Tail */}
+        <path
+          d="M28 28 C18 36, 18 60, 28 68 L36 62 L36 34 Z"
+          fill="#FDE047"
+          stroke="#9A3412"
+          strokeWidth="2.5"
+        />
+        {/* Sun-Disc Body */}
+        <ellipse
+          cx="56"
+          cy="48"
+          rx="30"
+          ry="24"
+          fill="url(#sunfishGrad)"
+          stroke="#7C2D12"
+          strokeWidth="2.8"
+        />
+        {/* Starburst Pattern */}
+        <circle cx="52" cy="48" r="10" fill="#FEF08A" opacity="0.65" />
+        <circle cx="72" cy="43" r="4.8" fill="#FFFFFF" />
+        <circle cx="73.5" cy="43" r="2.6" fill="#0F172A" />
+      </svg>
+    );
+  }
+
+  // 4. ABYSSAL RAY ($75 Manta Ray)
+  if (id === 'golden-ray') {
+    return (
+      <svg viewBox="0 0 110 96" className={`${sizeClass} ${className} drop-shadow-md`} aria-label={fish.name}>
+        <defs>
+          <linearGradient id="mantaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#22D3EE" />
+            <stop offset="60%" stopColor="#0284C7" />
+            <stop offset="100%" stopColor="#1E3A8A" />
+          </linearGradient>
+        </defs>
+        {/* Whip Tail */}
+        <path d="M28 48 L4 48" stroke="#0369A1" strokeWidth="3.5" strokeLinecap="round" />
+        {/* Sweeping Manta Wings */}
+        <path
+          d="M24 48 L52 12 L88 38 L98 34 L92 44 L92 52 L98 62 L88 58 L52 84 Z"
+          fill="url(#mantaGrad)"
+          stroke="#0C4A6E"
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+        />
+        {/* Bioluminescent Gold Markings */}
+        <path
+          d="M48 32 L64 44 M48 64 L64 52"
+          stroke="#FDE047"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+        <circle cx="54" cy="48" r="3" fill="#FDE047" />
+        <circle cx="80" cy="40" r="2.8" fill="#FFFFFF" />
+        <circle cx="80" cy="56" r="2.8" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  // 5. BILLFISH: ROYAL BLUE MARLIN ($50), SAPPHIRE SAILFISH ($38), CRIMSON SWORDFISH ($25)
+  if (id === 'emerald-marlin' || id === 'golden-sailfish' || id === 'golden-swordfish') {
+    const isCrimson = id === 'golden-swordfish';
+    const isSail = id === 'golden-sailfish';
+    const bodyTop = isCrimson ? '#E11D48' : isSail ? '#2563EB' : '#4F46E5';
+    const bodyBottom = isCrimson ? '#FDE68A' : '#E0F2FE';
+    const sailColor = isCrimson ? '#F59E0B' : isSail ? '#38BDF8' : '#A855F7';
+
+    return (
+      <svg viewBox="0 0 116 96" className={`${sizeClass} ${className} drop-shadow-md`} aria-label={fish.name}>
+        {/* Crescent Forked Tail */}
+        <path
+          d="M22 48 L6 26 L16 48 L6 70 Z"
+          fill={bodyTop}
+          stroke="#0F172A"
+          strokeWidth="2.5"
+        />
+        {/* Grand Dorsal Sail */}
+        <path
+          d={
+            isSail
+              ? 'M32 38 C38 10, 68 10, 78 36 Z'
+              : 'M36 38 L48 16 L68 36 Z'
+          }
+          fill={sailColor}
+          stroke="#0F172A"
+          strokeWidth="2.2"
+        />
+        {/* Spear Bill */}
+        <path d="M86 46 L112 44 L86 50 Z" fill="#F59E0B" stroke="#0F172A" strokeWidth="2" />
+        {/* Streamlined Torpedo Body */}
+        <path
+          d="M18 48 C34 32, 72 32, 90 47 C72 62, 34 62, 18 48 Z"
+          fill={bodyTop}
+          stroke="#0F172A"
+          strokeWidth="2.5"
+        />
+        <path
+          d="M22 50 C38 59, 68 59, 86 49 C68 53, 38 53, 22 50 Z"
+          fill={bodyBottom}
+        />
+        {/* Stripes on Sail */}
+        <path d="M46 24 L46 36 M56 22 L56 36 M66 26 L66 36" stroke="#FEF08A" strokeWidth="2" />
+        <circle cx="77" cy="45" r="3.8" fill="#FFFFFF" />
+        <circle cx="78" cy="45" r="2" fill="#0F172A" />
+      </svg>
+    );
+  }
+
+  // 6. PUFFERFISH: GOLDEN PUFFER ($14)
+  if (id === 'emerald-puffer') {
+    return (
+      <svg viewBox="0 0 100 96" className={`${sizeClass} ${className} drop-shadow-sm`} aria-label={fish.name}>
+        {/* Tail */}
+        <path d="M24 48 L10 34 L12 62 Z" fill="#F59E0B" stroke="#92400E" strokeWidth="2.5" />
+        {/* Cute Spines around Round Body */}
+        {[25, 55, 85, 115, 145, 215, 245, 275, 305, 335].map((deg) => {
+          const rad = (deg * Math.PI) / 180;
+          const x1 = 54 + Math.cos(rad) * 24;
+          const y1 = 48 + Math.sin(rad) * 22;
+          const x2 = 54 + Math.cos(rad) * 31;
+          const y2 = 48 + Math.sin(rad) * 28;
+          return (
+            <line
+              key={deg}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke="#B45309"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          );
+        })}
+        {/* Plump Golden Body */}
+        <ellipse cx="54" cy="48" rx="26" ry="23" fill="#FACC15" stroke="#92400E" strokeWidth="2.8" />
+        <path d="M32 52 C44 68, 66 68, 76 52 Z" fill="#FEF9C3" />
+        {/* Spots */}
+        <circle cx="44" cy="38" r="3" fill="#D97706" />
+        <circle cx="56" cy="34" r="3.5" fill="#D97706" />
+        <circle cx="62" cy="42" r="2.5" fill="#D97706" />
+        {/* Big Cheerful Eye & Rosy Cheek */}
+        <circle cx="69" cy="43" r="5" fill="#FFFFFF" stroke="#92400E" strokeWidth="1.5" />
+        <circle cx="70.5" cy="43" r="2.6" fill="#0F172A" />
+        <circle cx="66" cy="52" r="3.5" fill="#FB7185" opacity="0.75" />
+      </svg>
+    );
+  }
+
+  // 7. CORAL CLOWNFISH ($5)
+  if (id === 'coral-clownfish') {
+    return (
+      <svg viewBox="0 0 104 96" className={`${sizeClass} ${className} drop-shadow-sm`} aria-label={fish.name}>
+        {/* Rounded Tail & Dorsal */}
+        <path d="M24 48 L8 32 C6 42, 6 54, 8 64 Z" fill="#F97316" stroke="#0F172A" strokeWidth="2.5" />
+        <path d="M38 30 C44 18, 62 18, 68 30 Z" fill="#F97316" stroke="#0F172A" strokeWidth="2.5" />
+        <path d="M46 65 L38 78 L58 68 Z" fill="#F97316" stroke="#0F172A" strokeWidth="2.5" />
+        {/* Main Orange Body */}
+        <ellipse cx="54" cy="48" rx="30" ry="20" fill="#F97316" stroke="#0F172A" strokeWidth="2.8" />
+        {/* Signature White Clownfish Bands */}
+        <path
+          d="M35 31 C39 42, 39 54, 35 65"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 29 C58 42, 58 54, 54 67"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="7.5"
+          strokeLinecap="round"
+        />
+        <circle cx="72" cy="44" r="4.5" fill="#FFFFFF" />
+        <circle cx="73.2" cy="44" r="2.4" fill="#0F172A" />
+      </svg>
+    );
+  }
+
+  // 8. BLUE TANG ($7) & EMERALD BUTTERFLYFISH ($9)
+  if (id === 'coral-tang' || id === 'coral-butterfly') {
+    const isTang = id === 'coral-tang';
+    const bodyFill = isTang ? '#2563EB' : '#10B981';
+    const accentFill = '#FACC15';
+    const strokeCol = isTang ? '#1E3A8A' : '#065F46';
+
+    return (
+      <svg viewBox="0 0 104 96" className={`${sizeClass} ${className} drop-shadow-sm`} aria-label={fish.name}>
+        {/* Canary Yellow Tail */}
+        <path d="M26 48 L8 30 L12 48 L8 66 Z" fill={accentFill} stroke={strokeCol} strokeWidth="2.5" />
+        {/* Dorsal & Ventral */}
+        <path d="M36 28 C48 14, 68 16, 76 32 Z" fill={accentFill} stroke={strokeCol} strokeWidth="2.2" />
+        <path d="M36 68 C48 82, 68 80, 74 64 Z" fill={accentFill} stroke={strokeCol} strokeWidth="2.2" />
+        {/* Oval Disc Body */}
+        <ellipse cx="55" cy="48" rx="29" ry="23" fill={bodyFill} stroke={strokeCol} strokeWidth="2.8" />
+        {isTang ? (
+          <path
+            d="M36 42 C46 32, 62 34, 68 44 C58 52, 44 50, 36 42 Z"
+            fill="#0F172A"
+          />
+        ) : (
+          <path
+            d="M44 28 V68 M54 26 V70 M64 29 V67"
+            stroke="#FEF08A"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+        )}
+        <circle cx="72" cy="43" r="4.5" fill="#FFFFFF" />
+        <circle cx="73.2" cy="43" r="2.4" fill="#0F172A" />
+      </svg>
+    );
+  }
+
+  // 9. YELLOWFIN TUNA ($30), IMPERIAL TUNA ($55), MAHI-MAHI ($20), BARRACUDA ($40)
+  if (
+    id === 'emerald-tuna' ||
+    id === 'golden-imperial-tuna' ||
+    id === 'emerald-mahimahi' ||
+    id === 'emerald-barracuda'
+  ) {
+    const isMahi = id === 'emerald-mahimahi';
+    const isImperial = id === 'golden-imperial-tuna';
+    const isCuda = id === 'emerald-barracuda';
+    const topCol = isMahi
+      ? '#10B981'
+      : isImperial
+      ? '#7C3AED'
+      : isCuda
+      ? '#0D9488'
+      : '#1D4ED8';
+    const bellyCol = isMahi ? '#FDE047' : isImperial ? '#FDE68A' : '#E0F2FE';
+    const finCol = '#FACC15';
+
+    return (
+      <svg viewBox="0 0 112 96" className={`${sizeClass} ${className} drop-shadow-sm`} aria-label={fish.name}>
+        {/* Sickle Tail */}
+        <path d="M22 48 L6 26 L15 48 L6 70 Z" fill={finCol} stroke="#0F172A" strokeWidth="2.4" />
+        {/* Sickle Dorsal & Anal Fins */}
+        <path
+          d={isMahi ? 'M32 34 C42 16, 72 16, 84 34 Z' : 'M46 33 L36 14 L62 31 Z'}
+          fill={finCol}
+          stroke="#0F172A"
+          strokeWidth="2.2"
+        />
+        <path d="M48 63 L38 82 L62 65 Z" fill={finCol} stroke="#0F172A" strokeWidth="2.2" />
+        {/* Torpedo Body */}
+        <path
+          d="M18 48 C34 27, 78 27, 94 48 C78 69, 34 69, 18 48 Z"
+          fill={topCol}
+          stroke="#0F172A"
+          strokeWidth="2.6"
+        />
+        <path
+          d="M22 50 C38 66, 74 66, 90 50 C74 56, 38 56, 22 50 Z"
+          fill={bellyCol}
+        />
+        {/* Lateral Metallic Sheen */}
+        <path d="M30 46 H74" stroke="#FEF08A" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="80" cy="44" r="4.2" fill="#FFFFFF" />
+        <circle cx="81.2" cy="44" r="2.2" fill="#0F172A" />
+      </svg>
+    );
+  }
+
+  // 10. DEFAULT ATTRACTIVE REEF & BEACH FISH (Minnow, Goby, Sardine, Snapper, Grouper)
+  const palette = (() => {
+    if (id === 'beach-goby' || id === 'golden-grouper') {
+      return { top: '#F59E0B', bottom: '#FEF3C7', fin: '#EA580C', stroke: '#92400E', stripe: '#D97706' };
+    }
+    if (id === 'coral-snapper' || id === 'emerald-snapper') {
+      return { top: '#F43F5E', bottom: '#FFE4E6', fin: '#FBBF24', stroke: '#9F1239', stripe: '#FB7185' };
+    }
+    if (id === 'beach-sardine' || id === 'coral-sardine') {
+      return { top: '#0284C7', bottom: '#E0F2FE', fin: '#FACC15', stroke: '#075985', stripe: '#38BDF8' };
+    }
+    return { top: '#06B6D4', bottom: '#ECFEFF', fin: '#38BDF8', stroke: '#0E7490', stripe: '#67E8F9' };
+  })();
+
+  return (
+    <svg viewBox="0 0 104 96" className={`${sizeClass} ${className} drop-shadow-sm`} aria-label={fish.name}>
+      {/* Forked Tail */}
+      <path
+        d="M26 48 L8 28 L15 48 L8 68 Z"
+        fill={palette.fin}
+        stroke={palette.stroke}
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* Top Dorsal & Bottom Fin */}
+      <path
+        d="M40 32 C48 18, 62 18, 68 32 Z"
+        fill={palette.fin}
+        stroke={palette.stroke}
+        strokeWidth="2.2"
+      />
+      <path
+        d="M46 63 L38 77 L58 66 Z"
+        fill={palette.fin}
+        stroke={palette.stroke}
+        strokeWidth="2.2"
+      />
+      {/* Fish Body */}
+      <path
+        d="M22 48 C36 27, 74 27, 88 48 C74 69, 36 69, 22 48 Z"
+        fill={palette.top}
+        stroke={palette.stroke}
+        strokeWidth="2.8"
+      />
+      {/* Shimmering Belly */}
+      <path
+        d="M26 50 C40 65, 70 65, 84 50 C70 55, 40 55, 26 50 Z"
+        fill={palette.bottom}
+      />
+      {/* Scale Shimmer Arcs */}
+      <path
+        d="M44 43 Q49 48 44 53 M55 42 Q60 48 55 54"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      {/* Eye */}
+      <circle cx="74" cy="44" r="4.5" fill="#FFFFFF" />
+      <circle cx="75.3" cy="44" r="2.4" fill="#0F172A" />
+    </svg>
+  );
+};
 
 const OCEAN_TRASH_ITEMS: FishSpeciesSpec[] = [
   {
@@ -95,7 +734,7 @@ export const ZONE_FISH_CATALOGS: Record<FishingZoneId, FishSpeciesSpec[]> = {
       xpReward: 8,
       emoji: '🐟',
       hexColor: 0x38bdf8,
-      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
       chanceWeight: 20
     },
     {
@@ -117,7 +756,7 @@ export const ZONE_FISH_CATALOGS: Record<FishingZoneId, FishSpeciesSpec[]> = {
       xpReward: 10,
       emoji: '🐟',
       hexColor: 0x0ea5e9,
-      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
+      badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-300',
       chanceWeight: 14
     }
   ],
@@ -133,7 +772,7 @@ export const ZONE_FISH_CATALOGS: Record<FishingZoneId, FishSpeciesSpec[]> = {
       xpReward: 15,
       emoji: '🐟',
       hexColor: 0x38bdf8,
-      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
       chanceWeight: 28
     },
     {
@@ -155,7 +794,7 @@ export const ZONE_FISH_CATALOGS: Record<FishingZoneId, FishSpeciesSpec[]> = {
       xpReward: 25,
       emoji: '🐟',
       hexColor: 0x2563eb,
-      badgeClass: 'bg-sky-50 text-sky-700 border-sky-300',
+      badgeClass: 'bg-blue-50 text-blue-700 border-blue-300',
       chanceWeight: 18
     },
     {
@@ -349,7 +988,7 @@ export function pickRandomCaughtFish(zone: FishingZoneId = 'beach'): FishSpecies
   return pool[0];
 }
 
-// Curated, clean, high-quality course questions per level (no unnecessary filler text)
+// Curated, clean, high-quality course questions per level
 const CURATED_FISHING_QUESTIONS: Record<EslCourseLevel, GameQuestionItem[]> = {
   'Pre-Starter': [
     {
@@ -733,6 +1372,7 @@ interface EraFishingClubModalProps {
   eraGems: number;
   onEarnDollars: (dollarsAdded: number, xpAdded: number, summaryText: string) => void;
   caughtFishBasket?: FishSpeciesSpec[];
+  ownedShopItems?: string[];
   onSellFish?: (fishIndex: number) => void;
   onSellAllFish?: () => void;
   onCastFishingPoleIn3D?: () => void;
@@ -751,25 +1391,33 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   studentCohort,
   baitCount,
   onUpdateBaitCount,
-  isAdmin = false,
   eraDollars,
   onEarnDollars,
   caughtFishBasket = [],
+  ownedShopItems = [],
   onSellFish,
   onSellAllFish,
   onCastFishingPoleIn3D,
+  onOpenEraShop,
   activeFishingZone = 'beach',
   onOpenPortModal,
   initialTab = 'quiz',
   canSellAtMarket = false,
   onGoToFishMarket
 }) => {
-  const autoDetectedCourse = useMemo(
+  // Strictly automatic course topic matched to the student's enrolled level (never manually switchable)
+  const activeCourse = useMemo(
     () => resolveAutoCourse(studentCourse, studentCohort),
     [studentCourse, studentCohort]
   );
 
-  const [activeCourse, setActiveCourse] = useState<EslCourseLevel>(autoDetectedCourse);
+  const bagTier = useMemo(() => resolveFishBagTier(ownedShopItems), [ownedShopItems]);
+  const realFishInBag = useMemo(
+    () => caughtFishBasket.filter((f) => !f.isTrash && f.price > 0),
+    [caughtFishBasket]
+  );
+  const isBagFull = realFishInBag.length >= bagTier.capacity;
+
   const [activeTab, setActiveTab] = useState<'quiz' | 'market'>(initialTab);
   const [priceZoneTab, setPriceZoneTab] = useState<FishingZoneId>(activeFishingZone);
   const [communityQuestionsByCourse, setCommunityQuestionsByCourse] = useState<
@@ -784,16 +1432,18 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   }, [activeFishingZone, initialTab, isOpen]);
 
   const sellableFishCatalog = useMemo(
-    () => (ZONE_FISH_CATALOGS[priceZoneTab] || ZONE_FISH_CATALOGS.beach).filter((fish) => !fish.isTrash && fish.price > 0),
+    () =>
+      (ZONE_FISH_CATALOGS[priceZoneTab] || ZONE_FISH_CATALOGS.beach).filter(
+        (fish) => !fish.isTrash && fish.price > 0
+      ),
     [priceZoneTab]
   );
 
   useEffect(() => {
-    setActiveCourse(autoDetectedCourse);
     setSelectedOption(null);
     setIsAnswerSubmitted(false);
     setQuestionIndex(0);
-  }, [autoDetectedCourse]);
+  }, [activeCourse]);
 
   // Load live EraGames questions strictly classified by Cambridge / IELTS course & sanitized
   useEffect(() => {
@@ -839,7 +1489,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     };
   }, [isOpen]);
 
-  // Build clean, deduplicated question pool strictly for the student's active course
+  // Build clean, deduplicated question pool strictly for the student's automatic course
   const questionPool = useMemo<GameQuestionItem[]>(() => {
     const curated = CURATED_FISHING_QUESTIONS[activeCourse] || [];
     const nativeDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === activeCourse);
@@ -865,7 +1515,9 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
       seen.add(key);
       combined.push(q);
     }
-    return combined.length > 0 ? combined : CURATED_FISHING_QUESTIONS[activeCourse] || CURATED_FISHING_QUESTIONS.IELTS;
+    return combined.length > 0
+      ? combined
+      : CURATED_FISHING_QUESTIONS[activeCourse] || CURATED_FISHING_QUESTIONS.IELTS;
   }, [activeCourse, communityQuestionsByCourse]);
 
   const [questionIndex, setQuestionIndex] = useState<number>(0);
@@ -933,136 +1585,153 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const isChosenCorrect =
     isAnswerSubmitted && selectedOption !== null && displayedOptions[selectedOption]?.isCorrect;
   const correctOptionText = displayedOptions.find((o) => o.isCorrect)?.text || '';
-  const totalBasketDollars = caughtFishBasket.reduce(
-    (sum, item) => sum + (item.isTrash ? 0 : Math.max(0, item.price)),
-    0
-  );
+  const totalBasketDollars = realFishInBag.reduce((sum, item) => sum + Math.max(0, item.price), 0);
   const formattedDollars =
     eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`;
+  const bagFillPct = Math.min(100, Math.round((realFishInBag.length / bagTier.capacity) * 100));
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/80 overflow-hidden">
-        {/* Single-Row Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0 border-b border-teal-500/20">
+      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border-2 border-sky-200 overflow-hidden">
+        {/* Bright Ocean-Teal Header (No Course Selector Dropdown — Topic is Automatic) */}
+        <div className="bg-gradient-to-r from-sky-700 via-teal-700 to-cyan-700 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0 border-b border-cyan-300/30">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
-              <Fish className="w-4 h-4 text-teal-300" />
+            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
+              <Fish className="w-5 h-5 text-cyan-100" />
             </div>
-            <h2 className="text-base font-extrabold tracking-tight whitespace-nowrap">Fishing</h2>
-            {isAdmin ? (
-              <div className="flex items-center gap-1 bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 transition-colors">
-                <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0 hidden sm:block" />
-                <select
-                  value={activeCourse}
-                  onChange={(e) => {
-                    setActiveCourse(e.target.value as EslCourseLevel);
-                    setSelectedOption(null);
-                    setIsAnswerSubmitted(false);
-                    setQuestionIndex(0);
-                  }}
-                  aria-label="Course level"
-                  className="bg-transparent text-xs font-bold text-white focus:outline-hidden cursor-pointer max-w-[92px] sm:max-w-none"
-                >
-                  {ESL_COURSES.map((c) => (
-                    <option key={c} value={c} className="text-slate-900">
-                      {c}
-                    </option>
-                  ))}
-                </select>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black tracking-tight whitespace-nowrap">
+                  Fishing & Fish Bag
+                </h2>
+                <span className="inline-flex items-center gap-1 bg-white/15 border border-white/25 rounded-lg px-2 py-0.5 text-[11px] font-extrabold text-cyan-50 whitespace-nowrap">
+                  <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>{activeCourse}</span>
+                </span>
               </div>
-            ) : (
-              <div className="flex items-center gap-1 bg-white/10 border border-white/15 rounded-lg px-2.5 py-1 text-xs font-bold text-teal-200 whitespace-nowrap">
-                <GraduationCap className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                <span>{activeCourse}</span>
-              </div>
-            )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="bg-white/10 border border-white/15 rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-extrabold tabular-nums whitespace-nowrap">
+            <div className="bg-white/15 border border-white/25 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
               <span>🪱</span>
               <span>{baitCount}</span>
             </div>
-            <div className="bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 rounded-lg px-2.5 py-1 flex items-center gap-1 text-xs font-extrabold tabular-nums whitespace-nowrap">
+            <div
+              className={`rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap border ${
+                isBagFull
+                  ? 'bg-amber-400 text-slate-950 border-amber-200'
+                  : 'bg-white/15 text-white border-white/25'
+              }`}
+              title={`${bagTier.name}: ${realFishInBag.length}/${bagTier.capacity} fish`}
+            >
+              <span>🎒</span>
+              <span>
+                {realFishInBag.length}/{bagTier.capacity}
+              </span>
+            </div>
+            <div className="bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
+              <span>💵</span>
               <span>{formattedDollars}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Clean Tab Bar */}
-        <div className="px-4 sm:px-5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-5">
+        {/* Navigation Tabs */}
+        <div className="px-4 sm:px-5 bg-sky-50/90 border-b border-sky-200/80 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-4 sm:gap-6">
             <button
               type="button"
               onClick={() => setActiveTab('quiz')}
-              className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'quiz'
-                  ? 'border-teal-600 text-teal-700'
+                  ? 'border-teal-600 text-teal-800'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Get Bait
+              <span>🪱 Get Bait</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('market')}
-              className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'market'
-                  ? 'border-teal-600 text-teal-700'
+                  ? 'border-teal-600 text-teal-800'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Store className="w-3.5 h-3.5" />
-              <span>Fish Market</span>
-              {caughtFishBasket.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-extrabold tabular-nums">
-                  {caughtFishBasket.length}
-                </span>
-              )}
+              <Store className="w-4 h-4" />
+              <span>Fish Bag & Market</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-black tabular-nums ${
+                  isBagFull
+                    ? 'bg-amber-400 text-slate-950'
+                    : realFishInBag.length > 0
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {realFishInBag.length}/{bagTier.capacity}
+              </span>
             </button>
           </div>
 
           {activeTab === 'quiz' && (
-            <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap tabular-nums">
-              1 Question = +1 🪱
+            <div className="text-[11px] font-extrabold text-teal-800 bg-teal-100/80 border border-teal-300/70 px-2.5 py-1 rounded-full whitespace-nowrap tabular-nums">
+              1 Question = +1 🪱 Bait
             </div>
           )}
         </div>
 
-        {/* Body */}
+        {/* Modal Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
           {activeTab === 'quiz' ? (
             <>
-              {/* Question & Options */}
               {currentQuestion && (
-                <div>
-                  <h3 className="text-lg sm:text-[21px] font-extrabold text-slate-900 leading-snug mb-5">
-                    {currentQuestion.prompt}
-                  </h3>
+                <div className="space-y-4">
+                  {/* Question Card Header & Prompt Box */}
+                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-black uppercase tracking-wider">
+                        <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
+                        <span>{activeCourse} Question #{questionIndex + 1}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Reward: +1 Bait 🪱</span>
+                      </span>
+                    </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
+                      {currentQuestion.prompt}
+                    </h3>
+                  </div>
+
+                  {/* 2x2 Option Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {displayedOptions.map((opt, idx) => {
                       const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
                       const isSelected = selectedOption === idx;
                       let btnStyle =
-                        'bg-white hover:bg-teal-50/50 text-slate-800 border-slate-200 hover:border-teal-400';
+                        'bg-white hover:bg-sky-50/90 text-slate-800 border-2 border-slate-200 hover:border-sky-400 shadow-xs hover:shadow-md';
 
                       if (isAnswerSubmitted) {
                         if (opt.isCorrect) {
-                          btnStyle = 'bg-emerald-50 text-emerald-950 border-emerald-500';
+                          btnStyle =
+                            'bg-emerald-50 text-emerald-950 border-2 border-emerald-500 shadow-md ring-2 ring-emerald-200';
                         } else if (isSelected && !opt.isCorrect) {
-                          btnStyle = 'bg-rose-50 text-rose-900 border-rose-400';
+                          btnStyle = 'bg-rose-50 text-rose-900 border-2 border-rose-400';
                         } else {
-                          btnStyle = 'bg-slate-50/70 text-slate-400 border-slate-200/80 opacity-60';
+                          btnStyle =
+                            'bg-slate-50/80 text-slate-400 border-2 border-slate-200/70 opacity-60';
                         }
                       }
 
@@ -1072,45 +1741,46 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                           type="button"
                           disabled={isAnswerSubmitted}
                           onClick={() => handleSelectQuizAnswer(idx)}
-                          className={`p-3.5 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
+                          className={`p-3.5 sm:p-4 rounded-2xl text-left transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
                         >
                           <span
-                            className={`w-7 h-7 rounded-lg font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors ${
+                            className={`w-8 h-8 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center shrink-0 transition-colors ${
                               isAnswerSubmitted && opt.isCorrect
                                 ? 'bg-emerald-600 text-white'
                                 : isAnswerSubmitted && isSelected && !opt.isCorrect
                                 ? 'bg-rose-600 text-white'
-                                : 'bg-slate-100 text-slate-600'
+                                : 'bg-sky-100 text-sky-800 border border-sky-200'
                             }`}
                           >
                             {letter}
                           </span>
-                          <span className="font-semibold text-sm leading-snug">{opt.text}</span>
+                          <span className="font-bold text-sm sm:text-[15px] leading-snug">
+                            {opt.text}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Footer Action Bar */}
-                  <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-h-[24px] flex items-center">
-                      {isAnswerSubmitted && (
-                        isChosenCorrect ? (
-                          <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-sm">
+                  {/* Quiz Footer Action Bar */}
+                  <div className="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-h-[28px] flex items-center">
+                      {isAnswerSubmitted &&
+                        (isChosenCorrect ? (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-black text-xs sm:text-sm">
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>+1 🪱 Bait</span>
+                            <span>Correct! +1 🪱 Bait Added</span>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 text-rose-600 font-bold text-sm">
-                            <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                            <span>{correctOptionText}</span>
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 font-bold text-xs sm:text-sm">
+                            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>Answer: {correctOptionText}</span>
                           </div>
-                        )
-                      )}
+                        ))}
                     </div>
 
                     <div className="flex items-center gap-2 ml-auto">
-                      {baitCount > 0 && (
+                      {baitCount > 0 && !isBagFull && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1119,10 +1789,20 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                               onCastFishingPoleIn3D();
                             }
                           }}
-                          className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
                         >
                           <span>🎣</span>
-                          <span>Cast ({baitCount})</span>
+                          <span>Cast ({baitCount} 🪱)</span>
+                        </button>
+                      )}
+
+                      {isBagFull && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('market')}
+                          className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                        >
+                          <span>🎒 Bag Full — Sell Fish</span>
                         </button>
                       )}
 
@@ -1130,10 +1810,10 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                         <button
                           type="button"
                           onClick={handleNextQuestion}
-                          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-black text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
                         >
-                          <span>Next</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <span>Next Question</span>
+                          <ArrowRight className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -1143,89 +1823,149 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
             </>
           ) : (
             <div className="space-y-5">
-              {/* Caught Basket */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    Your Fish ({caughtFishBasket.length})
-                  </span>
-                  {caughtFishBasket.length > 0 && (
-                    canSellAtMarket && onSellAllFish ? (
-                      <button
-                        type="button"
-                        onClick={onSellAllFish}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        {totalBasketDollars > 0 ? `Exchange All (+$${totalBasketDollars})` : 'Clear ($0)'}
-                      </button>
-                    ) : onGoToFishMarket ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onGoToFishMarket();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Go to Port Market →
-                      </button>
-                    ) : null
+              {/* Fish Bag Status Card & EraSHOP Bag Upgrade Banner */}
+              <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50 to-emerald-50/70 border-2 border-sky-200 p-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <FishBagArtwork tierId={bagTier.tierId} className="w-12 h-12 shrink-0" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm sm:text-base font-black text-slate-900">
+                          {bagTier.name}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-black tabular-nums ${
+                            isBagFull
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-sky-600 text-white'
+                          }`}
+                        >
+                          {realFishInBag.length} / {bagTier.capacity} Fish
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-slate-600 mt-0.5">
+                        {isBagFull
+                          ? 'Your Fish Bag is FULL! Sell your fish below to continue fishing.'
+                          : `Carrying ${realFishInBag.length} fish worth $${totalBasketDollars} Era Dollars.`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {bagTier.nextUpgrade && onOpenEraShop && (
+                    <button
+                      type="button"
+                      onClick={onOpenEraShop}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>
+                        Upgrade to {bagTier.nextUpgrade.capacity} Fish (${bagTier.nextUpgrade.dollarPrice})
+                      </span>
+                    </button>
                   )}
                 </div>
 
-                {!canSellAtMarket && caughtFishBasket.length > 0 && (
-                  <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-between gap-2">
-                    <span>Visit the Fish Market near the Port to sell fish for $.</span>
-                  </div>
-                )}
+                {/* Capacity Progress Bar */}
+                <div className="mt-3 h-2.5 w-full rounded-full bg-sky-200/80 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      isBagFull
+                        ? 'bg-gradient-to-r from-amber-500 to-rose-500'
+                        : 'bg-gradient-to-r from-emerald-500 to-sky-500'
+                    }`}
+                    style={{ width: `${bagFillPct}%` }}
+                  />
+                </div>
+              </div>
 
-                {caughtFishBasket.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Caught Fish in Bag + Instant Sell Actions */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-600">
+                    Fish in Your Bag ({realFishInBag.length}/{bagTier.capacity})
+                  </span>
+
+                  {realFishInBag.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      {!canSellAtMarket && onGoToFishMarket && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onGoToFishMarket();
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          📍 Teleport to Port Market
+                        </button>
+                      )}
+                      {onSellAllFish && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canSellAtMarket && onGoToFishMarket) {
+                              onGoToFishMarket();
+                            }
+                            onSellAllFish();
+                          }}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap shadow-md"
+                        >
+                          💵 Sell All Fish (+${totalBasketDollars})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {realFishInBag.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {caughtFishBasket.map((fish, idx) => {
-                      const isTrash = fish.isTrash || fish.price <= 0;
-                      const interactiveSell = canSellAtMarket && Boolean(onSellFish);
+                      if (fish.isTrash || fish.price <= 0) return null;
                       return (
                         <button
                           key={`${fish.id}-${idx}`}
                           type="button"
-                          disabled={!interactiveSell && !isTrash}
                           onClick={() => {
-                            if ((interactiveSell || isTrash) && onSellFish) {
+                            if (!canSellAtMarket && onGoToFishMarket) {
+                              onGoToFishMarket();
+                            }
+                            if (onSellFish) {
                               onSellFish(idx);
                             }
                           }}
-                          className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
-                            interactiveSell || isTrash ? 'cursor-pointer' : 'cursor-default'
-                          } ${
-                            isTrash
-                              ? 'bg-rose-50/70 hover:bg-rose-100/80 border-rose-200 text-rose-900'
-                              : interactiveSell
-                              ? 'bg-white hover:bg-emerald-50 border-emerald-200 hover:border-emerald-400 text-slate-800'
-                              : 'bg-slate-50 border-slate-200 text-slate-700'
-                          }`}
+                          className="p-3 rounded-2xl border-2 border-sky-200 hover:border-emerald-400 bg-gradient-to-r from-sky-50/80 via-white to-emerald-50/50 hover:from-emerald-50 hover:to-teal-50 flex items-center justify-between gap-2.5 transition-all cursor-pointer shadow-xs hover:shadow-md group"
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="text-base shrink-0">{fish.emoji}</span>
-                            <span className="truncate">{fish.name}</span>
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-extrabold text-[11px] shrink-0 tabular-nums ${
-                              isTrash
-                                ? 'bg-rose-200/80 text-rose-800'
-                                : interactiveSell
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-emerald-100 text-emerald-800'
-                            }`}
-                          >
-                            {isTrash ? '$0' : interactiveSell ? `Sell $${fish.price}` : `$${fish.price}`}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-12 h-12 rounded-xl bg-sky-100/90 border border-sky-200 flex items-center justify-center shrink-0">
+                              <FishSpeciesArtwork fish={fish} size="md" />
+                            </div>
+                            <div className="text-left min-w-0">
+                              <div className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                                {fish.name}
+                              </div>
+                              <div className="text-[11px] font-bold text-sky-700">
+                                {fish.rarity} · Tap to Sell
+                              </div>
+                            </div>
+                          </div>
+
+                          <span className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 group-hover:from-emerald-500 group-hover:to-teal-500 text-white font-black text-xs sm:text-sm shrink-0 tabular-nums shadow-xs">
+                            +${fish.price}
                           </span>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 flex items-center justify-between gap-3">
-                    <span className="text-xs font-semibold text-slate-500">Basket is empty</span>
+                  <div className="rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/50 px-4 py-6 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-black text-slate-800">
+                        Your Fish Bag is Empty (0/{bagTier.capacity})
+                      </div>
+                      <div className="text-xs font-semibold text-slate-500 mt-0.5">
+                        Catch fish at the Beach ($1) or sail to the Islands (up to $100) to fill your bag!
+                      </div>
+                    </div>
                     {baitCount > 0 ? (
                       <button
                         type="button"
@@ -1235,28 +1975,28 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                             onCastFishingPoleIn3D();
                           }
                         }}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap shadow-xs"
                       >
-                        🎣 Cast ({baitCount})
+                        🎣 Cast ({baitCount} 🪱)
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setActiveTab('quiz')}
-                        className="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs cursor-pointer whitespace-nowrap shadow-xs"
                       >
-                        Get Bait
+                        🪱 Get Bait
                       </button>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Zone Fish Price Grid */}
+              {/* Zone Fish Species & Price Guide with Custom Illustrations */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    Fish Prices
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-600">
+                    Fish Species & Market Values
                   </span>
                   {onOpenPortModal && (
                     <button
@@ -1265,31 +2005,29 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                         onClose();
                         onOpenPortModal();
                       }}
-                      className="text-xs font-bold text-teal-700 hover:text-teal-600 cursor-pointer whitespace-nowrap"
+                      className="text-xs font-extrabold text-sky-700 hover:text-sky-600 cursor-pointer whitespace-nowrap"
                     >
-                      ⛵ Boat to Islands →
+                      ⛵ Sail to Islands →
                     </button>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 mb-2.5">
-                  {(
-                    [
-                      { id: 'beach' as FishingZoneId, label: 'Beach ($1)' },
-                      ...FISHING_ISLANDS.map((isl) => ({
-                        id: isl.id as FishingZoneId,
-                        label: `${isl.name} (up to $${isl.maxFishPrice})`
-                      }))
-                    ]
-                  ).map((z) => (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {[
+                    { id: 'beach' as FishingZoneId, label: 'Beach ($1)' },
+                    ...FISHING_ISLANDS.map((isl) => ({
+                      id: isl.id as FishingZoneId,
+                      label: `${isl.name} (up to $${isl.maxFishPrice})`
+                    }))
+                  ].map((z) => (
                     <button
                       key={z.id}
                       type="button"
                       onClick={() => setPriceZoneTab(z.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
                         priceZoneTab === z.id
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                          ? 'bg-sky-700 text-white border-sky-700 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-sky-300'
                       }`}
                     >
                       {z.label}
@@ -1297,19 +2035,26 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {sellableFishCatalog.map((fish) => (
                     <div
                       key={fish.id}
-                      className="px-3 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 flex items-center justify-between gap-2"
+                      className="p-2.5 rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/70 via-white to-cyan-50/50 flex items-center justify-between gap-2 shadow-2xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-base shrink-0">{fish.emoji}</span>
-                        <span className="text-xs font-bold text-slate-700 truncate">
-                          {fish.name}
-                        </span>
+                        <div className="w-10 h-10 rounded-xl bg-sky-100/80 border border-sky-200/80 flex items-center justify-center shrink-0">
+                          <FishSpeciesArtwork fish={fish} size="sm" className="w-8 h-8" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-slate-800 truncate">
+                            {fish.name}
+                          </div>
+                          <div className="text-[10px] font-bold text-slate-500">
+                            {fish.rarity}
+                          </div>
+                        </div>
                       </div>
-                      <span className="text-xs font-extrabold text-emerald-700 tabular-nums shrink-0">
+                      <span className="px-2 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-xs font-black text-emerald-800 tabular-nums shrink-0">
                         ${fish.price}
                       </span>
                     </div>

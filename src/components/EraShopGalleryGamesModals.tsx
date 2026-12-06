@@ -60,10 +60,12 @@ import {
   type RealisticCharacterOptions
 } from '../utils/realisticCharacterBuilder';
 
+import { FishBagArtwork, resolveFishBagTier } from './EraFishingClubModal';
+
 export interface EraShopItem {
   id: string;
   name: string;
-  category: 'vehicles' | 'clothes' | 'belts' | 'accessories' | 'hair' | 'headgear';
+  category: 'vehicles' | 'clothes' | 'belts' | 'accessories' | 'hair' | 'headgear' | 'fish_bags';
   price: number;
   dollarPrice?: number;
   badge: string;
@@ -277,6 +279,69 @@ export const ERASHOP_CATALOG: EraShopItem[] = [
     previewColor: 'from-slate-700 to-slate-900',
     applyKey: 'accessoryType',
     applyValue: 'shades'
+  },
+  // FISHING BAGS (CAPACITY UPGRADES FOR BEACH & ISLAND FISHING)
+  {
+    id: 'fish-bag-medium',
+    name: 'Medium Fish Bag (25 Fish)',
+    category: 'fish_bags',
+    price: 35,
+    dollarPrice: 35,
+    badge: '25 Fish Capacity',
+    desc: 'Upgrades your Fish Bag from 10 fish to 25 fish so you can catch more fish before visiting the Fish Market!',
+    previewColor: 'from-sky-500 to-blue-600',
+    applyKey: 'fishBagTier',
+    applyValue: 'medium'
+  },
+  {
+    id: 'fish-bag-large',
+    name: 'Large Fish Bag (50 Fish)',
+    category: 'fish_bags',
+    price: 75,
+    dollarPrice: 75,
+    badge: '50 Fish Capacity',
+    desc: 'Master Angler Fish Bag holding up to 50 caught fish across Normal Beach, Coral Cove, Emerald Atoll & Golden Reef!',
+    previewColor: 'from-amber-400 to-orange-500',
+    applyKey: 'fishBagTier',
+    applyValue: 'large'
+  }
+];
+
+export const FISH_BAG_SHOP_UPGRADES: Array<{
+  id: 'fish-bag-starter' | 'fish-bag-medium' | 'fish-bag-large';
+  tierId: 'starter' | 'medium' | 'large';
+  name: string;
+  capacity: number;
+  dollarPrice: number;
+  badge: string;
+  desc: string;
+}> = [
+  {
+    id: 'fish-bag-starter',
+    tierId: 'starter',
+    name: 'Starter Fish Bag',
+    capacity: 10,
+    dollarPrice: 0,
+    badge: '10 Fish Max • Default',
+    desc: 'Included for all students. Carries up to 10 fish before you must sell your catch at the Port Fish Market.'
+  },
+  {
+    id: 'fish-bag-medium',
+    tierId: 'medium',
+    name: 'Medium Fish Bag',
+    capacity: 25,
+    dollarPrice: 35,
+    badge: '25 Fish Max • +15 Slots',
+    desc: 'Upgrade your Fish Bag to carry up to 25 fish at once — ideal for Coral Cove & Emerald Atoll trips!'
+  },
+  {
+    id: 'fish-bag-large',
+    tierId: 'large',
+    name: 'Large Fish Bag',
+    capacity: 50,
+    dollarPrice: 75,
+    badge: '50 Fish Max • Master Angler',
+    desc: 'Pro island fishing creel that holds up to 50 fish at a time for high-value Golden Reef expeditions!'
   }
 ];
 
@@ -787,7 +852,7 @@ const WardrobeItemVisualPreview: React.FC<{
 interface EraShopModalProps {
   isOpen: boolean;
   initialTab?: 'shop' | 'customizer';
-  initialCategory?: 'all' | 'vehicles' | 'clothes' | 'belts' | 'accessories';
+  initialCategory?: 'all' | 'vehicles' | 'clothes' | 'belts' | 'accessories' | 'fish_bags';
   playerProfile: any;
   eraGems: number;
   eraDollars?: number;
@@ -802,7 +867,7 @@ interface EraShopModalProps {
   onRewardGems?: (gemsWon: number, dollarsWon: number, reason: string) => void;
 }
 
-type StudioTab = 'body' | 'hair' | 'clothes' | 'headgear' | 'props' | 'bikes';
+type StudioTab = 'body' | 'hair' | 'clothes' | 'headgear' | 'props' | 'bikes' | 'fish_bags';
 type BodySubTab = 'skin_body' | 'face_ears' | 'eyes_brows' | 'nose_mouth';
 type ClothesSubTab = 'tops' | 'jackets' | 'bottoms' | 'belts' | 'shoes';
 
@@ -829,11 +894,12 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
 }) => {
   // Determine initial studio tab from legacy initialTab / initialCategory
   const getInitialStudioTab = (): StudioTab => {
+    if (initialCategory === 'fish_bags') return 'fish_bags';
     if (initialTab === 'customizer') return 'body';
     if (initialCategory === 'vehicles') return 'bikes';
     if (initialCategory === 'belts' || initialCategory === 'clothes') return 'clothes';
     if (initialCategory === 'accessories') return 'props';
-    return 'clothes';
+    return 'fish_bags';
   };
 
   const [mainTab, setMainTab] = useState<StudioTab>(getInitialStudioTab());
@@ -1263,10 +1329,11 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
               RIGHT COLUMN (7 cols): 6-TAB WARDROBE & ANATOMICAL CUSTOMIZER
              ============================================================== */}
           <div className="lg:col-span-7 flex flex-col min-h-0 bg-white">
-            {/* 6 Main Category Tabs */}
-            <div className="px-4 pt-3 pb-2.5 bg-slate-50 border-b border-slate-200 grid grid-cols-3 sm:grid-cols-6 gap-1.5 shrink-0">
+            {/* 7 Main Category Tabs (Including Fish Bags) */}
+            <div className="px-4 pt-3 pb-2.5 bg-slate-50 border-b border-slate-200 grid grid-cols-4 sm:grid-cols-7 gap-1.5 shrink-0">
               {(
                 [
+                  { id: 'fish_bags', label: 'Fish Bags', badge: '10→50 Fish', icon: ShoppingBag },
                   { id: 'body', label: 'Body/Skin', badge: 'FREE', icon: User },
                   { id: 'hair', label: 'Hair', badge: '12 Styles', icon: Scissors },
                   { id: 'clothes', label: 'Clothes', badge: 'Layered', icon: Shirt },
@@ -2471,6 +2538,114 @@ export const EraShopModal: React.FC<EraShopModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* ============================================================
+                  TAB 7: FISHING BAGS (10 STARTER -> 25 MEDIUM -> 50 LARGE)
+                 ============================================================ */}
+              {mainTab === 'fish_bags' && (() => {
+                const activeBagTier = resolveFishBagTier(ownedItems);
+                return (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl bg-gradient-to-r from-sky-600 via-teal-600 to-emerald-600 text-white p-4 shadow-md flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <FishBagArtwork tierId={activeBagTier.tierId} className="w-14 h-14 shrink-0" />
+                        <div>
+                          <div className="text-xs font-extrabold uppercase tracking-wider text-cyan-100">
+                            Active Fishing Gear
+                          </div>
+                          <div className="text-lg font-black">
+                            {activeBagTier.name} — Max {activeBagTier.capacity} Fish
+                          </div>
+                          <div className="text-xs text-cyan-50 mt-0.5">
+                            Upgrade your Fish Bag here to carry up to 25 or 50 fish before selling at the Port Fish Market!
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3.5">
+                      {FISH_BAG_SHOP_UPGRADES.map((bag) => {
+                        const isStarter = bag.tierId === 'starter';
+                        const isOwned =
+                          isStarter ||
+                          ownedItems.includes(bag.id) ||
+                          (bag.tierId === 'medium' && ownedItems.includes('fish-bag-large'));
+                        const isActiveTier = activeBagTier.tierId === bag.tierId;
+
+                        return (
+                          <div
+                            key={bag.id}
+                            className={`p-4 rounded-2xl border-2 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                              isActiveTier
+                                ? 'border-emerald-500 bg-gradient-to-r from-emerald-50/90 via-sky-50/70 to-white shadow-md'
+                                : isOwned
+                                ? 'border-sky-200 bg-white'
+                                : 'border-sky-200 hover:border-amber-400 bg-sky-50/40'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3.5">
+                              <div className="w-16 h-16 rounded-2xl bg-sky-100/90 border border-sky-200 flex items-center justify-center shrink-0 shadow-xs">
+                                <FishBagArtwork tierId={bag.tierId} className="w-13 h-13" />
+                              </div>
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                  <span className="text-base font-black text-slate-900">
+                                    {bag.name}
+                                  </span>
+                                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-sky-100 text-sky-800 border border-sky-200">
+                                    {bag.badge}
+                                  </span>
+                                  {isActiveTier && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-600 text-white">
+                                      Active Capacity ({bag.capacity} Fish)
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-semibold text-slate-600">
+                                  {bag.desc}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="shrink-0 flex items-center justify-end">
+                              {isOwned ? (
+                                <span className="px-4 py-2 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 font-black text-xs flex items-center gap-1.5">
+                                  <Check className="w-4 h-4" />
+                                  <span>{isStarter ? 'Default Bag (10 Fish)' : 'Unlocked'}</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    executePurchase(
+                                      {
+                                        id: bag.id,
+                                        name: `${bag.name} (${bag.capacity} Fish)`,
+                                        category: 'fish_bags',
+                                        price: bag.dollarPrice,
+                                        dollarPrice: bag.dollarPrice,
+                                        badge: bag.badge,
+                                        desc: bag.desc,
+                                        previewColor: 'from-sky-500 to-emerald-600',
+                                        applyKey: 'fishBagTier',
+                                        applyValue: bag.tierId
+                                      },
+                                      'dollars'
+                                    )
+                                  }
+                                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm cursor-pointer shadow-md whitespace-nowrap"
+                                >
+                                  Buy Upgrade · 💵 ${bag.dollarPrice}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

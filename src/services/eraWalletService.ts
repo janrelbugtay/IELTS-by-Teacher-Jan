@@ -144,10 +144,12 @@ class InsufficientFundsError extends Error {
 export function resolveCanonicalDollars(data?: Record<string, any> | null): number {
   if (!data) return DEFAULT_STARTING_DOLLARS;
   if (typeof data.eraDollars === 'number' && Number.isFinite(data.eraDollars)) {
-    return Math.max(0, Math.round(data.eraDollars));
+    const val = Math.max(0, Math.round(data.eraDollars));
+    return val >= INFINITE_THRESHOLD ? 250 : val;
   }
   if (typeof data.dollars === 'number' && Number.isFinite(data.dollars)) {
-    return Math.max(0, Math.round(data.dollars));
+    const val = Math.max(0, Math.round(data.dollars));
+    return val >= INFINITE_THRESHOLD ? 250 : val;
   }
   return DEFAULT_STARTING_DOLLARS;
 }
@@ -202,6 +204,96 @@ function dispatchWalletUpdatedEvent(detail: {
   window.dispatchEvent(new CustomEvent('eraverse-wallet-updated', { detail }));
 }
 
+interface LocalWalletMirror {
+  eraDollars: number;
+  bankVaultDollars: number;
+  eraGems: number;
+  ownedShopItems: string[];
+  updatedAt: number;
+  transactions: WalletTransaction[];
+}
+
+function getLocalWalletKey(uid: string): string {
+  const clean = (uid || 'guest').trim() || 'guest';
+  return `eraverse_wallet_mirror_v2_${clean}`;
+}
+
+export function readLocalWalletMirror(uid: string): LocalWalletMirror | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(getLocalWalletKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      eraDollars:
+        typeof parsed.eraDollars === 'number' && Number.isFinite(parsed.eraDollars)
+          ? Math.max(0, Math.round(parsed.eraDollars))
+          : DEFAULT_STARTING_DOLLARS,
+      bankVaultDollars:
+        typeof parsed.bankVaultDollars === 'number' && Number.isFinite(parsed.bankVaultDollars)
+          ? Math.max(0, Math.round(parsed.bankVaultDollars))
+          : 0,
+      eraGems:
+        typeof parsed.eraGems === 'number' && Number.isFinite(parsed.eraGems)
+          ? Math.max(0, Math.round(parsed.eraGems))
+          : 0,
+      ownedShopItems: Array.isArray(parsed.ownedShopItems)
+        ? Array.from(new Set(parsed.ownedShopItems.filter((x: unknown) => typeof x === 'string')))
+        : [],
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions.slice(0, 40) : []
+    };
+  } catch (_e) {
+    return null;
+  }
+}
+
+export function writeLocalWalletMirror(
+  uid: string,
+  patch: Partial<LocalWalletMirror> & { appendTx?: WalletTransaction }
+): LocalWalletMirror {
+  const existing = readLocalWalletMirror(uid) || {
+    eraDollars: DEFAULT_STARTING_DOLLARS,
+    bankVaultDollars: 0,
+    eraGems: 0,
+    ownedShopItems: [],
+    updatedAt: 0,
+    transactions: []
+  };
+  const mergedOwned = patch.ownedShopItems
+    ? Array.from(new Set([...existing.ownedShopItems, ...patch.ownedShopItems]))
+    : existing.ownedShopItems;
+  const nextTxs = patch.appendTx
+    ? [patch.appendTx, ...existing.transactions].slice(0, 40)
+    : patch.transactions ?? existing.transactions;
+
+  const nextMirror: LocalWalletMirror = {
+    eraDollars:
+      typeof patch.eraDollars === 'number' && Number.isFinite(patch.eraDollars)
+        ? Math.max(0, Math.round(patch.eraDollars))
+        : existing.eraDollars,
+    bankVaultDollars:
+      typeof patch.bankVaultDollars === 'number' && Number.isFinite(patch.bankVaultDollars)
+        ? Math.max(0, Math.round(patch.bankVaultDollars))
+        : existing.bankVaultDollars,
+    eraGems:
+      typeof patch.eraGems === 'number' && Number.isFinite(patch.eraGems)
+        ? Math.max(0, Math.round(patch.eraGems))
+        : existing.eraGems,
+    ownedShopItems: mergedOwned,
+    updatedAt: Date.now(),
+    transactions: nextTxs
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(getLocalWalletKey(uid), JSON.stringify(nextMirror));
+    } catch (_e) {}
+  }
+  return nextMirror;
+}
+
 export interface TransactWalletParams {
   uid: string;
   type: 'earn' | 'spend' | 'teacher_adjust';
@@ -213,6 +305,114 @@ export interface TransactWalletParams {
   gemsDelta?: number;
   itemIdToOwn?: string;
   isSuperAdmin?: boolean;
+}
+
+function executeLocalFallbackTransaction(
+  params: TransactWalletParams,
+  txId: string
+): WalletTxResult {
+  const {
+    uid,
+    type,
+    amount,
+    source,
+    reason,
+    actorName = 'System',
+    gemsDelta = 0,
+    itemIdToOwn,
+    isSuperAdmin = false
+  } = params;
+  const effectiveUid = (uid || 'guest').trim() || 'guest';
+  const cleanAmount = Math.round(Number(amount) || 0);
+  const cleanGemsDelta = Math.round(Number(gemsDelta) || 0);
+
+  const mirror = readLocalWalletMirror(effectiveUid) || {
+    eraDollars: DEFAULT_STARTING_DOLLARS,
+    bankVaultDollars: 0,
+    eraGems: 0,
+    ownedShopItems: [],
+    updatedAt: 0,
+    transactions: []
+  };
+
+  const currentDollars =
+    mirror.eraDollars >= INFINITE_THRESHOLD ? DEFAULT_STARTING_DOLLARS : mirror.eraDollars;
+  const currentVault = mirror.bankVaultDollars;
+  const currentGems =
+    mirror.eraGems >= INFINITE_THRESHOLD ? 0 : mirror.eraGems;
+
+  let signedDelta = 0;
+  let nextDollars = currentDollars;
+  let nextGems = currentGems;
+
+  if (type === 'spend') {
+    const cost = Math.abs(cleanAmount);
+    if (!isSuperAdmin && currentDollars < cost) {
+      return {
+        ok: false,
+        error: `You need $${cost - currentDollars} more Era Dollars.`,
+        balance: currentDollars,
+        vault: currentVault,
+        gems: currentGems,
+        delta: 0
+      };
+    }
+    signedDelta = -cost;
+    nextDollars = isSuperAdmin ? currentDollars : Math.max(0, currentDollars - cost);
+  } else if (type === 'earn') {
+    const gain = Math.abs(cleanAmount);
+    signedDelta = gain;
+    nextDollars = currentDollars + gain;
+  } else {
+    signedDelta = cleanAmount;
+    nextDollars = Math.max(0, currentDollars + signedDelta);
+    signedDelta = nextDollars - currentDollars;
+  }
+
+  if (cleanGemsDelta !== 0) {
+    nextGems = Math.max(0, currentGems + cleanGemsDelta);
+  }
+
+  const newTx: WalletTransaction = {
+    id: txId,
+    userId: effectiveUid,
+    type,
+    amount: signedDelta,
+    balanceAfter: nextDollars,
+    vaultAfter: currentVault,
+    source: String(source || 'EraVerse').slice(0, 80),
+    reason: String(reason || source || 'Wallet transaction').slice(0, 160),
+    actorName: String(actorName || 'System').slice(0, 80),
+    createdAtMs: Date.now()
+  };
+
+  const saved = writeLocalWalletMirror(effectiveUid, {
+    eraDollars: nextDollars,
+    bankVaultDollars: currentVault,
+    eraGems: nextGems,
+    ownedShopItems: itemIdToOwn ? [...mirror.ownedShopItems, itemIdToOwn] : mirror.ownedShopItems,
+    appendTx: signedDelta !== 0 || itemIdToOwn ? newTx : undefined
+  });
+
+  dispatchWalletUpdatedEvent({
+    uid: effectiveUid,
+    dollars: saved.eraDollars,
+    vault: saved.bankVaultDollars,
+    gems: saved.eraGems,
+    dollarsDelta: signedDelta,
+    gemsDelta: cleanGemsDelta,
+    source,
+    reason
+  });
+
+  return {
+    ok: true,
+    balance: saved.eraDollars,
+    vault: saved.bankVaultDollars,
+    gems: saved.eraGems,
+    delta: signedDelta,
+    txId
+  };
 }
 
 export async function transactWallet(params: TransactWalletParams): Promise<WalletTxResult> {
@@ -232,65 +432,76 @@ export async function transactWallet(params: TransactWalletParams): Promise<Wall
   const cleanAmount = Math.round(Number(amount) || 0);
   const cleanGemsDelta = Math.round(Number(gemsDelta) || 0);
   const cleanXpDelta = Math.round(Number(xpDelta) || 0);
+  const txId = makeTxId();
 
   if (!uid || uid.startsWith('ielts')) {
+    return executeLocalFallbackTransaction(params, txId);
+  }
+
+  if (cleanAmount === 0 && cleanGemsDelta === 0 && !itemIdToOwn && cleanXpDelta === 0) {
+    const mirror = readLocalWalletMirror(uid);
     return {
-      ok: false,
-      error: 'Please sign in to save Era Dollars.',
-      balance: isSuperAdmin ? INFINITE_ADMIN_BALANCE : DEFAULT_STARTING_DOLLARS,
-      vault: 0,
-      gems: 0,
+      ok: true,
+      balance: mirror ? mirror.eraDollars : DEFAULT_STARTING_DOLLARS,
+      vault: mirror ? mirror.bankVaultDollars : 0,
+      gems: mirror ? mirror.eraGems : 0,
       delta: 0
     };
   }
 
-  if (cleanAmount === 0 && cleanGemsDelta === 0 && !itemIdToOwn && cleanXpDelta === 0) {
-    return { ok: true, balance: 0, vault: 0, gems: 0, delta: 0 };
-  }
-
   const userRef = doc(db, 'users', uid);
-  const txId = makeTxId();
   const txRef = doc(db, 'users', uid, 'wallet_transactions', txId);
 
   try {
     const result = await runTransaction(db, async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists() ? (snap.data() as Record<string, any>) : {};
+      const localMirror = readLocalWalletMirror(uid);
 
-      const currentDollars = resolveCanonicalDollars(data);
-      const currentVault = resolveCanonicalVault(data);
-      const currentGems = resolveCanonicalGems(data);
+      const firestoreDollars = resolveCanonicalDollars(data);
+      const hasFirestoreDollars =
+        typeof data.eraDollars === 'number' || typeof data.dollars === 'number';
+      const baseDollars =
+        !hasFirestoreDollars && localMirror
+          ? localMirror.eraDollars
+          : localMirror && localMirror.updatedAt > (Number(data.updatedAt) || 0)
+          ? localMirror.eraDollars
+          : firestoreDollars;
+
+      const currentDollars =
+        baseDollars >= INFINITE_THRESHOLD && !isSuperAdmin ? DEFAULT_STARTING_DOLLARS : baseDollars;
+      const currentVault = resolveCanonicalVault(data) || localMirror?.bankVaultDollars || 0;
+      const currentGems = resolveCanonicalGems(data) || localMirror?.eraGems || 0;
 
       let signedDelta = 0;
       let nextDollars = currentDollars;
       let nextGems = currentGems;
 
-      if (isSuperAdmin || currentDollars >= INFINITE_THRESHOLD) {
-        nextDollars = INFINITE_ADMIN_BALANCE;
-        nextGems = INFINITE_ADMIN_BALANCE;
-        signedDelta = type === 'spend' ? -Math.abs(cleanAmount) : cleanAmount;
+      if (type === 'spend') {
+        const cost = Math.abs(cleanAmount);
+        if (!isSuperAdmin && currentDollars < cost) {
+          throw new InsufficientFundsError(currentDollars, currentVault, currentGems, cost);
+        }
+        signedDelta = -cost;
+        nextDollars = isSuperAdmin
+          ? currentDollars
+          : Math.max(0, currentDollars - cost);
+      } else if (type === 'earn') {
+        const gain = Math.abs(cleanAmount);
+        signedDelta = gain;
+        nextDollars =
+          currentDollars >= INFINITE_THRESHOLD
+            ? DEFAULT_STARTING_DOLLARS + gain
+            : currentDollars + gain;
       } else {
-        if (type === 'spend') {
-          const cost = Math.abs(cleanAmount);
-          if (currentDollars < cost) {
-            throw new InsufficientFundsError(currentDollars, currentVault, currentGems, cost);
-          }
-          signedDelta = -cost;
-          nextDollars = currentDollars - cost;
-        } else if (type === 'earn') {
-          const gain = Math.abs(cleanAmount);
-          signedDelta = gain;
-          nextDollars = currentDollars + gain;
-        } else {
-          // teacher_adjust (positive or negative, clamped at >= 0)
-          signedDelta = cleanAmount;
-          nextDollars = Math.max(0, currentDollars + signedDelta);
-          signedDelta = nextDollars - currentDollars;
-        }
+        // teacher_adjust (positive or negative, clamped at >= 0)
+        signedDelta = cleanAmount;
+        nextDollars = Math.max(0, currentDollars + signedDelta);
+        signedDelta = nextDollars - currentDollars;
+      }
 
-        if (cleanGemsDelta !== 0) {
-          nextGems = Math.max(0, currentGems + cleanGemsDelta);
-        }
+      if (cleanGemsDelta !== 0) {
+        nextGems = Math.max(0, currentGems + cleanGemsDelta);
       }
 
       const userUpdates: Record<string, any> = {
@@ -301,7 +512,7 @@ export async function transactWallet(params: TransactWalletParams): Promise<Wall
         updatedAt: Date.now()
       };
 
-      if (cleanGemsDelta !== 0 || isSuperAdmin) {
+      if (cleanGemsDelta !== 0) {
         userUpdates.eraGems = nextGems;
         userUpdates.gems = nextGems;
       }
@@ -339,6 +550,28 @@ export async function transactWallet(params: TransactWalletParams): Promise<Wall
       } satisfies WalletTxResult;
     });
 
+    writeLocalWalletMirror(uid, {
+      eraDollars: result.balance,
+      bankVaultDollars: result.vault,
+      eraGems: result.gems,
+      ownedShopItems: itemIdToOwn ? [itemIdToOwn] : undefined,
+      appendTx:
+        result.delta !== 0 || itemIdToOwn
+          ? {
+              id: txId,
+              userId: uid,
+              type,
+              amount: result.delta,
+              balanceAfter: result.balance,
+              vaultAfter: result.vault,
+              source: String(source || 'EraVerse').slice(0, 80),
+              reason: String(reason || source || 'Wallet transaction').slice(0, 160),
+              actorName: String(actorName || 'System').slice(0, 80),
+              createdAtMs: Date.now()
+            }
+          : undefined
+    });
+
     dispatchWalletUpdatedEvent({
       uid,
       dollars: result.balance,
@@ -362,15 +595,8 @@ export async function transactWallet(params: TransactWalletParams): Promise<Wall
         delta: 0
       };
     }
-    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/wallet_transactions/${txId}`);
-    return {
-      ok: false,
-      error: 'Could not sync Era Dollars right now. Please try again.',
-      balance: 0,
-      vault: 0,
-      gems: 0,
-      delta: 0
-    };
+    // Custom student login or offline fallback: persist locally so fish sales & purchases always count!
+    return executeLocalFallbackTransaction(params, txId);
   }
 }
 
@@ -545,15 +771,51 @@ export function subscribeToUserWallet(
   onUpdate: (snapshot: WalletSnapshot) => void,
   onError?: (err: FirestoreErrorInfo) => void
 ): Unsubscribe {
+  const effectiveUid = (uid || 'guest').trim() || 'guest';
+
   if (!uid || uid.startsWith('ielts')) {
+    const mirror = readLocalWalletMirror(effectiveUid);
     onUpdate({
-      eraDollars: DEFAULT_STARTING_DOLLARS,
-      bankVaultDollars: 0,
-      eraGems: 0,
-      ownedShopItems: [],
+      eraDollars: mirror ? mirror.eraDollars : DEFAULT_STARTING_DOLLARS,
+      bankVaultDollars: mirror ? mirror.bankVaultDollars : 0,
+      eraGems: mirror ? mirror.eraGems : 0,
+      ownedShopItems: mirror ? mirror.ownedShopItems : [],
       loaded: true
     });
-    return () => {};
+    const onLocalEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail && (!detail.uid || detail.uid === effectiveUid)) {
+        const latest = readLocalWalletMirror(effectiveUid);
+        if (latest) {
+          onUpdate({
+            eraDollars: latest.eraDollars,
+            bankVaultDollars: latest.bankVaultDollars,
+            eraGems: latest.eraGems,
+            ownedShopItems: latest.ownedShopItems,
+            loaded: true
+          });
+        }
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('eraverse-wallet-updated', onLocalEvent);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('eraverse-wallet-updated', onLocalEvent);
+      }
+    };
+  }
+
+  const initialMirror = readLocalWalletMirror(uid);
+  if (initialMirror) {
+    onUpdate({
+      eraDollars: initialMirror.eraDollars,
+      bankVaultDollars: initialMirror.bankVaultDollars,
+      eraGems: initialMirror.eraGems,
+      ownedShopItems: initialMirror.ownedShopItems,
+      loaded: true
+    });
   }
 
   const userRef = doc(db, 'users', uid);
@@ -561,15 +823,54 @@ export function subscribeToUserWallet(
     userRef,
     (snap) => {
       const data = snap.exists() ? (snap.data() as Record<string, any>) : null;
+      const mirror = readLocalWalletMirror(uid);
+      const hasFirestoreDollars =
+        Boolean(data) && (typeof data!.eraDollars === 'number' || typeof data!.dollars === 'number');
+      const firestoreUpdatedAt = Number(data?.updatedAt) || 0;
+      const useMirrorDollars =
+        mirror && (!hasFirestoreDollars || mirror.updatedAt > firestoreUpdatedAt);
+
+      const resolvedDollars = useMirrorDollars
+        ? mirror!.eraDollars
+        : resolveCanonicalDollars(data);
+      const resolvedVault = useMirrorDollars
+        ? mirror!.bankVaultDollars
+        : resolveCanonicalVault(data);
+      const resolvedGems = useMirrorDollars
+        ? mirror!.eraGems
+        : resolveCanonicalGems(data);
+      const resolvedOwned = Array.from(
+        new Set([...resolveOwnedItems(data), ...(mirror?.ownedShopItems || [])])
+      );
+
+      if (!useMirrorDollars && hasFirestoreDollars) {
+        writeLocalWalletMirror(uid, {
+          eraDollars: resolvedDollars,
+          bankVaultDollars: resolvedVault,
+          eraGems: resolvedGems,
+          ownedShopItems: resolvedOwned
+        });
+      }
+
       onUpdate({
-        eraDollars: resolveCanonicalDollars(data),
-        bankVaultDollars: resolveCanonicalVault(data),
-        eraGems: resolveCanonicalGems(data),
-        ownedShopItems: resolveOwnedItems(data),
+        eraDollars: resolvedDollars,
+        bankVaultDollars: resolvedVault,
+        eraGems: resolvedGems,
+        ownedShopItems: resolvedOwned,
         loaded: true
       });
     },
     (error) => {
+      const mirror = readLocalWalletMirror(uid);
+      if (mirror) {
+        onUpdate({
+          eraDollars: mirror.eraDollars,
+          bankVaultDollars: mirror.bankVaultDollars,
+          eraGems: mirror.eraGems,
+          ownedShopItems: mirror.ownedShopItems,
+          loaded: true
+        });
+      }
       const info = handleFirestoreError(error, OperationType.GET, `users/${uid}`);
       onError?.(info);
     }
@@ -582,8 +883,10 @@ export function subscribeToWalletTransactions(
   onError?: (err: FirestoreErrorInfo) => void,
   maxItems = 40
 ): Unsubscribe {
+  const effectiveUid = (uid || 'guest').trim() || 'guest';
   if (!uid || uid.startsWith('ielts')) {
-    onUpdate([]);
+    const mirror = readLocalWalletMirror(effectiveUid);
+    onUpdate(mirror ? mirror.transactions.slice(0, maxItems) : []);
     return () => {};
   }
 
@@ -616,9 +919,18 @@ export function subscribeToWalletTransactions(
               : Date.now()
         };
       });
-      onUpdate(rows);
+      const mirror = readLocalWalletMirror(uid);
+      if (rows.length === 0 && mirror && mirror.transactions.length > 0) {
+        onUpdate(mirror.transactions.slice(0, maxItems));
+      } else {
+        onUpdate(rows);
+      }
     },
     (error) => {
+      const mirror = readLocalWalletMirror(uid);
+      if (mirror) {
+        onUpdate(mirror.transactions.slice(0, maxItems));
+      }
       const info = handleFirestoreError(error, OperationType.LIST, `users/${uid}/wallet_transactions`);
       onError?.(info);
     }

@@ -85,7 +85,11 @@ import {
 } from '../utils/eraFacultyData';
 import {
   EraFishingClubModal,
+  FishBagArtwork,
+  FishSpeciesArtwork,
   pickRandomCaughtFish,
+  resolveFishBagTier,
+  STARTER_FISH_BAG_CAPACITY,
   type FishSpeciesSpec
 } from '../components/EraFishingClubModal';
 import { EraIslandPortModal } from '../components/EraIslandPortModal';
@@ -2153,7 +2157,9 @@ export function EraVerse() {
       const raw = localStorage.getItem('eraverse_fish_basket_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.filter((f) => f && !f.isTrash && Number(f.price) > 0).slice(0, 50);
+        }
       }
     } catch (_e) {}
     return [];
@@ -2184,7 +2190,7 @@ export function EraVerse() {
     }
   });
   const [eraDollars, setEraDollars] = useState<number>(() =>
-    isInitialAdminTeacherJan ? INFINITE_ADMIN_BALANCE : DEFAULT_STARTING_DOLLARS
+    isInitialAdminTeacherJan ? 250 : DEFAULT_STARTING_DOLLARS
   );
   const [bankVaultDollars, setBankVaultDollars] = useState<number>(0);
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
@@ -2305,16 +2311,16 @@ export function EraVerse() {
   const isSuperAdminTeacherJanRef = useRef<boolean>(isSuperAdminTeacherJan);
   isSuperAdminTeacherJanRef.current = isSuperAdminTeacherJan;
 
-  // Ensure Admin Teacher Jan always has infinite Era Gems & Era Dollars
+  // Ensure Admin Teacher Jan has infinite Era Gems while keeping Era Dollars as a real countable balance
   useEffect(() => {
     if (isSuperAdminTeacherJan) {
       if (eraGems < INFINITE_ADMIN_BALANCE) {
         eraGemsRef.current = INFINITE_ADMIN_BALANCE;
         setEraGems(INFINITE_ADMIN_BALANCE);
       }
-      if (eraDollars < INFINITE_ADMIN_BALANCE) {
-        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
-        setEraDollars(INFINITE_ADMIN_BALANCE);
+      if (eraDollars >= 90000000) {
+        eraDollarsRef.current = 250;
+        setEraDollars(250);
       }
     }
   }, [isSuperAdminTeacherJan, eraGems, eraDollars]);
@@ -2327,7 +2333,7 @@ export function EraVerse() {
       const stored = localStorage.getItem('studentUid');
       if (stored && !stored.startsWith('ielts')) return stored;
     }
-    return '';
+    return playerProfile.id || 'guest';
   };
 
   // Helper to persist EraVerse character cosmetic customizations ONLY (never overwrites Firestore Era Dollars!)
@@ -2401,7 +2407,7 @@ export function EraVerse() {
     }
   };
 
-  // Atomic Firestore currency updater for rewards, sales, quizzes, rides, and purchases
+  // Atomic Firestore + local mirror currency updater for rewards, sales, quizzes, rides, and purchases
   const awardPlayerCurrency = (
     dollarsDelta: number,
     gemsDelta = 0,
@@ -2410,8 +2416,9 @@ export function EraVerse() {
   ) => {
     const cleanDelta = Math.round(Number(dollarsDelta) || 0);
     const isJan = isSuperAdminTeacherJanRef.current;
-    const prevDollars = eraDollarsRef.current;
-    const nextDollars = isJan ? INFINITE_ADMIN_BALANCE : Math.max(0, prevDollars + cleanDelta);
+    const rawPrev = eraDollarsRef.current;
+    const prevDollars = rawPrev >= 90000000 ? 250 : Math.max(0, rawPrev);
+    const nextDollars = Math.max(0, prevDollars + cleanDelta);
     const nextGems = isJan ? INFINITE_ADMIN_BALANCE : Math.max(0, eraGemsRef.current + gemsDelta);
 
     eraDollarsRef.current = nextDollars;
@@ -2426,52 +2433,56 @@ export function EraVerse() {
     }
 
     const activeUid = resolveActiveWalletUid();
-    if (activeUid) {
-      const source = meta?.source || (cleanDelta >= 0 ? 'Campus Reward' : 'Campus Purchase');
-      const reason =
-        meta?.reason ||
-        (cleanDelta >= 0
-          ? `Earned +$${cleanDelta} Era Dollars`
-          : `Spent $${Math.abs(cleanDelta)} Era Dollars`);
-      transactWallet({
-        uid: activeUid,
-        type: cleanDelta < 0 ? 'spend' : 'earn',
-        amount: Math.abs(cleanDelta),
-        gemsDelta,
-        xpDelta,
-        source,
-        reason,
-        actorName: playerProfile.name || 'Student',
-        itemIdToOwn: meta?.itemIdToOwn,
-        isSuperAdmin: isJan
-      }).then((res) => {
-        if (!res.ok) {
-          if (!isJan && typeof res.balance === 'number' && res.balance >= 0) {
-            eraDollarsRef.current = res.balance;
-            setEraDollars(res.balance);
-          }
-          if (res.error) {
-            showToast('Wallet Notice', res.error, '#F43F5E');
-          }
-          return;
+    const source = meta?.source || (cleanDelta >= 0 ? 'Campus Reward' : 'Campus Purchase');
+    const reason =
+      meta?.reason ||
+      (cleanDelta >= 0
+        ? `Earned +$${cleanDelta} Era Dollars`
+        : `Spent $${Math.abs(cleanDelta)} Era Dollars`);
+    transactWallet({
+      uid: activeUid,
+      type: cleanDelta < 0 ? 'spend' : 'earn',
+      amount: Math.abs(cleanDelta),
+      gemsDelta,
+      xpDelta,
+      source,
+      reason,
+      actorName: playerProfile.name || 'Student',
+      itemIdToOwn: meta?.itemIdToOwn,
+      isSuperAdmin: isJan
+    }).then((res) => {
+      if (!res.ok) {
+        if (res.error) {
+          showToast('Wallet Notice', res.error, '#F43F5E');
         }
-        if (!isJan) {
-          eraDollarsRef.current = res.balance;
-          setEraDollars(res.balance);
-          setBankVaultDollars(res.vault);
-        }
-      });
-    }
+        return;
+      }
+      if (typeof res.balance === 'number' && res.balance < 90000000) {
+        // Keep whichever balance reflects our latest in-memory update
+        const bestBalance = cleanDelta > 0 ? Math.max(eraDollarsRef.current, res.balance) : res.balance;
+        eraDollarsRef.current = bestBalance;
+        setEraDollars(bestBalance);
+        setBankVaultDollars(res.vault);
+      }
+    });
 
     return { nextDollars, nextGems };
   };
   const awardPlayerCurrencyRef = useRef(awardPlayerCurrency);
   awardPlayerCurrencyRef.current = awardPlayerCurrency;
 
+  const activeFishBagTier = useMemo(() => resolveFishBagTier(ownedShopItems), [ownedShopItems]);
+  const maxFishBagCapacityRef = useRef<number>(STARTER_FISH_BAG_CAPACITY);
+  maxFishBagCapacityRef.current = activeFishBagTier.capacity;
+
   const updateFishBasketStorage = (nextBasket: FishSpeciesSpec[]) => {
-    setCaughtFishBasket(nextBasket);
+    const cleanOnlyFish = nextBasket
+      .filter((f) => f && !f.isTrash && Number(f.price) > 0)
+      .slice(0, maxFishBagCapacityRef.current);
+    caughtFishBasketRef.current = cleanOnlyFish;
+    setCaughtFishBasket(cleanOnlyFish);
     try {
-      localStorage.setItem('eraverse_fish_basket_v1', JSON.stringify(nextBasket));
+      localStorage.setItem('eraverse_fish_basket_v1', JSON.stringify(cleanOnlyFish));
     } catch (_e) {}
   };
   const caughtFishBasketRef = useRef<FishSpeciesSpec[]>(caughtFishBasket);
@@ -3034,7 +3045,7 @@ export function EraVerse() {
     };
   }, []);
 
-  // Canonical signed-in UID for Firestore wallet source-of-truth
+  // Canonical signed-in UID for Firestore + local wallet source-of-truth
   const activeWalletUid = useMemo(() => {
     if (playerProfile.realUserId && !playerProfile.realUserId.startsWith('ielts')) {
       return playerProfile.realUserId;
@@ -3044,8 +3055,8 @@ export function EraVerse() {
       const stored = localStorage.getItem('studentUid');
       if (stored && !stored.startsWith('ielts')) return stored;
     }
-    return '';
-  }, [playerProfile.realUserId, user?.uid]);
+    return playerProfile.id || 'guest';
+  }, [playerProfile.id, playerProfile.realUserId, user?.uid]);
 
   // Verify Firestore connectivity on mount and subscribe directly to the signed-in user's wallet & ledger
   useEffect(() => {
@@ -3054,36 +3065,25 @@ export function EraVerse() {
 
   useEffect(() => {
     if (isSuperAdminTeacherJan) {
-      eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
       eraGemsRef.current = INFINITE_ADMIN_BALANCE;
-      setEraDollars(INFINITE_ADMIN_BALANCE);
       setEraGems(INFINITE_ADMIN_BALANCE);
-    }
-    if (!activeWalletUid) {
-      if (!isSuperAdminTeacherJan) {
-        eraDollarsRef.current = DEFAULT_STARTING_DOLLARS;
-        setEraDollars(DEFAULT_STARTING_DOLLARS);
-      }
-      setBankVaultDollars(0);
-      setWalletTransactions([]);
-      setOwnedShopItems([]);
-      return;
     }
 
     const unsubWallet = subscribeToUserWallet(activeWalletUid, (snap) => {
+      const normalizedDollars =
+        snap.eraDollars >= 90000000 ? 250 : Math.max(0, snap.eraDollars);
+      eraDollarsRef.current = normalizedDollars;
+      setEraDollars(normalizedDollars);
+
       if (isSuperAdminTeacherJanRef.current) {
-        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
         eraGemsRef.current = INFINITE_ADMIN_BALANCE;
-        setEraDollars(INFINITE_ADMIN_BALANCE);
         setEraGems(INFINITE_ADMIN_BALANCE);
       } else {
-        eraDollarsRef.current = snap.eraDollars;
         eraGemsRef.current = snap.eraGems;
-        setEraDollars(snap.eraDollars);
         setEraGems(snap.eraGems);
       }
       setBankVaultDollars(snap.bankVaultDollars);
-      setOwnedShopItems(snap.ownedShopItems);
+      setOwnedShopItems((prev) => Array.from(new Set([...prev, ...snap.ownedShopItems])));
     });
 
     const unsubTxs = subscribeToWalletTransactions(activeWalletUid, (rows) => {
@@ -3104,21 +3104,14 @@ export function EraVerse() {
       if (typeof detail.dollarsDelta === 'number' && detail.dollarsDelta !== 0) {
         triggerWalletDeltaPopup(detail.dollarsDelta);
       }
-      if (isSuperAdminTeacherJanRef.current) {
-        eraDollarsRef.current = INFINITE_ADMIN_BALANCE;
-        eraGemsRef.current = INFINITE_ADMIN_BALANCE;
-        setEraDollars(INFINITE_ADMIN_BALANCE);
-        setEraGems(INFINITE_ADMIN_BALANCE);
-        return;
-      }
-      if (typeof detail.dollars === 'number') {
+      if (typeof detail.dollars === 'number' && detail.dollars < 90000000) {
         eraDollarsRef.current = detail.dollars;
         setEraDollars(detail.dollars);
       }
       if (typeof detail.vault === 'number') {
         setBankVaultDollars(detail.vault);
       }
-      if (typeof detail.gems === 'number') {
+      if (!isSuperAdminTeacherJanRef.current && typeof detail.gems === 'number') {
         eraGemsRef.current = detail.gems;
         setEraGems(detail.gems);
       }
@@ -3982,22 +3975,47 @@ export function EraVerse() {
     const makeAttachedBuildingNameTexture = (shortName: string, bgColorHex: string, borderHex: string) => {
       const c = document.createElement('canvas');
       c.width = 768;
-      c.height = 160;
+      c.height = 176;
       const ctx = c.getContext('2d')!;
 
-      ctx.fillStyle = bgColorHex;
+      const baseCol = new THREE.Color(bgColorHex);
+      const topCol = baseCol.clone().offsetHSL(0, 0.04, 0.08);
+      const botCol = baseCol.clone().offsetHSL(0, 0.02, -0.1);
+      const grad = ctx.createLinearGradient(0, 8, 0, 168);
+      grad.addColorStop(0, `#${topCol.getHexString()}`);
+      grad.addColorStop(0.55, bgColorHex);
+      grad.addColorStop(1, `#${botCol.getHexString()}`);
+
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.roundRect(6, 6, 756, 148, 24);
+      ctx.roundRect(8, 8, 752, 160, 26);
       ctx.fill();
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 9;
       ctx.strokeStyle = borderHex;
       ctx.stroke();
 
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath();
+      ctx.roundRect(20, 20, 728, 136, 18);
+      ctx.stroke();
+
+      let fontSize = 58;
+      while (fontSize > 32) {
+        ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+        if (ctx.measureText(shortName).width <= 680) break;
+        fontSize -= 2;
+      }
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(2, 6, 23, 0.78)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 58px Plus Jakarta Sans, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(shortName, 384, 82);
+      ctx.fillText(shortName, 384, 90);
+      ctx.restore();
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -8307,21 +8325,29 @@ export function EraVerse() {
 
         // Tropical Surfboard Header Sign
         const sc = document.createElement('canvas');
-        sc.width = 512;
-        sc.height = 128;
+        sc.width = 640;
+        sc.height = 144;
         const sCtx2 = sc.getContext('2d')!;
-        sCtx2.fillStyle = '#0f172a';
+        const sGrad = sCtx2.createLinearGradient(0, 8, 0, 136);
+        sGrad.addColorStop(0, '#1e293b');
+        sGrad.addColorStop(1, '#0f172a');
+        sCtx2.fillStyle = sGrad;
         sCtx2.beginPath();
-        sCtx2.roundRect(8, 8, 496, 112, 48);
+        sCtx2.roundRect(10, 10, 620, 124, 52);
         sCtx2.fill();
-        sCtx2.lineWidth = 8;
+        sCtx2.lineWidth = 9;
         sCtx2.strokeStyle = accentHex;
         sCtx2.stroke();
+        let hutFontPx = 44;
+        while (hutFontPx > 26) {
+          sCtx2.font = `900 ${hutFontPx}px "Plus Jakarta Sans", sans-serif`;
+          if (sCtx2.measureText(titleText).width <= 548) break;
+          hutFontPx -= 2;
+        }
         sCtx2.fillStyle = '#ffffff';
-        sCtx2.font = '900 42px Plus Jakarta Sans, sans-serif';
         sCtx2.textAlign = 'center';
         sCtx2.textBaseline = 'middle';
-        sCtx2.fillText(titleText, 256, 66);
+        sCtx2.fillText(titleText, 320, 74);
         const signTex = new THREE.CanvasTexture(sc);
         signTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -8576,21 +8602,26 @@ export function EraVerse() {
 
         boards.forEach((b) => {
           const bc = document.createElement('canvas');
-          bc.width = 512;
-          bc.height = 112;
+          bc.width = 640;
+          bc.height = 128;
           const bCtx = bc.getContext('2d')!;
           bCtx.fillStyle = b.bg;
           bCtx.beginPath();
-          bCtx.roundRect(6, 6, 500, 100, 22);
+          bCtx.roundRect(8, 8, 624, 112, 24);
           bCtx.fill();
-          bCtx.lineWidth = 6;
+          bCtx.lineWidth = 7;
           bCtx.strokeStyle = '#ffffff';
           bCtx.stroke();
+          let bFontPx = 34;
+          while (bFontPx > 22) {
+            bCtx.font = `900 ${bFontPx}px "Plus Jakarta Sans", sans-serif`;
+            if (bCtx.measureText(b.label).width <= 568) break;
+            bFontPx -= 2;
+          }
           bCtx.fillStyle = '#ffffff';
-          bCtx.font = '900 32px Plus Jakarta Sans, sans-serif';
           bCtx.textAlign = 'center';
           bCtx.textBaseline = 'middle';
-          bCtx.fillText(b.label, 256, 58);
+          bCtx.fillText(b.label, 320, 66);
           const bTex = new THREE.CanvasTexture(bc);
           bTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -9057,32 +9088,59 @@ export function EraVerse() {
 
         // High-Contrast Signboard on the Kiosk
         const sc = document.createElement('canvas');
-        sc.width = 512;
-        sc.height = 160;
+        sc.width = 768;
+        sc.height = 240;
         const sCtx2 = sc.getContext('2d')!;
-        sCtx2.fillStyle = '#0f172a';
+        const kGrad = sCtx2.createLinearGradient(0, 10, 0, 230);
+        kGrad.addColorStop(0, '#1e293b');
+        kGrad.addColorStop(1, '#0f172a');
+        sCtx2.fillStyle = kGrad;
         sCtx2.beginPath();
-        sCtx2.roundRect(8, 8, 496, 144, 36);
+        sCtx2.roundRect(12, 12, 744, 216, 36);
         sCtx2.fill();
-        sCtx2.lineWidth = 8;
+        sCtx2.lineWidth = 10;
         sCtx2.strokeStyle = accentHex;
         sCtx2.stroke();
-        sCtx2.fillStyle = '#ffffff';
-        sCtx2.font = '900 34px Plus Jakarta Sans, sans-serif';
+
         sCtx2.textAlign = 'center';
-        sCtx2.fillText(titleText, 256, 64);
-        sCtx2.fillStyle = accentHex;
-        sCtx2.font = '800 24px Plus Jakarta Sans, sans-serif';
-        sCtx2.fillText(subText, 256, 114);
+        sCtx2.textBaseline = 'middle';
+
+        let kTitlePx = 54;
+        while (kTitlePx > 32) {
+          sCtx2.font = `900 ${kTitlePx}px "Plus Jakarta Sans", sans-serif`;
+          if (sCtx2.measureText(titleText).width <= 660) break;
+          kTitlePx -= 2;
+        }
+        sCtx2.fillStyle = '#ffffff';
+        sCtx2.fillText(titleText, 384, 86);
+
+        let kSubPx = 30;
+        while (kSubPx > 20) {
+          sCtx2.font = `800 ${kSubPx}px "Plus Jakarta Sans", sans-serif`;
+          if (sCtx2.measureText(subText).width <= 636) break;
+          kSubPx -= 2;
+        }
+        const subW = sCtx2.measureText(subText).width;
+        const pillW = Math.min(688, subW + 48);
+        sCtx2.fillStyle = 'rgba(2, 6, 23, 0.65)';
+        sCtx2.beginPath();
+        sCtx2.roundRect((768 - pillW) / 2, 138, pillW, 52, 26);
+        sCtx2.fill();
+        sCtx2.lineWidth = 2.5;
+        sCtx2.strokeStyle = accentHex;
+        sCtx2.stroke();
+
+        sCtx2.fillStyle = '#fef08a';
+        sCtx2.fillText(subText, 384, 165);
         const signTex = new THREE.CanvasTexture(sc);
         signTex.colorSpace = THREE.SRGBColorSpace;
 
         const signPlane = new THREE.Mesh(
-          new THREE.PlaneGeometry(4.2, 1.25),
+          new THREE.PlaneGeometry(4.3, 1.32),
           new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
         );
         signPlane.rotation.y = -Math.PI / 2;
-        signPlane.position.set(-2.35, 3.45, 0);
+        signPlane.position.set(-2.35, 3.52, 0);
         signPlane.userData = { isFishingStation: true };
         kiosk.add(signPlane);
         clickableBuildingMeshes.push(signPlane);
@@ -9100,14 +9158,14 @@ export function EraVerse() {
         121.5,
         13.5,
         '🪱 BAIT & QUIZ HUT',
-        'ANSWER CLASS QUESTIONS → GET BAIT',
+        'ANSWER CLASS QUESTION → +1 BAIT',
         '#22d3ee'
       );
       buildFishingClubKiosk(
         121.5,
         36.5,
         '🐟 ERA FISH MARKET',
-        'SELL FISH: $1 • $2 • $5 • $10 DOLLARS',
+        'BEACH $1 • ISLANDS UP TO $100',
         '#10b981'
       );
 
@@ -15419,6 +15477,22 @@ export function EraVerse() {
         }
         if (fishingSimState.phase !== 'idle') return;
 
+        const currentBagFishCount = caughtFishBasketRef.current.filter(
+          (f) => f && !f.isTrash && f.price > 0
+        ).length;
+        const maxBagCap = maxFishBagCapacityRef.current;
+        if (currentBagFishCount >= maxBagCap) {
+          soundEngine.playUiClick();
+          setFishingModalInitialTab('market');
+          setShowFishingModal(true);
+          showToast(
+            `🎒 Fish Bag Full (${currentBagFishCount}/${maxBagCap})!`,
+            'Sell your fish at the Fish Market to continue fishing, or buy an upgraded bag in EraSHOP!',
+            '#F59E0B'
+          );
+          return;
+        }
+
         if (fishingBaitCountRef.current <= 0) {
           soundEngine.playUiClick();
           setFishingModalInitialTab('quiz');
@@ -17532,18 +17606,21 @@ export function EraVerse() {
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `${caught.emoji} ${caught.name} ($0)`,
-                true
+                `${caught.emoji} ${caught.name} ($0 · Auto-Discarded)`,
+                false
               );
             } else {
               soundEngine.playGoalCheer();
-              const nextBasket = [caught, ...caughtFishBasketRef.current].slice(0, 24);
+              const currentRealFish = caughtFishBasketRef.current.filter(
+                (f) => f && !f.isTrash && f.price > 0
+              );
+              const nextBasket = [caught, ...currentRealFish].slice(0, maxFishBagCapacityRef.current);
               updateFishBasketStorageRef.current(nextBasket);
               setXp((prev) => prev + caught.xpReward);
               attachSpeechBubble(
                 playerRig.root,
                 playerProfile.name,
-                `${caught.emoji} ${caught.name} · $${caught.price}!`,
+                `Caught ${caught.name} · +$${caught.price}! (${nextBasket.length}/${maxFishBagCapacityRef.current})`,
                 false
               );
             }
@@ -20361,7 +20438,7 @@ export function EraVerse() {
                   Era Dollar · Bank
                 </span>
                 <span className="text-xs sm:text-sm font-black font-mono text-white leading-tight tabular-nums whitespace-nowrap">
-                  {isSuperAdminTeacherJan || eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`}
+                  ${(eraDollars >= 90000000 ? 250 : eraDollars).toLocaleString()}
                 </span>
               </div>
               {walletDeltaPopup && (
@@ -21777,92 +21854,121 @@ export function EraVerse() {
           const isGoldTier = !isTrash && (activeCatchCard.rarity === 'Legendary' || activeCatchCard.rarity === 'Epic' || activeCatchCard.price >= 40);
           const isRareTier = !isTrash && !isGoldTier && (activeCatchCard.rarity === 'Rare' || activeCatchCard.price >= 9);
 
+          const realFishInBagCount = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0).length;
+          const isBagAtMax = realFishInBagCount >= activeFishBagTier.capacity;
+
           const cardTheme = isTrash
             ? {
-                border: 'border-rose-500/60',
-                accentBar: 'from-rose-500 via-rose-400 to-rose-600',
-                medallion: 'bg-rose-950/90 border-rose-400/50',
-                tag: 'bg-rose-500/20 text-rose-300 border-rose-400/35',
-                priceBox: 'bg-rose-500/15 border-rose-400/40 text-rose-300',
-                label: 'TRASH'
+                border: 'border-sky-300',
+                accentBar: 'from-sky-400 via-cyan-400 to-slate-400',
+                frameBg: 'from-sky-100 via-slate-100 to-white border-sky-300',
+                tag: 'bg-slate-200 text-slate-700 border-slate-300',
+                label: 'OCEAN TRASH · AUTO-DISCARDED'
               }
             : isGoldTier
             ? {
-                border: 'border-amber-400/80',
-                accentBar: 'from-amber-300 via-yellow-400 to-orange-500',
-                medallion: 'bg-amber-950/90 border-amber-300/70',
-                tag: 'bg-amber-400/20 text-amber-200 border-amber-300/50',
-                priceBox: 'bg-amber-400/20 border-amber-300/60 text-amber-200',
+                border: 'border-amber-400',
+                accentBar: 'from-amber-400 via-yellow-300 to-emerald-400',
+                frameBg: 'from-amber-100 via-sky-100 to-cyan-50 border-amber-300',
+                tag: 'bg-amber-100 text-amber-900 border-amber-300',
                 label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
               }
             : isRareTier
             ? {
-                border: 'border-cyan-400/75',
-                accentBar: 'from-cyan-400 via-teal-300 to-emerald-400',
-                medallion: 'bg-cyan-950/90 border-cyan-300/60',
-                tag: 'bg-cyan-400/20 text-cyan-200 border-cyan-300/45',
-                priceBox: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300',
+                border: 'border-cyan-400',
+                accentBar: 'from-sky-400 via-cyan-400 to-emerald-400',
+                frameBg: 'from-sky-100 via-cyan-100 to-white border-cyan-300',
+                tag: 'bg-sky-100 text-sky-900 border-sky-300',
                 label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
               }
             : {
-                border: 'border-emerald-400/70',
-                accentBar: 'from-emerald-400 via-teal-400 to-cyan-400',
-                medallion: 'bg-emerald-950/90 border-emerald-400/60',
-                tag: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
-                priceBox: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300',
-                label: 'FISH CAUGHT'
+                border: 'border-sky-400',
+                accentBar: 'from-sky-400 via-teal-400 to-emerald-400',
+                frameBg: 'from-sky-100 via-cyan-50 to-white border-sky-300',
+                tag: 'bg-teal-100 text-teal-900 border-teal-300',
+                label: 'FISH CAUGHT · ADDED TO BAG'
               };
 
           return (
-            <div className="absolute top-[74px] sm:top-[84px] inset-x-0 z-20 flex justify-center pointer-events-none px-3">
+            <div className="absolute top-[68px] sm:top-[78px] inset-x-0 z-20 flex justify-center pointer-events-none px-3">
               <div
-                className={`pointer-events-auto relative overflow-hidden rounded-3xl bg-slate-950/95 border-2 ${cardTheme.border} shadow-2xl w-full max-w-[340px] sm:max-w-[400px]`}
+                className={`pointer-events-auto relative overflow-hidden rounded-3xl bg-gradient-to-br from-sky-50 via-cyan-50 to-white border-2 ${cardTheme.border} shadow-[0_20px_50px_rgba(2,132,199,0.28)] w-full max-w-[390px] sm:max-w-[460px]`}
               >
-                <div className={`h-1.5 w-full bg-gradient-to-r ${cardTheme.accentBar}`} />
+                <div className={`h-2 w-full bg-gradient-to-r ${cardTheme.accentBar}`} />
 
                 <button
                   type="button"
                   onClick={() => setActiveCatchCard(null)}
                   aria-label="Close"
-                  className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer"
+                  className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-black flex items-center justify-center cursor-pointer transition-colors"
                 >
                   ✕
                 </button>
 
-                <div className="p-4 flex items-center gap-3.5">
-                  {/* Large Hero Fish Medallion */}
+                <div className="p-4 sm:p-5 flex items-center gap-4">
+                  {/* Extra-Large Bright Ocean-Sky Fish Picture Showcase */}
                   <div
-                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 flex items-center justify-center text-4xl sm:text-5xl shrink-0 shadow-inner ${cardTheme.medallion}`}
+                    className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br ${cardTheme.frameBg} border-2 flex items-center justify-center shrink-0 shadow-inner p-2`}
                   >
-                    {activeCatchCard.emoji}
+                    <FishSpeciesArtwork fish={activeCatchCard} size="xl" />
                   </div>
 
-                  {/* Species Name & Value */}
+                  {/* Species Name, Bag Counter & Glowing Gold + Emerald Price Badge */}
                   <div className="min-w-0 flex-1 pr-5">
-                    <span
-                      className={`inline-block text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md border ${cardTheme.tag}`}
-                    >
-                      {cardTheme.label}
-                    </span>
-                    <div className="text-lg sm:text-xl font-black text-white leading-tight truncate mt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border ${cardTheme.tag}`}
+                      >
+                        {cardTheme.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md border tabular-nums ${
+                          isBagAtMax
+                            ? 'bg-amber-400 text-slate-950 border-amber-500'
+                            : 'bg-sky-100 text-sky-900 border-sky-300'
+                        }`}
+                      >
+                        🎒 Bag: {realFishInBagCount}/{activeFishBagTier.capacity}
+                      </span>
+                    </div>
+
+                    <div className="text-xl sm:text-2xl font-black text-slate-900 leading-tight truncate mt-1.5">
                       {activeCatchCard.name}
                     </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span
-                        className={`px-3 py-1 rounded-xl border font-black text-lg sm:text-xl leading-none tabular-nums ${cardTheme.priceBox}`}
-                      >
-                        ${isTrash ? 0 : activeCatchCard.price}
-                      </span>
-                      {fishingBaitCount > 0 ? (
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {isTrash ? (
+                        <span className="px-3.5 py-1.5 rounded-2xl bg-amber-100 border-2 border-amber-300 text-amber-900 font-black text-base sm:text-lg leading-none tabular-nums">
+                          $0 Value
+                        </span>
+                      ) : (
+                        <span className="px-4 py-1.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 border-2 border-amber-300 text-white font-black text-xl sm:text-2xl leading-none tabular-nums shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
+                          💵 ${activeCatchCard.price}
+                        </span>
+                      )}
+
+                      {isBagAtMax ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCatchCard(null);
+                            setFishingModalInitialTab('market');
+                            setShowFishingModal(true);
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+                        >
+                          🎒 Bag Full — Sell Fish
+                        </button>
+                      ) : fishingBaitCount > 0 ? (
                         <button
                           type="button"
                           onClick={() => {
                             setActiveCatchCard(null);
                             gameActionsRef.current?.castFishingPole();
                           }}
-                          className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
                         >
-                          🎣 Cast Again
+                          🎣 Cast Again ({fishingBaitCount})
                         </button>
                       ) : (
                         <button
@@ -21872,7 +21978,7 @@ export function EraVerse() {
                             setFishingModalInitialTab('quiz');
                             setShowFishingModal(true);
                           }}
-                          className="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
                         >
                           🪱 Get Bait
                         </button>
@@ -21892,12 +21998,14 @@ export function EraVerse() {
         !showSettingsModal &&
         !showChatModal && (
           <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
-            {/* Refined Minimal Fishing Control Dock */}
+            {/* Refined Fishing & Fish Bag Control Dock */}
             {(() => {
-              const basketTotal = caughtFishBasket.reduce((s, f) => s + (f.isTrash ? 0 : f.price), 0);
+              const realBagFish = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0);
+              const basketTotal = realBagFish.reduce((s, f) => s + f.price, 0);
+              const isBagFull = realBagFish.length >= activeFishBagTier.capacity;
               const zoneLabel = getZoneDisplayName(activeFishingZone);
               return (
-                <div className="bg-slate-950/95 border border-teal-400/40 rounded-2xl overflow-hidden text-white shadow-2xl flex flex-col pointer-events-auto max-w-[min(95vw,42rem)]">
+                <div className="bg-slate-950/95 border border-teal-400/40 rounded-2xl overflow-hidden text-white shadow-2xl flex flex-col pointer-events-auto max-w-[min(95vw,44rem)]">
                   <div className="h-0.5 w-full bg-gradient-to-r from-teal-400 via-cyan-400 to-emerald-400" />
                   <div className="px-3 py-2 flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -21925,6 +22033,18 @@ export function EraVerse() {
                         >
                           ⚡ Reel In
                         </button>
+                      ) : isBagFull ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setFishingModalInitialTab('market');
+                            setShowFishingModal(true);
+                          }}
+                          className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          🎒 Bag Full ({realBagFish.length}/{activeFishBagTier.capacity}) — Sell
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -21936,31 +22056,28 @@ export function EraVerse() {
                         </button>
                       )}
 
-                      {nearFishMarket ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            setFishingModalInitialTab('market');
-                            setShowFishingModal(true);
-                          }}
-                          className="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                        >
-                          {basketTotal > 0 ? `🐟 Sell (+$${basketTotal}) (E)` : '🐟 Market (E)'}
-                        </button>
-                      ) : caughtFishBasket.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            setFishingModalInitialTab('market');
-                            setShowFishingModal(true);
-                          }}
-                          className="bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/45 text-emerald-200 font-extrabold text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                        >
-                          🐟 {caughtFishBasket.length} · ${basketTotal}
-                        </button>
-                      ) : null}
+                      {/* Fish Bag Counter & Sell Trigger */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setFishingModalInitialTab('market');
+                          setShowFishingModal(true);
+                        }}
+                        className={`font-black text-xs px-3 py-2 rounded-xl transition-colors cursor-pointer whitespace-nowrap tabular-nums flex items-center gap-1.5 border ${
+                          nearFishMarket && basketTotal > 0
+                            ? 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-200'
+                            : isBagFull
+                            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/60'
+                            : 'bg-emerald-950/90 hover:bg-emerald-900 border-emerald-400/45 text-emerald-200'
+                        }`}
+                      >
+                        <FishBagArtwork tierId={activeFishBagTier.tierId} className="w-4 h-4 shrink-0" />
+                        <span>
+                          Bag {realBagFish.length}/{activeFishBagTier.capacity}
+                          {basketTotal > 0 ? ` · $${basketTotal}` : ''}
+                        </span>
+                      </button>
 
                       {activeFishingZone === 'beach' ? (
                         purchasedBoatTicket && (nearBoatSlipIsland === purchasedBoatTicket || nearIslandPort) ? (
@@ -21998,12 +22115,12 @@ export function EraVerse() {
                       )}
                     </div>
 
-                    {/* Emphasized Caught Fish Strip (Prominent Icon, Fish Kind & Dollar Value) */}
-                    {caughtFishBasket.length > 0 && (
+                    {/* Emphasized Caught Fish Bag Strip with Custom Vector Fish Artwork */}
+                    {realBagFish.length > 0 && (
                       <div className="pt-2 border-t border-white/10 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                         {caughtFishBasket.map((item, idx) => {
-                          const isTrash = item.isTrash || item.price <= 0;
-                          const isHighValue = !isTrash && item.price >= 20;
+                          if (item.isTrash || item.price <= 0) return null;
+                          const isHighValue = item.price >= 20;
                           return (
                             <button
                               key={`${item.id}-${idx}`}
@@ -22018,25 +22135,21 @@ export function EraVerse() {
                                 }
                               }}
                               className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 border cursor-pointer transition-colors ${
-                                isTrash
-                                  ? 'bg-rose-950/75 border-rose-500/45 text-rose-200'
-                                  : isHighValue
+                                isHighValue
                                   ? 'bg-amber-950/75 border-amber-400/55 text-amber-100'
                                   : 'bg-emerald-950/75 border-emerald-400/45 text-emerald-100'
                               }`}
                             >
-                              <span className="text-base leading-none">{item.emoji}</span>
+                              <FishSpeciesArtwork fish={item} size="sm" className="w-6 h-6 shrink-0" />
                               <span>{item.name}</span>
                               <span
                                 className={`px-1.5 py-0.5 rounded-md text-[11px] font-black tabular-nums ${
-                                  isTrash
-                                    ? 'bg-rose-500/30 text-rose-200'
-                                    : isHighValue
+                                  isHighValue
                                     ? 'bg-amber-400 text-slate-950'
                                     : 'bg-emerald-400 text-slate-950'
                                 }`}
                               >
-                                ${isTrash ? 0 : item.price}
+                                ${item.price}
                               </span>
                             </button>
                           );
@@ -22571,12 +22684,12 @@ export function EraVerse() {
                 showToast('Purchase Not Completed', res.error || 'Insufficient Era Dollars.', '#F43F5E');
                 return;
               }
-              if (!isSuperAdminTeacherJan) {
+              if (typeof res.balance === 'number' && res.balance < 90000000) {
                 eraDollarsRef.current = res.balance;
                 setEraDollars(res.balance);
-                triggerWalletDeltaPopup(-dollarCost);
               }
-            } else if (!isSuperAdminTeacherJan) {
+              triggerWalletDeltaPopup(-dollarCost);
+            } else {
               const nextDollars = Math.max(0, eraDollarsRef.current - dollarCost);
               eraDollarsRef.current = nextDollars;
               setEraDollars(nextDollars);
@@ -22595,11 +22708,20 @@ export function EraVerse() {
             };
             setPlayerProfile(nextProfile);
             persistAvatarCustomization(nextProfile, eraGemsRef.current, nextOwned);
-            showToast(
-              `Purchased & Equipped ${item.name} (-$${dollarCost})`,
-              `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your wallet and dashboard!"`,
-              '#EC4899'
-            );
+            if (item.category === 'fish_bags') {
+              const upgradedBag = resolveFishBagTier(nextOwned);
+              showToast(
+                `🎒 Unlocked ${upgradedBag.name} (${upgradedBag.capacity} Fish Max)!`,
+                `You can now carry up to ${upgradedBag.capacity} fish in your Fish Bag before selling!`,
+                '#10B981'
+              );
+            } else {
+              showToast(
+                `Purchased & Equipped ${item.name} (-$${dollarCost})`,
+                `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your wallet and dashboard!"`,
+                '#EC4899'
+              );
+            }
           }}
           onEquipItem={(item: EraShopItem) => {
             soundEngine.playUiClick();
@@ -22850,6 +22972,7 @@ export function EraVerse() {
         eraDollars={eraDollars}
         eraGems={eraGems}
         caughtFishBasket={caughtFishBasket}
+        ownedShopItems={ownedShopItems}
         onSellFish={sellSingleFishFromBasket}
         onSellAllFish={sellAllFishFromBasket}
         activeFishingZone={activeFishingZone}
@@ -22866,7 +22989,7 @@ export function EraVerse() {
           soundEngine.playUiClick();
           setShowFishingModal(false);
           setEraShopInitialTab('shop');
-          setEraShopInitialCat('all');
+          setEraShopInitialCat('fish_bags' as any);
           setActiveBuildingModal('reading');
         }}
         onCastFishingPoleIn3D={() => {

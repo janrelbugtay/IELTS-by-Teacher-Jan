@@ -1833,36 +1833,47 @@ export function createSpeechBubbleSprite(speakerName: string, message: string, i
   c.height = 210;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = isWarning ? 'rgba(185, 28, 28, 0.96)' : 'rgba(15, 23, 42, 0.95)';
+  const bgGrad = ctx.createLinearGradient(0, 12, 0, 174);
+  if (isWarning) {
+    bgGrad.addColorStop(0, 'rgba(185, 28, 28, 0.97)');
+    bgGrad.addColorStop(1, 'rgba(127, 29, 29, 0.97)');
+  } else {
+    bgGrad.addColorStop(0, 'rgba(15, 23, 42, 0.96)');
+    bgGrad.addColorStop(1, 'rgba(2, 6, 23, 0.96)');
+  }
+
+  ctx.fillStyle = bgGrad;
   ctx.beginPath();
-  ctx.roundRect(12, 12, 696, 162, 28);
+  ctx.roundRect(14, 12, 692, 162, 28);
   ctx.fill();
 
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.strokeStyle = isWarning ? '#fca5a5' : '#fbbf24';
   ctx.stroke();
 
   // Speech pointer triangle at bottom center
   ctx.beginPath();
-  ctx.moveTo(340, 174);
-  ctx.lineTo(360, 200);
-  ctx.lineTo(380, 174);
+  ctx.moveTo(342, 174);
+  ctx.lineTo(360, 198);
+  ctx.lineTo(378, 174);
   ctx.closePath();
   ctx.fill();
 
+  const headerText = isWarning ? '⚠️ ENGLISH ONLY PLEASE' : `💬 ${speakerName}`;
   ctx.fillStyle = isWarning ? '#fef08a' : '#fde047';
   ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(isWarning ? '⚠️ ENGLISH ONLY PLEASE' : `💬 ${speakerName}`, 360, 46);
+  ctx.fillText(headerText, 360, 44, 640);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '800 23px "Plus Jakarta Sans", sans-serif';
+  const maxLineWidth = 636;
   const words = message.split(' ');
   const lines: string[] = [];
   let current = '';
   for (const w of words) {
     const candidate = (current + ' ' + w).trim();
-    if (candidate.length <= 48) {
+    if (ctx.measureText(candidate).width <= maxLineWidth) {
       current = candidate;
     } else {
       if (current) lines.push(current);
@@ -1873,24 +1884,24 @@ export function createSpeechBubbleSprite(speakerName: string, message: string, i
 
   const visibleLines = lines.slice(0, 3);
   if (visibleLines.length === 1) {
-    ctx.fillText(visibleLines[0], 360, 108);
+    ctx.fillText(visibleLines[0], 360, 108, maxLineWidth);
   } else if (visibleLines.length === 2) {
-    ctx.fillText(visibleLines[0], 360, 92);
-    ctx.fillText(visibleLines[1], 360, 128);
+    ctx.fillText(visibleLines[0], 360, 92, maxLineWidth);
+    ctx.fillText(visibleLines[1], 360, 128, maxLineWidth);
   } else {
-    ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(visibleLines[0], 360, 82);
-    ctx.fillText(visibleLines[1], 360, 112);
-    ctx.fillText(visibleLines[2], 360, 142);
+    ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(visibleLines[0], 360, 82, maxLineWidth);
+    ctx.fillText(visibleLines[1], 360, 112, maxLineWidth);
+    ctx.fillText(visibleLines[2], 360, 142, maxLineWidth);
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false })
   );
-  sprite.scale.set(5.2, 1.52, 1);
-  sprite.position.set(0, 4.85, 0);
+  sprite.scale.set(4.15, 1.21, 1);
+  sprite.position.set(0, 4.22, 0);
   return sprite;
 }
 
