@@ -4,15 +4,21 @@ import {
   FileText, Folder, CheckCheck, Sparkles, X, ChevronRight 
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { 
-  collection, query, orderBy, limit, onSnapshot, doc, getDoc, 
-  getDocs, deleteDoc 
+import {
+  collection, doc, getDoc, getDocs, deleteDoc
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { fetchCachedNotifications, fetchCachedRecentSubmissions, invalidateCollectionCache } from '../lib/firestoreCache';
+import { isQuotaExceededError, notifyQuotaExceeded } from '../lib/errorHandler';
 import { useAuth } from '../contexts/AuthContext';
 import { NotificationItem } from '../types';
 import { formatDistanceToNow } from 'date-fns';
 import { isTeacherOrAdmin, formatStudentNameWithNickname } from '../lib/notificationService';
+
+// Module-level caches shared across desktop & mobile NotificationDropdown mounts
+const sharedUserFolderCache = new Map<string, { id: string | null; name: string | null; course: string | null }>();
+const sharedUserFolderInflight = new Map<string, Promise<{ id: string | null; name: string | null; course: string | null } | null>>();
+const sharedSubmissionUserCache = new Map<string, any>();
 
 export function NotificationDropdown() {
   const { user, isAdmin, userCourse } = useAuth();
@@ -45,21 +51,45 @@ export function NotificationDropdown() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch current user's folder assignment
+  // Fetch current user's folder assignment once (deduplicated across desktop & mobile mounts)
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
     let isMounted = true;
+
+    const cached = sharedUserFolderCache.get(user.uid);
+    if (cached) {
+      setUserFolder(cached);
+      return;
+    }
 
     const fetchUserFolder = async () => {
       try {
-        const uDoc = await getDoc(doc(db, 'users', user.uid));
-        if (uDoc.exists() && isMounted) {
-          const data = uDoc.data();
-          setUserFolder({
-            id: data.folderId || null,
-            name: data.folderName || null,
-            course: data.course || userCourse || 'IELTS'
-          });
+        let req = sharedUserFolderInflight.get(user.uid);
+        if (!req) {
+          req = getDoc(doc(db, 'users', user.uid))
+            .then((uDoc) => {
+              if (!uDoc.exists()) return null;
+              const data = uDoc.data();
+              const info = {
+                id: data.folderId || null,
+                name: data.folderName || null,
+                course: data.course || userCourse || 'IELTS'
+              };
+              sharedUserFolderCache.set(user.uid, info);
+              return info;
+            })
+            .catch((err) => {
+              if (isQuotaExceededError(err)) notifyQuotaExceeded();
+              return null;
+            })
+            .finally(() => {
+              sharedUserFolderInflight.delete(user.uid);
+            });
+          sharedUserFolderInflight.set(user.uid, req);
+        }
+        const result = await req;
+        if (result && isMounted) {
+          setUserFolder(result);
         }
       } catch (err) {
         console.warn('Could not fetch user folder info:', err);
@@ -68,177 +98,160 @@ export function NotificationDropdown() {
 
     fetchUserFolder();
     return () => { isMounted = false; };
-  }, [user, userCourse]);
+  }, [user?.uid, userCourse]);
 
-  // Listen to Firestore notifications & submissions in real-time
+  // Fetch bounded recent notifications & submissions via shared deduplicated cache (no duplicate live listeners)
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
     let isMounted = true;
 
-    // Cache to hold user docs (name, nickname, folderName, course)
-    const userCache: Record<string, any> = {};
+    const loadNotifications = async () => {
+      try {
+        const [rawNotifs, rawSubs] = await Promise.all([
+          fetchCachedNotifications(),
+          fetchCachedRecentSubmissions()
+        ]);
+        if (!isMounted) return;
 
-    let rawNotifs: NotificationItem[] = [];
-    let rawSubs: any[] = [];
+        const itemsMap = new Map<string, NotificationItem>();
 
-    const mergeAndSet = async () => {
-      if (!isMounted) return;
-
-      const itemsMap = new Map<string, NotificationItem>();
-
-      // 1. Process items from `notifications` collection
-      for (const n of rawNotifs) {
-        // Strictly exclude teacher and admin test attempts
-        if (isTeacherOrAdmin(n.userId, undefined, n.userName, n.userNickname)) {
-          continue;
-        }
-
-        const isHw = n.type === 'homework' ||
-          (n.title && n.title.toLowerCase().includes('homework'));
-        
-        const item: NotificationItem = {
-          ...n,
-          type: isHw ? 'homework' : 'practice_test'
-        };
-
-        const key = item.submissionId || item.id || `notif_${Math.random()}`;
-        itemsMap.set(key, item);
-      }
-
-      // 2. Process items from `submissions` collection
-      for (const s of rawSubs) {
-        const sDocId = s.id;
-        const sUserId = s.userId || '';
-        const rawStudentName = s.studentName || s.candidateName || '';
-
-        // Strictly exclude teacher and admin test attempts
-        if (isTeacherOrAdmin(sUserId, undefined, rawStudentName)) {
-          continue;
-        }
-
-        // If already exists from notifications with matching submissionId or id, ensure type is accurate
-        if (itemsMap.has(sDocId)) {
-          const existing = itemsMap.get(sDocId)!;
-          const isHw = existing.type === 'homework' ||
-            (s.assignmentId && String(s.assignmentId).toLowerCase().includes('homework')) ||
-            (s.assignmentTitle && String(s.assignmentTitle).toLowerCase().includes('homework')) ||
-            s.assignmentType === 'homework' ||
-            s.isHomework === true;
-          if (isHw) existing.type = 'homework';
-          continue;
-        }
-
-        let uInfo = userCache[sUserId];
-        if (!uInfo && sUserId) {
-          try {
-            const uSnap = await getDoc(doc(db, 'users', sUserId));
-            uInfo = uSnap.exists() ? uSnap.data() : {};
-            userCache[sUserId] = uInfo;
-          } catch {
-            userCache[sUserId] = {};
-            uInfo = {};
+        // 1. Process items from `notifications` collection
+        for (const n of rawNotifs as NotificationItem[]) {
+          if (isTeacherOrAdmin(n.userId, undefined, n.userName, n.userNickname)) {
+            continue;
           }
-        }
-        uInfo = uInfo || {};
 
-        // Strictly skip if user document is teacher/admin
-        if (
-          uInfo.role === 'admin' ||
-          uInfo.isAdmin === true ||
-          isTeacherOrAdmin(sUserId, uInfo.email || uInfo.authEmail, rawStudentName, uInfo.nickname)
-        ) {
-          continue;
-        }
+          const isHw = n.type === 'homework' ||
+            (n.title && n.title.toLowerCase().includes('homework'));
 
-        let studentName = s.studentName || s.candidateName || uInfo.name || uInfo.displayName || 'Student';
-        if (studentName.toUpperCase() === 'CANDIDATE' && (uInfo.name || uInfo.displayName)) {
-          studentName = uInfo.name || uInfo.displayName;
+          const item: NotificationItem = {
+            ...n,
+            type: isHw ? 'homework' : 'practice_test'
+          };
+
+          const key = item.submissionId || item.id || `notif_${Math.random()}`;
+          itemsMap.set(key, item);
         }
 
-        if (isTeacherOrAdmin(sUserId, undefined, studentName, uInfo.nickname)) {
-          continue;
+        // 2. Process items from `submissions` collection (avoid N+1 getDoc calls whenever metadata is already present)
+        let extraUserReads = 0;
+        for (const s of rawSubs as any[]) {
+          const sDocId = s.id;
+          const sUserId = s.userId || '';
+          const rawStudentName = s.studentName || s.candidateName || '';
+
+          if (isTeacherOrAdmin(sUserId, undefined, rawStudentName)) {
+            continue;
+          }
+
+          if (itemsMap.has(sDocId)) {
+            const existing = itemsMap.get(sDocId)!;
+            const isHw = existing.type === 'homework' ||
+              (s.assignmentId && String(s.assignmentId).toLowerCase().includes('homework')) ||
+              (s.assignmentTitle && String(s.assignmentTitle).toLowerCase().includes('homework')) ||
+              s.assignmentType === 'homework' ||
+              s.isHomework === true;
+            if (isHw) existing.type = 'homework';
+            continue;
+          }
+
+          let uInfo = sUserId ? sharedSubmissionUserCache.get(sUserId) : undefined;
+          const needsLookup =
+            sUserId &&
+            !uInfo &&
+            extraUserReads < 6 &&
+            (!rawStudentName || rawStudentName.toUpperCase() === 'CANDIDATE' || (!s.folderName && !s.folderId));
+
+          if (needsLookup) {
+            extraUserReads++;
+            try {
+              const uSnap = await getDoc(doc(db, 'users', sUserId));
+              uInfo = uSnap.exists() ? uSnap.data() : {};
+              sharedSubmissionUserCache.set(sUserId, uInfo);
+            } catch (err) {
+              if (isQuotaExceededError(err)) {
+                notifyQuotaExceeded();
+                break;
+              }
+              sharedSubmissionUserCache.set(sUserId, {});
+              uInfo = {};
+            }
+          }
+          uInfo = uInfo || {};
+
+          if (
+            uInfo.role === 'admin' ||
+            uInfo.isAdmin === true ||
+            isTeacherOrAdmin(sUserId, uInfo.email || uInfo.authEmail, rawStudentName, uInfo.nickname)
+          ) {
+            continue;
+          }
+
+          let studentName = s.studentName || s.candidateName || uInfo.name || uInfo.displayName || 'Student';
+          if (studentName.toUpperCase() === 'CANDIDATE' && (uInfo.name || uInfo.displayName)) {
+            studentName = uInfo.name || uInfo.displayName;
+          }
+
+          if (isTeacherOrAdmin(sUserId, undefined, studentName, uInfo.nickname)) {
+            continue;
+          }
+
+          const isHw = (s.assignmentId && String(s.assignmentId).toLowerCase().includes('homework')) ||
+                       (s.assignmentTitle && String(s.assignmentTitle).toLowerCase().includes('homework')) ||
+                       (s.title && String(s.title).toLowerCase().includes('homework')) ||
+                       s.assignmentType === 'homework' ||
+                       s.type === 'homework' ||
+                       s.isHomework === true;
+
+          let testType: any = s.assignmentType || 'general';
+          const at = (s.assignmentType || '').toLowerCase();
+          const aid = (s.assignmentId || '').toLowerCase();
+          if (at.includes('writing') || aid.includes('writing')) testType = 'writing';
+          else if (at.includes('speaking') || aid.includes('speaking')) testType = 'speaking';
+          else if (at.includes('reading') || aid.includes('reading')) testType = 'reading';
+          else if (at.includes('listening') || aid.includes('listening')) testType = 'listening';
+
+          const fallbackItem: NotificationItem = {
+            id: `sub_${sDocId}`,
+            submissionId: sDocId,
+            userId: sUserId,
+            userName: studentName,
+            userNickname: uInfo.nickname || '',
+            userPhotoURL: uInfo.photoURL || '',
+            course: s.course || uInfo.course || 'IELTS',
+            folderId: s.folderId || uInfo.folderId || null,
+            folderName: s.folderName || uInfo.folderName || null,
+            type: isHw ? 'homework' : 'practice_test',
+            testType: testType,
+            title: s.assignmentTitle || s.title || (isHw ? 'IELTS Homework' : 'Practice Test'),
+            bandScore: s.bandScore,
+            score: s.score,
+            createdAt: s.createdAt
+          };
+
+          itemsMap.set(sDocId, fallbackItem);
         }
 
-        const isHw = (s.assignmentId && String(s.assignmentId).toLowerCase().includes('homework')) ||
-                     (s.assignmentTitle && String(s.assignmentTitle).toLowerCase().includes('homework')) ||
-                     (s.title && String(s.title).toLowerCase().includes('homework')) ||
-                     s.assignmentType === 'homework' ||
-                     s.type === 'homework' ||
-                     s.isHomework === true;
+        const combined = Array.from(itemsMap.values());
+        combined.sort((a, b) => {
+          const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (typeof a.createdAt === 'number' ? a.createdAt : (a.createdAt?.seconds ? a.createdAt.seconds * 1000 : 0));
+          const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (typeof b.createdAt === 'number' ? b.createdAt : (b.createdAt?.seconds ? b.createdAt.seconds * 1000 : 0));
+          return timeB - timeA;
+        });
 
-        let testType: any = s.assignmentType || 'general';
-        const at = (s.assignmentType || '').toLowerCase();
-        const aid = (s.assignmentId || '').toLowerCase();
-        if (at.includes('writing') || aid.includes('writing')) testType = 'writing';
-        else if (at.includes('speaking') || aid.includes('speaking')) testType = 'speaking';
-        else if (at.includes('reading') || aid.includes('reading')) testType = 'reading';
-        else if (at.includes('listening') || aid.includes('listening')) testType = 'listening';
-
-        const fallbackItem: NotificationItem = {
-          id: `sub_${sDocId}`,
-          submissionId: sDocId,
-          userId: sUserId,
-          userName: studentName,
-          userNickname: uInfo.nickname || '',
-          userPhotoURL: uInfo.photoURL || '',
-          course: s.course || uInfo.course || 'IELTS',
-          folderId: s.folderId || uInfo.folderId || null,
-          folderName: s.folderName || uInfo.folderName || null,
-          type: isHw ? 'homework' : 'practice_test',
-          testType: testType,
-          title: s.assignmentTitle || s.title || (isHw ? 'IELTS Homework' : 'Practice Test'),
-          bandScore: s.bandScore,
-          score: s.score,
-          createdAt: s.createdAt
-        };
-
-        itemsMap.set(sDocId, fallbackItem);
-      }
-
-      const combined = Array.from(itemsMap.values());
-      combined.sort((a, b) => {
-        const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (typeof a.createdAt === 'number' ? a.createdAt : (a.createdAt?.seconds ? a.createdAt.seconds * 1000 : 0));
-        const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (typeof b.createdAt === 'number' ? b.createdAt : (b.createdAt?.seconds ? b.createdAt.seconds * 1000 : 0));
-        return timeB - timeA;
-      });
-
-      if (isMounted) {
-        setNotifications(combined);
+        if (isMounted) {
+          setNotifications(combined);
+        }
+      } catch (err) {
+        console.warn('Notification load warning:', err);
       }
     };
 
-    // 1. Subscribe to notifications
-    const notifQ = query(
-      collection(db, 'notifications'),
-      orderBy('createdAt', 'desc'),
-      limit(100)
-    );
-    const unsubNotifs = onSnapshot(notifQ, (snapshot) => {
-      rawNotifs = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as NotificationItem));
-      mergeAndSet();
-    }, (error) => {
-      console.warn('Notifications snapshot error:', error);
-    });
-
-    // 2. Subscribe to submissions
-    const subQ = query(
-      collection(db, 'submissions'),
-      orderBy('createdAt', 'desc'),
-      limit(100)
-    );
-    const unsubSubs = onSnapshot(subQ, (snapshot) => {
-      rawSubs = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })).filter((s: any) => !s.isDeleted);
-      mergeAndSet();
-    }, (error) => {
-      console.warn('Submissions snapshot error:', error);
-    });
-
+    loadNotifications();
     return () => {
       isMounted = false;
-      unsubNotifs();
-      unsubSubs();
     };
-  }, [user]);
+  }, [user?.uid, isOpen]);
 
   // RESTRICTED FILTER LOGIC:
   // Admin sees all student notifications.

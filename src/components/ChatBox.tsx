@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, addDoc, query, where, orderBy, onSnapshot, serverTimestamp, limit, getDocs } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { fetchCachedUsers } from '../lib/firestoreCache';
+import { isQuotaExceededError, notifyQuotaExceeded } from '../lib/errorHandler';
 import { useAuth } from '../contexts/AuthContext';
 import { MessageCircle, X, Send, User, MessageSquare, Users, ChevronLeft, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -30,76 +32,50 @@ export function ChatBox() {
     roomId = `dm_${ids[0]}_${ids[1]}`;
   }
 
-  // Fetch Available Users for DM
+  // Fetch Available Users for DM using shared bounded cache
   useEffect(() => {
     if (!user || !isOpen || activeTab !== 'dm') return;
-    
-    const fetchUsers = async () => {
-      try {
-        let usersQuery;
-        if (isAdmin) {
-          usersQuery = query(collection(db, 'users'));
-        } else {
-          // If not admin, get admin and users in same course
-          usersQuery = query(collection(db, 'users'), where('course', '==', userCourse || 'IELTS'));
-        }
-        
-        const snapshot = await getDocs(usersQuery);
-        let users = snapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
-        
-        // Remove self
-        users = users.filter(u => u.id !== user.uid);
-        
-        // If not admin, add Teacher Jan to the list if not already there
-        if (!isAdmin) {
-          const hasAdmin = users.some(u => u.role === 'admin');
-          if (!hasAdmin) {
-            users.unshift({
-              id: 'admin_id_placeholder', // Usually we'd need actual admin ID, but if we query by role='admin' maybe?
-              username: 'Teacher Jan',
-              role: 'admin',
-              firstName: 'Teacher',
-              lastName: 'Jan'
-            });
-            // Better yet, just fetch the admin separately if needed, but let's assume admin has a known doc or we can just show "Teacher Jan" 
-            // Wait, we can't DM an unknown ID. Let's fetch admin by role.
-          }
-        }
-        setAvailableUsers(users);
-      } catch (error) {
-        console.error("Error fetching users:", error);
-      }
-    };
-    
-    // Actually let's just fetch all users for now and filter out self.
-    const fetchAllUsers = async () => {
-        try {
-            const snapshot = await getDocs(collection(db, 'users'));
-            let allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
-            
-            if (!isAdmin) {
-                // Students only see admin and classmates
-                allUsers = allUsers.filter(u => (u.course === userCourse || u.role === 'admin' || ['janrelbugtay03@gmail.com', 'khaisangschool.edu.vn@gmail.com'].includes(u.email || '')) && u.id !== user.uid);
-            } else {
-                allUsers = allUsers.filter(u => u.id !== user.uid);
-            }
-            allUsers = allUsers.map(u => (['janrelbugtay03@gmail.com', 'khaisangschool.edu.vn@gmail.com'].includes(u.email || '')) ? { ...u, role: 'admin' } : u);
-            setAvailableUsers(allUsers);
-        } catch(e) {}
-    }
-    fetchAllUsers();
-  }, [isOpen, activeTab, user, isAdmin, userCourse]);
+    let isMounted = true;
 
-  // Fetch Messages
+    fetchCachedUsers()
+      .then((rawUsers) => {
+        if (!isMounted) return;
+        let allUsers = (rawUsers as any[]).filter((u) => !u.isDeleted);
+        if (!isAdmin) {
+          allUsers = allUsers.filter(
+            (u) =>
+              (u.course === userCourse ||
+                u.role === 'admin' ||
+                ['janrelbugtay03@gmail.com', 'khaisangschool.edu.vn@gmail.com'].includes(u.email || '')) &&
+              u.id !== user.uid
+          );
+        } else {
+          allUsers = allUsers.filter((u) => u.id !== user.uid);
+        }
+        allUsers = allUsers.map((u) =>
+          ['janrelbugtay03@gmail.com', 'khaisangschool.edu.vn@gmail.com'].includes(u.email || '')
+            ? { ...u, role: 'admin' }
+            : u
+        );
+        setAvailableUsers(allUsers);
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, activeTab, user?.uid, isAdmin, userCourse]);
+
+  // Fetch Messages only when chat is actually open (and bound with limit)
   useEffect(() => {
-    if (!user || !roomId) {
-      setMessages([]);
+    if (!isOpen || !user || !roomId) {
       return;
     }
     
     const q = query(
       collection(db, 'chats'),
-      where('roomId', '==', roomId)
+      where('roomId', '==', roomId),
+      limit(50)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -122,11 +98,15 @@ export function ChatBox() {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     }, (error) => {
-      console.error("Chat onSnapshot error:", error);
+      if (isQuotaExceededError(error)) {
+        notifyQuotaExceeded();
+      } else {
+        console.error("Chat onSnapshot error:", error);
+      }
     });
 
     return () => unsubscribe();
-  }, [roomId, user]);
+  }, [isOpen, roomId, user?.uid]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

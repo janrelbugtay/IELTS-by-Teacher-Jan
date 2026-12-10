@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { Search, X, User, Folder, ChevronRight } from 'lucide-react';
-import { collection, query, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { fetchCachedUsers } from '../lib/firestoreCache';
 import { useAuth } from '../contexts/AuthContext';
 
 interface StudentUser {
@@ -51,35 +50,34 @@ export function AdminStudentSearch({ isMobile = false }: { isMobile?: boolean })
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch users when admin is active
+  // Lazily fetch users only when the search panel is opened (uses shared bounded TTL cache)
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !isOpen) return;
+    let isMounted = true;
 
     setLoading(true);
-    const usersQ = query(collection(db, 'users'));
-    const unsubscribe = onSnapshot(usersQ, (snapshot) => {
-      const fetched: StudentUser[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (!data.isDeleted) {
-          fetched.push({ id: docSnap.id, ...data } as StudentUser);
-        }
+    fetchCachedUsers()
+      .then((allUsers) => {
+        if (!isMounted) return;
+        const fetched = (allUsers as StudentUser[]).filter((u) => !u.isDeleted);
+        fetched.sort((a, b) => {
+          const nameA = (a.firstName || a.name || a.displayName || a.nickname || '').toLowerCase();
+          const nameB = (b.firstName || b.name || b.displayName || b.nickname || '').toLowerCase();
+          return nameA.localeCompare(nameB);
+        });
+        setUsers(fetched);
+      })
+      .catch((err) => {
+        console.warn('Error fetching users for admin search:', err);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
       });
-      // Sort alphabetically by primary name
-      fetched.sort((a, b) => {
-        const nameA = (a.firstName || a.name || a.displayName || a.nickname || '').toLowerCase();
-        const nameB = (b.firstName || b.name || b.displayName || b.nickname || '').toLowerCase();
-        return nameA.localeCompare(nameB);
-      });
-      setUsers(fetched);
-      setLoading(false);
-    }, (err) => {
-      console.warn('Error fetching users for admin search:', err);
-      setLoading(false);
-    });
 
-    return () => unsubscribe();
-  }, [isAdmin]);
+    return () => {
+      isMounted = false;
+    };
+  }, [isAdmin, isOpen]);
 
   // Focus input when opened
   useEffect(() => {

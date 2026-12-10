@@ -39,6 +39,7 @@ const ComputerReadingTest = lazyWithRetry(() => import('./pages/ComputerReadingT
 const ComputerListeningTest = lazyWithRetry(() => import('./pages/ComputerListeningTest').then(m => ({ default: m.ComputerListeningTest })));
 const ImageGenerator = lazyWithRetry(() => import('./pages/ImageGenerator').then(m => ({ default: m.ImageGenerator })));
 const EmbedTest = lazyWithRetry(() => import('./pages/EmbedTest').then(m => ({ default: m.EmbedTest })));
+const CharacterLibrary3D = lazyWithRetry(() => import('./components/CharacterLibrary3D').then(m => ({ default: m.CharacterLibrary3D })));
 
 function PageLoading() {
   return (
@@ -107,6 +108,7 @@ function AppContent() {
                 <Route path="/classes/assignments" element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>} />
                 <Route path="/classes/create" element={<ProtectedRoute adminOnly><CreateAssignment /></ProtectedRoute>} />
                 <Route path="/image-generator" element={<ProtectedRoute adminOnly><ImageGenerator /></ProtectedRoute>} />
+                <Route path="/3d-characters" element={<ProtectedRoute adminOnly><CharacterLibrary3D /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Layout>

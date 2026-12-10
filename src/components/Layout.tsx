@@ -11,6 +11,8 @@ import { NotificationDropdown } from './NotificationDropdown';
 import { AdminStudentSearch } from './AdminStudentSearch';
 import { useTheme } from '../contexts/ThemeContext';
 import { useParentLang } from '../lib/parentLocale';
+import { getQuotaExceededState, subscribeQuotaExceeded } from '../lib/errorHandler';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 const TiktokIcon = ({ className }: { className?: string }) => (
   <svg 
@@ -30,6 +32,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [quotaExceeded, setQuotaExceeded] = useState(() => getQuotaExceededState());
+  const [quotaDismissed, setQuotaDismissed] = useState(false);
+
+  useEffect(() => {
+    return subscribeQuotaExceeded((exceeded) => {
+      setQuotaExceeded(exceeded);
+    });
+  }, []);
 
 
 
@@ -64,6 +74,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   }
   navLinks.push({ name: 'Homework', path: `${classPath}?tab=assignments` });
   navLinks.push({ name: 'EraVerse', path: '/eraverse' });
+  navLinks.push({ name: '3D Characters', path: '/3d-characters', adminOnly: true });
 
   const isParentRoute = location.pathname.startsWith('/parent/') || location.pathname.startsWith('/shared/');
   const hideTopRibbon = !isAdmin && !isParentRoute && location.pathname === '/eraverse';
@@ -388,18 +399,44 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ? location.pathname === '/eraverse'
               ? 'm-0 p-0'
               : 'max-w-[1400px] p-4 sm:p-6 lg:p-8'
-            : location.pathname === '/' || location.pathname === '/eraverse'
+            : location.pathname === '/' || location.pathname === '/eraverse' || location.pathname === '/3d-characters'
             ? 'mt-20'
             : 'mt-20 max-w-[1400px] p-4 sm:p-6 lg:p-8'
         }`}
       >
+        {quotaExceeded && !quotaDismissed && (
+          <div className="mx-auto max-w-5xl px-4 pt-3 pb-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm">
+              <div className="flex-1 min-w-[240px]">
+                <strong className="font-semibold">Firestore daily free-tier read quota reached.</strong>{' '}
+                Cached data is shown where available. Quota resets automatically at midnight Pacific, or an admin can{' '}
+                <a
+                  href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${(firebaseConfig as any).firestoreDatabaseId || firebaseConfig.databaseId}/data?openUpgradeDialog=true`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline hover:text-amber-800"
+                >
+                  upgrade the database plan
+                </a>.
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuotaDismissed(true)}
+                className="rounded-lg p-1 text-amber-800 hover:bg-amber-200/60 transition-colors"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
         {children}
       </main>
 
-      {location.pathname !== '/eraverse' && !isParentRoute && !hideTopRibbon && <ChatBox />}
+      {location.pathname !== '/eraverse' && location.pathname !== '/3d-characters' && !isParentRoute && !hideTopRibbon && <ChatBox />}
 
       {/* Footer */}
-      {location.pathname !== '/eraverse' && !isParentRoute && !hideTopRibbon && (
+      {location.pathname !== '/eraverse' && location.pathname !== '/3d-characters' && !isParentRoute && !hideTopRibbon && (
       <footer className="bg-white border-t border-[#E2E8F0] pt-16 pb-8 mt-auto relative overflow-hidden">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8 mb-16">

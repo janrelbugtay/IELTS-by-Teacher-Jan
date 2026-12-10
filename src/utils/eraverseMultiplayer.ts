@@ -360,27 +360,55 @@ export class RemotePeerSceneManager {
       }
       if (!sameZone) return;
 
+      const isPeerInBeachOrBoatZone =
+        entry.targetPos.z > 78 ||
+        (entry.targetPos.x > 92 && entry.targetPos.z > -92 && entry.targetPos.z < 140) ||
+        entry.state.zone !== 'exterior';
+      const isPeerOnSailingBoat = entry.targetPos.z > 147.5 && entry.targetPos.y > 0.65 && entry.targetPos.y < 2.2;
+
+      // If a remote peer is riding on a boat, offset them into an open passenger row (Row 2 or Row 3)
+      // so multiple online players sit neatly side-by-side without overlapping Seat #0
+      let desiredX = entry.targetPos.x;
+      let desiredZ = entry.targetPos.z;
+      if (isPeerOnSailingBoat) {
+        let hash = 0;
+        for (let i = 0; i < entry.state.peerId.length; i++) {
+          hash = (hash * 31 + entry.state.peerId.charCodeAt(i)) | 0;
+        }
+        const rowZOffset = Math.abs(hash) % 2 === 0 ? -0.98 : -1.96;
+        const sideXOffset = Math.abs(hash >> 2) % 2 === 0 ? 0 : 1.68;
+        const cosH = Math.cos(entry.targetRotY);
+        const sinH = Math.sin(entry.targetRotY);
+        desiredX += sideXOffset * cosH + rowZOffset * sinH;
+        desiredZ += -sideXOffset * sinH + rowZOffset * cosH;
+      }
+
       // Smooth frame-rate-independent interpolation (zero GC)
-      entry.root.position.x = THREE.MathUtils.damp(entry.root.position.x, entry.targetPos.x, 10, dt);
+      entry.root.position.x = THREE.MathUtils.damp(entry.root.position.x, desiredX, 10, dt);
       entry.root.position.y = THREE.MathUtils.damp(entry.root.position.y, entry.targetPos.y, 12, dt);
-      entry.root.position.z = THREE.MathUtils.damp(entry.root.position.z, entry.targetPos.z, 10, dt);
+      entry.root.position.z = THREE.MathUtils.damp(entry.root.position.z, desiredZ, 10, dt);
 
       let deltaYaw = entry.targetRotY - entry.root.rotation.y;
       while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
       while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
       entry.root.rotation.y += deltaYaw * Math.min(1, dt * 11);
 
-      const moveDist = entry.root.position.distanceTo(entry.targetPos);
-      const isMoving = entry.state.moving || moveDist > 0.12;
+      const moveDist = Math.hypot(entry.root.position.x - desiredX, entry.root.position.z - desiredZ);
+      const isMoving = !isPeerOnSailingBoat && (entry.state.moving || moveDist > 0.12);
+      const isSeatedPose = entry.state.sitting || isPeerOnSailingBoat;
 
-      if (entry.state.sitting) {
+      // Never allow skateboards, scooters, or bikes on the beach, port, boats, or indoors
+      entry.rig.vehicleGroup.visible = !isPeerInBeachOrBoatZone && !isSeatedPose;
+      const effectivePeerHipsY = isPeerInBeachOrBoatZone ? 0.96 : entry.defaultHipsY;
+
+      if (isSeatedPose) {
         entry.rig.hipsGroup.position.y = THREE.MathUtils.damp(entry.rig.hipsGroup.position.y, 0.56, 12, dt);
-        entry.rig.leftLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftLegGroup.rotation.x, -1.1, 12, dt);
-        entry.rig.rightLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightLegGroup.rotation.x, -1.1, 12, dt);
-        entry.rig.leftArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftArmGroup.rotation.x, -0.3, 12, dt);
-        entry.rig.rightArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightArmGroup.rotation.x, -0.3, 12, dt);
+        entry.rig.leftLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftLegGroup.rotation.x, -1.12, 12, dt);
+        entry.rig.rightLegGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightLegGroup.rotation.x, -1.12, 12, dt);
+        entry.rig.leftArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.leftArmGroup.rotation.x, -0.45, 12, dt);
+        entry.rig.rightArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightArmGroup.rotation.x, -0.45, 12, dt);
       } else {
-        entry.rig.hipsGroup.position.y = THREE.MathUtils.damp(entry.rig.hipsGroup.position.y, entry.defaultHipsY, 12, dt);
+        entry.rig.hipsGroup.position.y = THREE.MathUtils.damp(entry.rig.hipsGroup.position.y, effectivePeerHipsY, 12, dt);
         if (isMoving) {
           entry.walkCycle += dt * (entry.state.sprinting ? 11.5 : 7.5);
           const swing = Math.sin(entry.walkCycle) * (entry.state.sprinting ? 0.65 : 0.45);

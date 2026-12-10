@@ -2,8 +2,14 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useNavigate } from 'react-router';
-import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import {
+  fetchCachedAssignments,
+  fetchCachedFolders,
+  fetchCachedSubmissions,
+  fetchCachedUsers
+} from '../lib/firestoreCache';
 import { useAuth } from '../contexts/AuthContext';
 import { EraVerseAvatar3D } from '../components/EraVerseAvatar3D';
 import { EraBankWalletModal } from '../components/EraBankWalletModal';
@@ -94,7 +100,9 @@ import {
 } from '../components/EraFishingClubModal';
 import { EraIslandPortModal } from '../components/EraIslandPortModal';
 import {
+  BOAT_PASSENGER_SEAT_OFFSETS,
   buildPortAndIslands3D,
+  evaluateSmoothBoatTrajectory,
   FISHING_ISLANDS,
   getIslandSpec,
   getZoneDisplayName,
@@ -2977,71 +2985,31 @@ export function EraVerse() {
   };
 
   useEffect(() => {
-    const unsubFolders = onSnapshot(
-      collection(db, 'folders'),
-      (snap) => {
-        const list: Array<{ id: string; name: string; course: string; parentId?: string | null; isDeleted?: boolean }> = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          if (!data.isDeleted) {
-            list.push({
-              id: d.id,
-              name: data.name || '',
-              course: data.course || '',
-              parentId: data.parentId || null,
-              isDeleted: Boolean(data.isDeleted)
-            });
-          }
-        });
-        setFirestoreFolders(list);
-      },
-      () => {}
-    );
-
-    const unsubUsers = onSnapshot(
-      collection(db, 'users'),
-      (snap) => {
-        const list: any[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          if (!data.isDeleted) {
-            list.push({ id: d.id, ...data });
-          }
-        });
-        setFirestoreUsers(list);
-      },
-      () => {}
-    );
-
-    const unsubAssignments = onSnapshot(
-      collection(db, 'assignments'),
-      (snap) => {
-        const list: any[] = [];
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() });
-        });
-        setFirestoreAssignments(list);
-      },
-      () => {}
-    );
-
-    const unsubSubmissions = onSnapshot(
-      collection(db, 'submissions'),
-      (snap) => {
-        const list: any[] = [];
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() });
-        });
-        setFirestoreSubmissions(list);
-      },
-      () => {}
-    );
+    let isMounted = true;
+    Promise.all([
+      fetchCachedFolders().catch(() => []),
+      fetchCachedUsers().catch(() => []),
+      fetchCachedAssignments().catch(() => []),
+      fetchCachedSubmissions().catch(() => [])
+    ]).then(([foldersRaw, usersRaw, assignmentsRaw, submissionsRaw]) => {
+      if (!isMounted) return;
+      const folderList = (foldersRaw as any[])
+        .filter((data) => !data.isDeleted)
+        .map((data) => ({
+          id: data.id,
+          name: data.name || '',
+          course: data.course || '',
+          parentId: data.parentId || null,
+          isDeleted: Boolean(data.isDeleted)
+        }));
+      setFirestoreFolders(folderList);
+      setFirestoreUsers((usersRaw as any[]).filter((u) => !u.isDeleted));
+      setFirestoreAssignments(assignmentsRaw as any[]);
+      setFirestoreSubmissions(submissionsRaw as any[]);
+    });
 
     return () => {
-      unsubFolders();
-      unsubUsers();
-      unsubAssignments();
-      unsubSubmissions();
+      isMounted = false;
     };
   }, []);
 
@@ -8706,14 +8674,17 @@ export function EraVerse() {
     const boatSim = {
       phase: 'idle' as 'idle' | 'sailing',
       progress: 0,
-      duration: 3.4,
+      duration: 4.8,
       activeBoatKey: null as BoatKey | null,
       startX: MAINLAND_PORT_SPEC.returnDropoffBoatX as number,
       startZ: MAINLAND_PORT_SPEC.returnDropoffBoatZ as number,
+      startRotY: 0,
       endX: MAINLAND_PORT_SPEC.returnDropoffBoatX as number,
       endZ: MAINLAND_PORT_SPEC.returnDropoffBoatZ as number,
+      endRotY: 0,
       targetZone: 'beach' as FishingZoneId,
       currentZone: 'beach' as FishingZoneId,
+      beachNoVehicleToastShown: false,
       attendantRoot: portAttendantRig.root,
       attendantRig: portAttendantRig,
       attendantSpeechTimer: 1.5,
@@ -9511,7 +9482,9 @@ export function EraVerse() {
         rightLeg: built.rightLegGroup,
         leftArm: built.leftArmGroup,
         rightArm: built.rightArmGroup,
-        headGroup: built.headGroup
+        headGroup: built.headGroup,
+        eyelids: built.eyelids,
+        hairSwayGroup: built.hairSwayGroup
       };
     };
 
@@ -10985,17 +10958,28 @@ export function EraVerse() {
         facRunnerGroup.add(facRunnerBorder, facRunnerCore);
         interiorGroup.add(facRunnerGroup);
       } else if (!building.id.startsWith('class_')) {
+        const isOpenFloorTownVenue =
+          building.id === 'town_cafe' ||
+          building.id === 'town_bakery' ||
+          building.id === 'town_restaurant' ||
+          building.id === 'town_ice_cream_shop' ||
+          building.id === 'town_supermarket' ||
+          building.id === 'town_pharmacy' ||
+          building.id === 'town_flower_shop' ||
+          building.id === 'town_pet_shop';
         const carpetGroup = new THREE.Group();
+        const runnerLen = isOpenFloorTownVenue ? 3.2 : roomD - 5.2;
+        const runnerZ = isOpenFloorTownVenue ? 11.2 : 0.8;
         const carpetBorder = new THREE.Mesh(
-          new THREE.BoxGeometry(4.7, 0.03, roomD - 5.2),
+          new THREE.BoxGeometry(4.7, 0.03, runnerLen),
           new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.42, metalness: 0.35 })
         );
-        carpetBorder.position.set(0, 0.018, 0.8);
+        carpetBorder.position.set(0, 0.018, runnerZ);
         const carpet = new THREE.Mesh(
-          new THREE.BoxGeometry(4.35, 0.04, roomD - 5.55),
+          new THREE.BoxGeometry(4.35, 0.04, runnerLen - 0.35),
           new THREE.MeshStandardMaterial({ color: building.accentColor, roughness: 0.78 })
         );
-        carpet.position.set(0, 0.026, 0.8);
+        carpet.position.set(0, 0.026, runnerZ);
         carpetGroup.add(carpetBorder, carpet);
         interiorGroup.add(carpetGroup);
       }
@@ -15717,8 +15701,10 @@ export function EraVerse() {
         boatSim.activeBoatKey = boatKey;
         boatSim.startX = activeBoat.group.position.x;
         boatSim.startZ = activeBoat.group.position.z;
+        boatSim.startRotY = activeBoat.group.rotation.y;
         boatSim.endX = spec.arrivalBoatX;
         boatSim.endZ = spec.arrivalBoatZ;
+        boatSim.endRotY = 0;
         boatSim.targetZone = islandId;
         boatSim.progress = 0;
         boatSim.phase = 'sailing';
@@ -15744,8 +15730,10 @@ export function EraVerse() {
         boatSim.activeBoatKey = returnBoatKey;
         boatSim.startX = returnBoat.group.position.x;
         boatSim.startZ = returnBoat.group.position.z;
+        boatSim.startRotY = returnBoat.group.rotation.y;
         boatSim.endX = MAINLAND_PORT_SPEC.returnDropoffBoatX;
         boatSim.endZ = MAINLAND_PORT_SPEC.returnDropoffBoatZ;
+        boatSim.endRotY = Math.PI;
         boatSim.targetZone = 'beach';
         boatSim.progress = 0;
         boatSim.phase = 'sailing';
@@ -16684,9 +16672,11 @@ export function EraVerse() {
         }
       }
 
-      // Animate Four-Horizon World Elements (distance-gated & throttled for high FPS on mobile)
+      // Animate Four-Horizon World Elements (run port & boat animations every frame near the beach/ocean)
       if (!activeInteriorBuilding) {
-        if (playerState.z > -15 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        const isNearOceanOrIslands =
+          playerState.z > 55 || boatSim.phase === 'sailing' || boatSim.currentZone !== 'beach';
+        if (playerState.z > -15 && (isNearOceanOrIslands || !isLowPerfFrame || tickFrameCount % 2 === 0)) {
           for (let wIdx = 0; wIdx < oceanWaveLayers.length; wIdx++) {
             const wl = oceanWaveLayers[wIdx];
             wl.mesh.position.y = wl.baseY + Math.sin(elapsed * wl.speed + wIdx * 1.3) * wl.amp;
@@ -16698,13 +16688,6 @@ export function EraVerse() {
             const mat = fb.mesh.material as THREE.MeshBasicMaterial;
             mat.opacity = 0.42 + (waveCycle + 1) * 0.22;
           }
-          portAndIslands.update(
-            elapsed,
-            dt,
-            boatSim.activeBoatKey,
-            Boolean(purchasedBoatTicketRef.current)
-          );
-        } else if (boatSim.phase === 'sailing') {
           portAndIslands.update(
             elapsed,
             dt,
@@ -16903,7 +16886,47 @@ export function EraVerse() {
         setActiveEmote('none');
       }
 
-      const effectiveVehicle = sharedBikeColorRef.current ? 'bike' : playerVehicleRef.current;
+      // Beach, Port, Boat & Island No-Skateboard / No-Ride-Accessory Zone:
+      // Players cannot ride skateboards, scooters, or bikes on the sandy beach, piers, boats, or islands.
+      const isPlayerInBeachOrCoastalNoRideZone =
+        !activeInteriorBuilding &&
+        (boatSim.phase === 'sailing' ||
+          boatSim.currentZone !== 'beach' ||
+          fishingSimState.phase !== 'idle' ||
+          fishingSimState.celebrateTimer > 0 ||
+          playerState.z > 78 ||
+          (playerState.x > 92 && playerState.z > -92 && playerState.z < 140));
+
+      if (isPlayerInBeachOrCoastalNoRideZone) {
+        if (sharedBikeColorRef.current) {
+          sharedBikeColorRef.current = null;
+          setSharedBikeColor(null);
+          showToast(
+            'Beach No-Ride Zone 🏖️',
+            'Bikes and skateboards cannot be ridden onto the sandy beach or piers.',
+            '#0EA5E9'
+          );
+        } else if (
+          !boatSim.beachNoVehicleToastShown &&
+          (playerVehicleRef.current !== 'none' || playerRig.defaultHipsY > 1.0)
+        ) {
+          boatSim.beachNoVehicleToastShown = true;
+          showToast(
+            'Beach No-Skateboard Zone 🏖️',
+            'Skateboards & ride accessories are automatically stowed while on the beach, docks, and boats!',
+            '#0EA5E9'
+          );
+        }
+      } else if (boatSim.beachNoVehicleToastShown && playerState.z < 74 && playerState.x < 88) {
+        boatSim.beachNoVehicleToastShown = false;
+      }
+
+      const canUseVehicleAccessoryHere =
+        !activeInteriorBuilding && !isPlayerInBeachOrCoastalNoRideZone && !playerState.isSitting;
+      const effectivePlayerDefaultHipsY = canUseVehicleAccessoryHere ? playerRig.defaultHipsY : 0.96;
+
+      const rawVehicle = sharedBikeColorRef.current ? 'bike' : playerVehicleRef.current;
+      const effectiveVehicle = canUseVehicleAccessoryHere ? rawVehicle : 'none';
       const onGreenBikeLane =
         !activeInteriorBuilding &&
         effectiveVehicle === 'bike' &&
@@ -17156,25 +17179,27 @@ export function EraVerse() {
         playerState.walkCycle += dt * (speedNow * 1.12);
         const speedRatio = Math.min(1, speedNow / 11.5);
         const swing = Math.sin(playerState.walkCycle) * Math.min(0.64, speedNow * 0.062);
-        const strideBob = Math.abs(Math.sin(playerState.walkCycle)) * 0.065 * speedRatio;
+        const strideBob = Math.abs(Math.sin(playerState.walkCycle)) * 0.068 * speedRatio;
+        const hipRoll = Math.cos(playerState.walkCycle) * 0.046 * speedRatio;
         playerRig.hipsGroup.position.y = THREE.MathUtils.damp(
           playerRig.hipsGroup.position.y,
-          playerRig.defaultHipsY + strideBob,
+          effectivePlayerDefaultHipsY + strideBob,
           16,
           dt
         );
-        playerRig.vehicleGroup.visible = true;
+        playerRig.hipsGroup.rotation.z = THREE.MathUtils.damp(playerRig.hipsGroup.rotation.z, hipRoll, 14, dt);
+        playerRig.vehicleGroup.visible = canUseVehicleAccessoryHere;
         playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, swing, 16, dt);
         playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -swing, 16, dt);
-        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -swing * 0.78, 16, dt);
-        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + speedRatio * 0.04, 10, dt);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, -swing * 0.82, 16, dt);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + speedRatio * 0.045, 10, dt);
         if (playerState.waveTimer <= 0 && playerState.hitTimer <= 0 && playerState.emoteType === 'none') {
-          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, swing * 0.78, 16, dt);
-          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - speedRatio * 0.04, 10, dt);
+          playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, swing * 0.82, 16, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - speedRatio * 0.045, 10, dt);
         }
-        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0.05 + speedRatio * 0.11, 10, dt);
+        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0.055 + speedRatio * 0.115, 10, dt);
         playerState.bodyBankZ = THREE.MathUtils.damp(playerState.bodyBankZ, -playerState.turnVel * 0.14 * speedRatio, 10, dt);
-        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, swing * 0.14, 12, dt);
+        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, swing * 0.15, 12, dt);
 
         if (playerState.isGrounded) {
           spatialAudio.unlockAndStartAmbient();
@@ -17190,6 +17215,7 @@ export function EraVerse() {
         // Seated smoothly on classroom chair, summit bench, or ground Sit emote
         const sitBreath = Math.sin(elapsed * 2.2) * 0.014;
         playerRig.hipsGroup.position.y = THREE.MathUtils.damp(playerRig.hipsGroup.position.y, 0.56 + sitBreath, 12, dt);
+        playerRig.hipsGroup.rotation.z = THREE.MathUtils.damp(playerRig.hipsGroup.rotation.z, 0, 12, dt);
         playerRig.vehicleGroup.visible = false;
         playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, -1.12, 12, dt);
         playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, -1.12, 12, dt);
@@ -17204,27 +17230,32 @@ export function EraVerse() {
         playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, 0, 10, dt);
       } else {
         // Lifelike idle breathing & relaxed arms
-        const idleBreath = Math.sin(elapsed * 2.3) * 0.022;
-        const idleArmSway = Math.sin(elapsed * 1.65) * 0.045;
+        const idleBreath = Math.sin(elapsed * 2.3) * 0.024;
+        const idleArmSway = Math.sin(elapsed * 1.65) * 0.048;
         playerRig.hipsGroup.position.y = THREE.MathUtils.damp(
           playerRig.hipsGroup.position.y,
-          playerRig.defaultHipsY + idleBreath,
+          effectivePlayerDefaultHipsY + idleBreath,
           10,
           dt
         );
-        playerRig.vehicleGroup.visible = true;
+        playerRig.hipsGroup.rotation.z = THREE.MathUtils.damp(playerRig.hipsGroup.rotation.z, Math.sin(elapsed * 1.15) * 0.012, 8, dt);
+        playerRig.vehicleGroup.visible = canUseVehicleAccessoryHere;
         playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, 0, 10, dt);
         playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, 0, 10, dt);
         playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, idleArmSway, 10, dt);
-        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + Math.sin(elapsed * 2.3) * 0.015, 10, dt);
+        playerRig.leftArm.rotation.z = THREE.MathUtils.damp(playerRig.leftArm.rotation.z, 0.06 + Math.sin(elapsed * 2.3) * 0.018, 10, dt);
         if (playerState.waveTimer <= 0 && playerState.hitTimer <= 0 && playerState.emoteType === 'none') {
           playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -idleArmSway, 10, dt);
-          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - Math.sin(elapsed * 2.3) * 0.015, 10, dt);
+          playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, -0.06 - Math.sin(elapsed * 2.3) * 0.018, 10, dt);
         }
-        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, 0, 10, dt);
+        playerState.bodyLeanX = THREE.MathUtils.damp(playerState.bodyLeanX, Math.sin(elapsed * 2.3) * 0.012, 10, dt);
         playerState.bodyBankZ = THREE.MathUtils.damp(playerState.bodyBankZ, 0, 10, dt);
-        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, Math.sin(elapsed * 1.1) * 0.03, 8, dt);
+        playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(playerRig.bodyGroup.rotation.y, Math.sin(elapsed * 1.1) * 0.032, 8, dt);
       }
+
+      // Subtle ribcage breathing expansion on torso
+      const breathPulse = Math.sin(elapsed * 2.3) * 0.012;
+      playerRig.bodyGroup.scale.set(1 + breathPulse, 1 + breathPulse * 0.5, 1 + breathPulse);
 
       // Natural idle/social head turns (gently looks toward closest nearby character or casually scans campus)
       let desiredHeadYaw = Math.sin(elapsed * 0.72) * 0.22;
@@ -17349,6 +17380,55 @@ export function EraVerse() {
         if (playerState.emoteType === 'none') {
           playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, -2.5, 12, dt);
           playerRig.rightArm.rotation.z = THREE.MathUtils.damp(playerRig.rightArm.rotation.z, Math.sin(elapsed * 14) * 0.35 - 0.3, 12, dt);
+        }
+      }
+
+      // Dynamic secondary hair bounce (ponytails, twin-tails, and long waves react to stride, jumping, and emotes)
+      if (playerRig.hairSwayGroup) {
+        const moveRatio = Math.min(1, speedNow / 11.5);
+        const strideBounceX =
+          moveRatio > 0.05
+            ? Math.abs(Math.cos(playerState.walkCycle)) * 0.14 * moveRatio + 0.05 * moveRatio
+            : Math.sin(elapsed * 2.3) * 0.018;
+        const jumpLagX = THREE.MathUtils.clamp(-playerState.vy * 0.028, -0.22, 0.24);
+        const emoteBounceX =
+          playerState.emoteType === 'cheer' || playerState.emoteType === 'dance'
+            ? Math.sin(elapsed * 9.5) * 0.11
+            : 0;
+        const turnSwayZ = THREE.MathUtils.clamp(playerState.turnVel * 0.08, -0.16, 0.16);
+        playerRig.hairSwayGroup.rotation.x = THREE.MathUtils.damp(
+          playerRig.hairSwayGroup.rotation.x,
+          strideBounceX + jumpLagX + emoteBounceX,
+          14,
+          dt
+        );
+        playerRig.hairSwayGroup.rotation.z = THREE.MathUtils.damp(
+          playerRig.hairSwayGroup.rotation.z,
+          turnSwayZ + (playerState.emoteType === 'dance' ? Math.cos(elapsed * 8.2) * 0.09 : 0),
+          12,
+          dt
+        );
+      }
+
+      // Live natural blinking on player 3D eyelids (periodic 150ms blink + occasional double-blink)
+      if (playerRig.eyelids && playerRig.eyelids.length > 0) {
+        const blinkCycle = elapsed % 3.8;
+        const isPrimaryBlink = blinkCycle < 0.15;
+        const isDoubleBlink = (Math.floor(elapsed / 3.8) % 3 === 1) && blinkCycle > 0.26 && blinkCycle < 0.40;
+        if (isPrimaryBlink || isDoubleBlink) {
+          const localT = isPrimaryBlink ? blinkCycle / 0.15 : (blinkCycle - 0.26) / 0.14;
+          const lidClosure = Math.sin(localT * Math.PI);
+          for (const lid of playerRig.eyelids) {
+            lid.visible = true;
+            lid.scale.y = 0.05 + lidClosure * 0.98;
+          }
+        } else {
+          for (const lid of playerRig.eyelids) {
+            if (lid.visible) {
+              lid.scale.y = 0.05;
+              lid.visible = false;
+            }
+          }
         }
       }
 
@@ -18308,33 +18388,60 @@ export function EraVerse() {
         }
       }
 
-      // Animate Active Color-Coded Boat Sailing between Mainland Port & Fishing Islands (with 3D Boat Driver at the helm!)
+      // Animate Active Color-Coded Boat Sailing between Mainland Port & Fishing Islands
+      // Uses a smooth C2 quadratic Bezier trajectory and seats the player in Front-Port Passenger Seat #1
+      // alongside the seated 3D fellow student co-passengers!
       if (boatSim.phase === 'sailing' && boatSim.activeBoatKey) {
         const sailingBoat = portAndIslands.boats[boatSim.activeBoatKey];
         boatSim.progress = Math.min(1, boatSim.progress + dt / boatSim.duration);
-        const t = boatSim.progress;
-        const ease = t * t * (3 - 2 * t);
-        const curX = THREE.MathUtils.lerp(boatSim.startX, boatSim.endX, ease);
-        const curZ = THREE.MathUtils.lerp(boatSim.startZ, boatSim.endZ, ease);
-        const dx = boatSim.endX - boatSim.startX;
-        const dz = boatSim.endZ - boatSim.startZ;
-        const heading = Math.atan2(dx, dz);
-        const bobY = 0.1 + Math.sin(elapsed * 5.2) * 0.12;
+        const traj = evaluateSmoothBoatTrajectory(
+          boatSim.startX,
+          boatSim.startZ,
+          boatSim.startRotY,
+          boatSim.endX,
+          boatSim.endZ,
+          boatSim.endRotY,
+          boatSim.progress,
+          elapsed,
+          0
+        );
 
-        sailingBoat.group.position.set(curX, bobY, curZ);
-        sailingBoat.group.rotation.y = heading;
-        sailingBoat.group.rotation.z = Math.sin(elapsed * 3.8) * 0.055;
-        sailingBoat.group.rotation.x = -0.05 + Math.cos(elapsed * 4.2) * 0.035;
+        sailingBoat.group.position.set(traj.x, traj.y, traj.z);
+        sailingBoat.group.rotation.set(traj.pitch, traj.heading, traj.roll);
 
-        // Seat player comfortably on the aft passenger bench behind the 3D Boat Driver
-        playerState.x = curX - Math.sin(heading) * 1.55;
-        playerState.z = curZ - Math.cos(heading) * 1.55;
-        playerState.y = bobY + 1.15;
+        // Seat player in the first open passenger seat (0..5) so multiple players riding together sit side-by-side
+        const cosH = Math.cos(traj.heading);
+        const sinH = Math.sin(traj.heading);
+        const livePeers = peerManager.getLiveSummaries();
+        let chosenSeat = BOAT_PASSENGER_SEAT_OFFSETS[0];
+        for (let sIdx = 0; sIdx < BOAT_PASSENGER_SEAT_OFFSETS.length; sIdx++) {
+          const cand = BOAT_PASSENGER_SEAT_OFFSETS[sIdx];
+          const candX = traj.x + cand.x * cosH + cand.z * sinH;
+          const candZ = traj.z - cand.x * sinH + cand.z * cosH;
+          const isOccupiedByPeer = livePeers.some((p) => Math.hypot(p.x - candX, p.z - candZ) < 0.75);
+          if (!isOccupiedByPeer) {
+            chosenSeat = cand;
+            break;
+          }
+        }
+        const playerSeat = chosenSeat;
+        const worldSeatX = traj.x + playerSeat.x * cosH + playerSeat.z * sinH;
+        const worldSeatZ = traj.z - playerSeat.x * sinH + playerSeat.z * cosH;
+        const seatPitchLift = -playerSeat.z * Math.sin(traj.pitch) - playerSeat.x * Math.sin(traj.roll);
+
+        playerState.x = worldSeatX;
+        playerState.z = worldSeatZ;
+        playerState.y = traj.y + (playerSeat.y - 0.56) + seatPitchLift;
         playerState.vy = 0;
-        playerState.rotY = heading;
-        playerRig.hipsGroup.position.y = playerRig.defaultHipsY - 0.16;
-        playerRig.leftLeg.rotation.x = -0.95;
-        playerRig.rightLeg.rotation.x = -0.95;
+        playerState.rotY = traj.heading;
+        playerRig.vehicleGroup.visible = false;
+        playerRig.hipsGroup.position.y = 0.56;
+        playerRig.leftLeg.rotation.x = -1.12;
+        playerRig.rightLeg.rotation.x = -1.12;
+        playerRig.leftArm.rotation.x = -0.5;
+        playerRig.rightArm.rotation.x = -0.5;
+        playerRig.root.rotation.x = traj.pitch;
+        playerRig.root.rotation.z = traj.roll;
 
         if (boatSim.progress >= 1) {
           const finishedBoatKey = boatSim.activeBoatKey;
@@ -18344,6 +18451,8 @@ export function EraVerse() {
           activeFishingZoneRef.current = boatSim.targetZone;
           setActiveFishingZone(boatSim.targetZone);
           setBoatRideState({ active: false, destinationName: '' });
+          playerRig.root.rotation.x = 0;
+          playerRig.root.rotation.z = 0;
 
           // Immediately trigger the captain to turn around & automatically sail the boat back to its home slip/jetty!
           portAndIslands.startBoatAutoReturn(finishedBoatKey);
@@ -18357,7 +18466,7 @@ export function EraVerse() {
             camState.yaw = Math.PI;
             showToast(
               `Arrived at ${arrivedIsland.name} ${arrivedIsland.emoji}`,
-              `Your boat is returning to Port automatically. Catch fish up to $${arrivedIsland.maxFishPrice}!`,
+              `Your 6-passenger ferry is returning to Port automatically. Catch fish up to $${arrivedIsland.maxFishPrice}!`,
               arrivedIsland.accentHex
             );
           } else {
@@ -18368,11 +18477,14 @@ export function EraVerse() {
             camState.yaw = 0;
             showToast(
               'Returned to Mainland Port ⚓',
-              'The island boat is automatically heading back to its island jetty!',
+              'Docked at the West Return Berth! The island ferry is heading back to its island jetty.',
               '#0EA5E9'
             );
           }
         }
+      } else {
+        playerRig.root.rotation.x = 0;
+        playerRig.root.rotation.z = 0;
       }
 
       playerRig.root.position.set(playerState.x, playerState.y, playerState.z);
@@ -19387,14 +19499,56 @@ export function EraVerse() {
         npc.rig.root.rotation.y = npc.smoothRotY;
 
         // Subtle idle breathing, stride bob & natural head turns
+        // Stow NPC skateboards/scooters/bikes when walking on the sandy beach or coastal piers
+        const isNpcOnBeach =
+          npc.rig.root.position.z > 78 ||
+          (npc.rig.root.position.x > 92 && npc.rig.root.position.z > -92 && npc.rig.root.position.z < 140);
+        npc.rig.vehicleGroup.visible = !isNpcOnBeach;
+        const npcEffectiveDefaultHipsY = isNpcOnBeach ? 0.96 : npc.rig.defaultHipsY;
         const npcBreath = Math.sin(elapsed * 2.1 + npc.breathPhase) * 0.018;
-        const npcStrideBob = isNpcWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.045 : npcBreath;
+        const npcStrideBob = isNpcWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.048 : npcBreath;
         npc.rig.hipsGroup.position.y = THREE.MathUtils.damp(
           npc.rig.hipsGroup.position.y,
-          npc.rig.defaultHipsY + npcStrideBob,
+          npcEffectiveDefaultHipsY + npcStrideBob,
           12,
           stepDt
         );
+        npc.rig.hipsGroup.rotation.z = THREE.MathUtils.damp(
+          npc.rig.hipsGroup.rotation.z,
+          isNpcWalking ? Math.cos(npc.walkPhase) * 0.036 : 0,
+          10,
+          stepDt
+        );
+        if (!isFarNpc) {
+          if (npc.rig.hairSwayGroup) {
+            const targetHairBounce = isNpcWalking
+              ? Math.abs(Math.cos(npc.walkPhase)) * 0.11 + 0.03
+              : Math.sin(elapsed * 2.1 + npc.breathPhase) * 0.016;
+            npc.rig.hairSwayGroup.rotation.x = THREE.MathUtils.damp(
+              npc.rig.hairSwayGroup.rotation.x,
+              targetHairBounce,
+              12,
+              stepDt
+            );
+          }
+          if (npc.rig.eyelids && npc.rig.eyelids.length > 0) {
+            const npcBlinkCycle = (elapsed + npc.breathPhase * 1.7) % 4.1;
+            if (npcBlinkCycle < 0.15) {
+              const lidClose = Math.sin((npcBlinkCycle / 0.15) * Math.PI);
+              for (const lid of npc.rig.eyelids) {
+                lid.visible = true;
+                lid.scale.y = 0.05 + lidClose * 0.98;
+              }
+            } else {
+              for (const lid of npc.rig.eyelids) {
+                if (lid.visible) {
+                  lid.scale.y = 0.05;
+                  lid.visible = false;
+                }
+              }
+            }
+          }
+        }
         if (npc.rig.headGroup && !isFarNpc) {
           let targetHeadY = isNpcWalking ? 0 : Math.sin(elapsed * 0.85 + npc.breathPhase) * 0.24;
           if (distToPlayerNpc < 7.5 && !isBusyInSport) {

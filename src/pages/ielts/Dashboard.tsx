@@ -1,12 +1,13 @@
 import { PerformanceTable } from '../../components/PerformanceTable';
 import React, { useEffect, useState, useRef } from 'react';
-import { collection, query, orderBy, onSnapshot, getDocs, where, addDoc, deleteDoc, doc, updateDoc, setDoc, serverTimestamp, increment } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, getDocs, where, addDoc, deleteDoc, doc, updateDoc, setDoc, serverTimestamp, increment, limit } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../../lib/firebase';
 import { Assignment, Submission, OperationType } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { handleFirestoreError } from '../../lib/errorHandler';
+import { fetchCachedAssignments } from '../../lib/firestoreCache';
 import { BookOpen, FileText, Headphones, PenTool, Book, Mic, CheckCircle2, ArrowRight, Trash2, RotateCcw, Edit2, X, Camera, Upload, Play, PlayCircle, Plus, Video, Link as LinkIcon, Share2, Folder, ChevronDown, ChevronRight, Key, Eye, EyeOff, ExternalLink, Award, QrCode, ShieldCheck, AlertCircle, Lock, Printer, Clock } from 'lucide-react';
 import { StudentCredentialsModal } from '../../components/StudentCredentialsModal';
 import { ParentAccessModal } from '../../components/ParentAccessModal';
@@ -315,17 +316,7 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
   useEffect(() => {
     if (!targetUserId) return;
     if (!isParentMode && !user) return;
-    
-    // Auto-delete January mock test submission from db to fully wipe the content (never run in parent view)
-    if (!isParentMode) {
-      getDocs(query(collection(db, 'submissions'), where('userId', '==', targetUserId))).then(snap => {
-          snap.forEach(d => {
-              if (d.data().assignmentId === '3' || (d.data().title || '').includes('January Writing')) {
-                  deleteDoc(doc(db, 'submissions', d.id)).catch(console.error);
-              }
-          });
-      }).catch(console.error);
-    }
+    let isMounted = true;
 
     // Fetch user details
     const unsubscribeUser = onSnapshot(doc(db, 'users', targetUserId), (docSnap) => {
@@ -333,48 +324,51 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
         const data = docSnap.data();
         setUserProfile(data as any);
         if (canAdminEdit && targetUserId !== user?.uid) {
-            setTargetUserName(data.name || data.displayName || data.email);
+          setTargetUserName(data.name || data.displayName || data.email);
         } else {
-            setTargetUserName(null);
+          setTargetUserName(null);
         }
       } else {
         setUserProfile(null);
         setTargetUserName(null);
       }
-    });
-
-    // Fetch assignments
-    const q = query(collection(db, 'assignments'), orderBy('createdAt', 'desc'));
-    const unsubscribeAssignments = onSnapshot(q, (snapshot) => {
-      const data: Assignment[] = [];
-      snapshot.forEach((doc) => {
-        const d = doc.data();
-        data.push({ 
-          id: doc.id, 
-          ...d,
-          createdAt: d.createdAt?.toMillis ? d.createdAt.toMillis() : (typeof d.createdAt === 'number' ? d.createdAt : Date.now())
-        } as Assignment);
-      });
-      setAssignments(data);
-      setLoading(false);
     }, (error) => {
-      setLoading(false);
-      handleFirestoreError(error, OperationType.LIST, 'assignments');
+      handleFirestoreError(error, OperationType.GET, `users/${targetUserId}`);
     });
 
-    // Fetch user's submissions
-    const qSub = query(collection(db, 'submissions'), where('userId', '==', targetUserId));
+    // Fetch assignments via shared bounded cache instead of full-collection live listener
+    fetchCachedAssignments()
+      .then((data) => {
+        if (!isMounted) return;
+        setAssignments(data as Assignment[]);
+        setLoading(false);
+      })
+      .catch((error) => {
+        if (isMounted) setLoading(false);
+        handleFirestoreError(error, OperationType.LIST, 'assignments');
+      });
+
+    // Fetch user's submissions (bounded)
+    const qSub = query(collection(db, 'submissions'), where('userId', '==', targetUserId), limit(150));
+    const cleanupKey = `jan_cleanup_${targetUserId}`;
     const unsubscribeSubmissions = onSnapshot(qSub, (snapshot) => {
       const data: Submission[] = [];
-      snapshot.forEach((doc) => {
-        const d = doc.data();
+      const shouldCheckJanCleanup = !isParentMode && typeof window !== 'undefined' && !sessionStorage.getItem(cleanupKey);
+      if (shouldCheckJanCleanup) {
+        sessionStorage.setItem(cleanupKey, '1');
+      }
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (shouldCheckJanCleanup && (d.assignmentId === '3' || (d.title || '').includes('January Writing'))) {
+          deleteDoc(doc(db, 'submissions', docSnap.id)).catch(console.error);
+          return;
+        }
         data.push({ 
-          id: doc.id, 
+          id: docSnap.id, 
           ...d,
           createdAt: d.createdAt?.toMillis ? d.createdAt.toMillis() : (typeof d.createdAt === 'number' ? d.createdAt : Date.now())
         } as Submission);
       });
-      // sort desc in memory
       data.sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
       setAllSubmissions(data);
     }, (error) => {
@@ -382,11 +376,11 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
     });
     
     return () => {
+      isMounted = false;
       unsubscribeUser();
-      unsubscribeAssignments();
       unsubscribeSubmissions();
     };
-  }, [user, targetUserId, canAdminEdit, isParentMode]);
+  }, [user?.uid, targetUserId, canAdminEdit, isParentMode]);
 
   useEffect(() => {
     if (!isParentMode || isAdmin || !targetUserId || !userProfile) return;

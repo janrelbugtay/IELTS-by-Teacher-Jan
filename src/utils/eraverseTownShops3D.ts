@@ -100,6 +100,129 @@ interface RawShopVocabSpec {
   accentColor: number;
 }
 
+const VENUE_FURNITURE_HINT_LABELS: Record<
+  string,
+  {
+    centerFurniture: string;
+    backLeftFixture: string;
+    backRightFixture: string;
+    sideWallFixture: string;
+  }
+> = {
+  town_cafe: {
+    centerFurniture: 'Bistro Café Table',
+    backLeftFixture: 'Espresso Bar & Menu Counter',
+    backRightFixture: 'Glass Pastry Display Case',
+    sideWallFixture: 'Café Pastry & Brew Counter'
+  },
+  town_bakery: {
+    centerFurniture: 'Marble Pastry Tasting Table',
+    backLeftFixture: 'Artisan Bread Glass Showcase',
+    backRightFixture: 'Patisserie & Cake Showcase',
+    sideWallFixture: 'Bakery Glass Display Case'
+  },
+  town_restaurant: {
+    centerFurniture: 'Fine-Dining Table',
+    backLeftFixture: "Chef's Kitchen Pass Counter",
+    backRightFixture: 'Gourmet Buffet Station',
+    sideWallFixture: 'Dining Service Credenza'
+  },
+  town_ice_cream_shop: {
+    centerFurniture: 'Parlor Umbrella Table',
+    backLeftFixture: 'Gelato Dipper Freezer Case',
+    backRightFixture: 'Sundae & Waffle Cone Bar',
+    sideWallFixture: 'Ice Cream Parlor Counter'
+  },
+  town_supermarket: {
+    centerFurniture: 'Fresh Produce Island Table',
+    backLeftFixture: 'Refrigerated Dairy Cooler',
+    backRightFixture: 'Fresh Market Grocery Cooler',
+    sideWallFixture: 'Supermarket Grocery Aisle'
+  },
+  town_clothing_store: {
+    centerFurniture: 'Boutique Apparel Island',
+    backLeftFixture: 'Chrome Garment Hanging Rack',
+    backRightFixture: 'Designer Wardrobe Alcove',
+    sideWallFixture: 'Boutique Fashion Rack'
+  },
+  town_toy_shop: {
+    centerFurniture: 'Play-Table Activity Stage',
+    backLeftFixture: 'Rainbow Toy Stage Bay',
+    backRightFixture: 'Plush & Game Display Bay',
+    sideWallFixture: 'Colorful Toy Showcase'
+  },
+  town_gift_shop: {
+    centerFurniture: 'Velvet Gift Pedestal Island',
+    backLeftFixture: 'Glass Curio Gift Showcase',
+    backRightFixture: 'Ribbon & Keepsake Boutique',
+    sideWallFixture: 'Gift Curio Display Case'
+  },
+  town_pet_shop: {
+    centerFurniture: 'Cozy Pet Playpen Island',
+    backLeftFixture: 'Coral Aquarium Habitat Bay',
+    backRightFixture: 'Pet Care & Terrarium Bay',
+    sideWallFixture: 'Pet Habitat Display Counter'
+  },
+  town_flower_shop: {
+    centerFurniture: 'Cedar Floral Potting Table',
+    backLeftFixture: 'Botanical Greenhouse Trellis',
+    backRightFixture: 'Orchid & Bouquet Planter Stand',
+    sideWallFixture: 'Garden Trellis Planter Bay'
+  },
+  town_pharmacy: {
+    centerFurniture: 'Health Consultation Island',
+    backLeftFixture: 'Prescription Rx Glass Cabinet',
+    backRightFixture: 'First Aid & Wellness Cabinet',
+    sideWallFixture: 'Clinical Apothecary Counter'
+  },
+  town_post_office: {
+    centerFurniture: 'Public Mail Writing Desk',
+    backLeftFixture: 'Brass P.O. Box Sorting Counter',
+    backRightFixture: 'Airmail & Parcel Dispatch Bay',
+    sideWallFixture: 'Postal Service Counter'
+  },
+  town_cinema: {
+    centerFurniture: 'VIP Velvet Seat Console Table',
+    backLeftFixture: 'Popcorn & Concession Counter',
+    backRightFixture: 'Premiere Movie Poster Bay',
+    sideWallFixture: 'Cinema Auditorium Lounge Bay'
+  },
+  town_bank: {
+    centerFurniture: 'Marble Banking Service Desk',
+    backLeftFixture: 'Brass Teller Window Counter',
+    backRightFixture: 'Foreign Exchange & Vault Bay',
+    sideWallFixture: 'Executive Banking Counter'
+  }
+};
+
+function getVenueSlotLocationHint(buildingId: string, slotIdx: number, fallbackHint: string): string {
+  const labels = VENUE_FURNITURE_HINT_LABELS[buildingId];
+  if (!labels) return fallbackHint;
+  const idx = slotIdx % SHOP_SLOT_COORDS.length;
+  if (idx === 0) return `Front-Left ${labels.centerFurniture}`;
+  if (idx === 1) return `Front-Right ${labels.centerFurniture}`;
+  if (idx === 2) return `South-Left ${labels.centerFurniture}`;
+  if (idx === 3) return `South-Right ${labels.centerFurniture}`;
+  if (idx >= 4 && idx <= 7) {
+    const tier = idx < 6 ? 'Lower Counter' : 'Upper Display';
+    const side = idx % 2 === 0 ? 'Left' : 'Right';
+    return `${labels.backLeftFixture} (${tier}, ${side})`;
+  }
+  if (idx >= 8 && idx <= 11) {
+    const tier = idx < 10 ? 'Lower Counter' : 'Upper Display';
+    const side = idx % 2 === 0 ? 'Left' : 'Right';
+    return `${labels.backRightFixture} (${tier}, ${side})`;
+  }
+  if (idx >= 12 && idx <= 15) {
+    const pos = idx < 14 ? 'West-North' : 'West-South';
+    const tier = idx % 2 === 0 ? 'Lower Counter' : 'Upper Display';
+    return `${pos} ${labels.sideWallFixture} (${tier})`;
+  }
+  const pos = idx < 18 ? 'East-North' : 'East-South';
+  const tier = idx % 2 === 0 ? 'Lower Counter' : 'Upper Display';
+  return `${pos} ${labels.sideWallFixture} (${tier})`;
+}
+
 function buildShopItems(buildingId: string, specs: RawShopVocabSpec[]): BookshopVocabItem[] {
   return specs.map((sp, idx) => {
     const slot = SHOP_SLOT_COORDS[idx % SHOP_SLOT_COORDS.length];
@@ -112,7 +235,7 @@ function buildShopItems(buildingId: string, specs: RawShopVocabSpec[]): Bookshop
       category: sp.category,
       definition: sp.definition,
       example: sp.example,
-      locationHint: slot.locationHint,
+      locationHint: getVenueSlotLocationHint(buildingId, idx, slot.locationHint),
       x: slot.x,
       y: slot.y,
       z: slot.z,
@@ -2221,24 +2344,210 @@ function createShopFloatingBadgeTexture(word: string, isFound: boolean): THREE.C
   return tex;
 }
 
-function createShelfDepartmentPlaqueTexture(title: string, bgHex: string): THREE.CanvasTexture {
+const VENUE_BAY_HEADERS: Record<
+  string,
+  Array<{ title: string; subtitle: string }>
+> = {
+  town_cafe: [
+    { title: '☕ ESPRESSO & LATTE BAR', subtitle: 'Espresso $3 • Latte $4 • Cappuccino $4 • Mocha $5' },
+    { title: '🥐 FRESH PASTRIES & CAKES', subtitle: 'Butter Croissant $3 • Muffin $3 • Cheesecake $5' },
+    { title: '🍵 ARTISAN TEAS & MATCHA', subtitle: 'Earl Grey $3 • Iced Matcha $4 • Jasmine Green $3' },
+    { title: '🫘 ROASTERY & COLD BREW', subtitle: 'Arabica Beans • Pour-Over $4 • Vanilla Cold Brew $4' },
+    { title: '🍰 DESSERT & TART CASE', subtitle: 'Berry Tart $4 • Macarons $4 • Tiramisu Slice $5' },
+    { title: '🥤 SMOOTHIES & FRAPPES', subtitle: 'Caramel Frappe $5 • Berry Smoothie $5 • Hot Cocoa $4' }
+  ],
+  town_bakery: [
+    { title: '🥐 ARTISAN BOULANGERIE', subtitle: 'French Baguette $3 • Sourdough Loaf $5 • Brioche $4' },
+    { title: '🎂 PATISSERIE & CAKES', subtitle: 'Strawberry Gateau $6 • Eclair $4 • Cream Puff $3' },
+    { title: '🥨 WARM CROISSANTS & ROLLS', subtitle: 'Almond Croissant $4 • Cinnamon Roll $4 • Pretzel $3' },
+    { title: '🥧 SWEET TARTS & PIES', subtitle: 'Apple Pie $5 • Lemon Meringue Tart $4 • Berry Danish $4' },
+    { title: '🍪 COOKIES & MACARONS', subtitle: 'Parisian Macarons $5 • Chocolate Chip $2 • Biscotti $3' },
+    { title: '🍞 HEARTH OVEN SPECIALS', subtitle: 'Whole Wheat $4 • Rosemary Focaccia $5 • Bagels $3' }
+  ],
+  town_restaurant: [
+    { title: "🍽️ CHEF'S TASTING PASS", subtitle: 'Roast Steak $14 • Grilled Salmon $13 • Risotto $11' },
+    { title: '🍝 ARTISAN PASTA & SOUP', subtitle: 'Truffle Pasta $12 • Lobster Bisque $9 • Lasagna $12' },
+    { title: '🥗 GOURMET SALAD & STARTERS', subtitle: 'Caesar Salad $8 • Bruschetta $7 • Caprese $8' },
+    { title: '🥩 WOOD-FIRED GRILL STATION', subtitle: 'Prime Ribeye $16 • Roast Chicken $12 • Lamb Chops $15' },
+    { title: '🍮 DESSERT & ESPRESSO BAR', subtitle: 'Crème Brûlée $7 • Molten Lava Cake $8 • Gelato $6' },
+    { title: '🍷 SOMMELIER & BEVERAGES', subtitle: 'Sparkling Water $4 • Mocktails $6 • Fresh Juice $5' }
+  ],
+  town_ice_cream_shop: [
+    { title: '🍦 GELATO & SORBET FREEZER', subtitle: 'Strawberry • Pistachio • Mango • Belgian Chocolate' },
+    { title: '🍨 SUNDAE & TOPPING BAR', subtitle: 'Hot Fudge Sundae $5 • Banana Split $6 • Sprinkles' },
+    { title: '🧇 CRISPY WAFFLE CONES', subtitle: 'Fresh Waffle Cone $4 • Sugar Cone $3 • Waffle Bowl $5' },
+    { title: '🥤 CREAMY MILKSHAKE BAR', subtitle: 'Vanilla Bean Shake $5 • Oreo Float $5 • Berry Shake $5' },
+    { title: '🍧 FROZEN YOGURT & POPS', subtitle: 'Rainbow Fruit Pop $3 • Berry Parfait $5 • Sorbet $4' },
+    { title: '🍒 PARLOR SPECIALS', subtitle: 'Triple Scoop Boat $6 • Caramel Swirl $4 • Mint Chip $4' }
+  ],
+  town_supermarket: [
+    { title: '🥬 AISLE 1 • FRESH PRODUCE', subtitle: 'Organic Apples • Bananas • Tomatoes • Crisp Lettuce' },
+    { title: '🥛 AISLE 2 • DAIRY & EGGS', subtitle: 'Fresh Milk • Cheddar Cheese • Greek Yogurt • Butter' },
+    { title: '🍞 AISLE 3 • BAKERY & GRAINS', subtitle: 'Sliced Bread • Breakfast Cereal • Pasta • Rice' },
+    { title: '🧃 AISLE 4 • JUICE & DRINKS', subtitle: 'Orange Juice • Mineral Water • Sparkling Soda' },
+    { title: '🥫 AISLE 5 • PANTRY STAPLES', subtitle: 'Olive Oil • Honey • Tomato Sauce • Jam & Peanut Butter' },
+    { title: '🛒 AISLE 6 • DAILY ESSENTIALS', subtitle: 'Reusable Eco Bags • Snacks • Kitchen Supplies' }
+  ],
+  town_clothing_store: [
+    { title: '👗 NEW SEASON RUNWAY', subtitle: 'Designer Dresses • Silk Blouses • Tailored Blazers' },
+    { title: '🧥 OUTERWEAR & DENIM', subtitle: 'Denim Jackets • Trench Coats • Classic Jeans' },
+    { title: '👟 FOOTWEAR & SNEAKERS', subtitle: 'Leather Boots • Running Sneakers • Dress Shoes' },
+    { title: '👜 HANDBAGS & TOTES', subtitle: 'Crossbody Bags • Leather Satchels • Travel Backpacks' },
+    { title: '🧣 DESIGNER ACCESSORIES', subtitle: 'Cashmere Scarves • Sunglasses • Leather Belts' },
+    { title: '🎩 HATS & KNITWEAR', subtitle: 'Wool Sweaters • Cardigans • Fedoras & Caps' }
+  ],
+  town_toy_shop: [
+    { title: '🧸 PLUSH & TEDDY BEARS', subtitle: 'Cuddly Teddy Bears • Plush Bunnies • Puppet Theater' },
+    { title: '🎲 BOARD GAMES & PUZZLES', subtitle: 'Jigsaw Puzzles • Chess Sets • Family Board Games' },
+    { title: '🚂 TRAINS & RC VEHICLES', subtitle: 'Wooden Express Trains • RC Race Cars • Toy Planes' },
+    { title: '🧱 BUILDING BLOCKS & ROBOTS', subtitle: 'Color Brick Sets • Coding Robots • Action Figures' },
+    { title: '🪁 OUTDOOR & SCIENCE TOYS', subtitle: 'Rainbow Kites • Yo-Yos • Kaleidoscopes & Magnets' },
+    { title: '🎨 CREATIVE PLAY STAGE', subtitle: 'Dollhouses • Musical Xylophones • Marble Runs' }
+  ],
+  town_gift_shop: [
+    { title: '🎁 CELEBRATION GIFT CURIO', subtitle: 'Luxury Gift Boxes • Crystal Keepsakes • Music Boxes' },
+    { title: '💌 GREETING CARDS & NOTES', subtitle: 'Birthday Cards • Thank You Notes • Wax Seal Kits' },
+    { title: '🔮 SNOWGLOBES & COLLECTIBLES', subtitle: 'Musical Snowglobes • Ceramic Figurines • Frames' },
+    { title: '🎀 RIBBON & WRAPPING BAR', subtitle: 'Satin Ribbons • Gold Foil Paper • Gift Baskets' },
+    { title: '🕯️ AROMATIC CANDLES & DECOR', subtitle: 'Scented Soy Candles • Reed Diffusers • Lanterns' },
+    { title: '🎈 PARTY & SOUVENIR BOUTIQUE', subtitle: 'Foil Balloons • Confetti Poppers • Campus Souvenirs' }
+  ],
+  town_pet_shop: [
+    { title: '🐠 CORAL REEF AQUARIUM BAY', subtitle: 'Tropical Fish Tanks • Coral Decor • Aquarium Filters' },
+    { title: '🐶 PUPPY & DOG CARE CORNER', subtitle: 'Cozy Dog Beds • Leather Leashes • Chew Toys & Bowls' },
+    { title: '🐱 KITTEN & CAT PLAY ZONE', subtitle: 'Cat Scratching Trees • Feather Wands • Cozy Carriers' },
+    { title: '🦜 BIRDS & SMALL PET HABITAT', subtitle: 'Parrot Perches • Hamster Wheels • Wooden Hutches' },
+    { title: '🦴 GOURMET PET TREATS & FOOD', subtitle: 'Organic Kibble • Salmon Treats • Vitamin Chews' },
+    { title: '🛁 PET GROOMING & SPA BAR', subtitle: 'Gentle Brushes • Pet Shampoo • Bowtie Collars' }
+  ],
+  town_flower_shop: [
+    { title: '💐 FRESH CUT BOUQUET BAR', subtitle: 'Long-Stem Roses • Sunflowers • Spring Tulips' },
+    { title: '🌺 ORCHIDS & EXOTIC BLOOMS', subtitle: 'Phalaenopsis Orchids • Lilies • Hydrangeas' },
+    { title: '🪴 BONSAI & SUCCULENT GARDEN', subtitle: 'Zen Bonsai Trees • Jade Succulents • Terrariums' },
+    { title: '🏺 TERRACOTTA & CERAMIC POTS', subtitle: 'Hand-Painted Planters • Hanging Baskets • Vases' },
+    { title: '🌿 BOTANICAL SEEDS & HERBS', subtitle: 'Lavender Bundles • Mint & Basil • Flower Bulbs' },
+    { title: '🚿 GARDEN TOOLS & FLORAL CARE', subtitle: 'Brass Watering Cans • Pruning Shears • Plant Mist' }
+  ],
+  town_pharmacy: [
+    { title: '💊 PRESCRIPTION & RX COUNTER', subtitle: 'Pharmacist Consultation • Daily Prescriptions' },
+    { title: '🩹 FIRST AID & BANDAGES', subtitle: 'First Aid Kits • Sterile Gauze • Antiseptic Care' },
+    { title: '🍊 VITAMINS & WELLNESS', subtitle: 'Vitamin C • Multivitamins • Herbal Supplements' },
+    { title: '🩺 MEDICAL DIAGNOSTICS', subtitle: 'Digital Thermometers • Blood Pressure Monitors' },
+    { title: '🧴 DERMATOLOGY & SKINCARE', subtitle: 'Soothing Lotions • SPF Sunscreen • Hand Sanitizer' },
+    { title: '🦷 DENTAL & EYE CARE AISLE', subtitle: 'Eye Drops • Oral Care • Protective Masks' }
+  ],
+  town_post_office: [
+    { title: '📦 PARCEL & PACKAGE DISPATCH', subtitle: 'Express Shipping Boxes • Padded Mailers • Scales' },
+    { title: '✉️ STAMPS & AIRMAIL COUNTER', subtitle: 'Commemorative Stamps • International Airmail' },
+    { title: '🔑 BRASS P.O. BOX LOCKERS', subtitle: 'Private Mailboxes • Registered Letters • Keys' },
+    { title: '🚚 EXPRESS COURIER LOGISTICS', subtitle: 'Tracking Labels • Priority Envelopes • Sealing Tape' },
+    { title: '📮 POSTCARDS & STATIONERY', subtitle: 'Campus Postcards • Fountain Pens • Sealing Wax' },
+    { title: '🌐 GLOBAL MAIL SORTING BAY', subtitle: 'Customs Declarations • Air Freight • Money Orders' }
+  ],
+  town_cinema: [
+    { title: '🍿 POPCORN & CONCESSION BAR', subtitle: 'Buttered Popcorn $5 • Nachos $6 • Pretzel Bites $5' },
+    { title: '🎬 PREMIERE POSTER GALLERY', subtitle: 'Now Showing: Galaxy Odyssey • Ocean Quest 3D' },
+    { title: '🥤 FOUNTAIN DRINKS & SWEETS', subtitle: 'Large Soda $4 • Frozen Slushie $5 • Cinema Candy $4' },
+    { title: '🎟️ VIP BOX OFFICE & IMAX 3D', subtitle: '3D Glasses • VIP Recliner Tickets • Film Reels' },
+    { title: '🏆 FILM MEMORABILIA LOUNGE', subtitle: 'Director Clapperboards • Golden Awards • Cameras' },
+    { title: '📽️ STUDIO PROJECTION ARCHIVE', subtitle: 'Classic Cinema Posters • Soundtracks • Spotlights' }
+  ],
+  town_bank: [
+    { title: '🏦 TELLER WINDOWS 1 & 2', subtitle: 'Deposits • Withdrawals • Era Dollar Accounts' },
+    { title: '💱 FOREIGN EXCHANGE & GOLD', subtitle: 'Currency Exchange • Gold Bullion • Treasury Bonds' },
+    { title: '🔐 SAFE DEPOSIT & VAULT BAY', subtitle: 'Private Vault Boxes • Security Ledger • Cold Storage' },
+    { title: '💳 CARDS & DIGITAL BANKING', subtitle: 'Debit Cards • Smart Wallet • Instant Transfers' },
+    { title: '📈 SAVINGS & STUDENT LOANS', subtitle: 'Scholarship Accounts • Interest Calculator • Grants' },
+    { title: '🛡️ EXECUTIVE TREASURY DESK', subtitle: 'Certified Checks • Account Statements • Advisory' }
+  ]
+};
+
+function createShelfDepartmentPlaqueTexture(
+  title: string,
+  bgHex: string,
+  subtitle?: string,
+  isChalkboardMenu = false
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 96;
+  c.width = 640;
+  c.height = 148;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 512, 96);
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(6, 6, 500, 84);
+
+  ctx.fillStyle = isChalkboardMenu ? '#18181b' : bgHex;
+  ctx.fillRect(0, 0, 640, 148);
+
+  ctx.strokeStyle = isChalkboardMenu ? '#d97706' : '#fbbf24';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 624, 132);
+
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(16, 16, 608, 116);
+
   ctx.fillStyle = '#fef08a';
   ctx.font = '900 32px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title.toUpperCase(), 256, 50);
+  ctx.fillText(title.toUpperCase(), 320, subtitle ? 52 : 74);
+
+  if (subtitle) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(subtitle, 320, 102);
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function buildCommercialEspressoMachine3D(
+  chromeMat: THREE.Material,
+  brassMat: THREE.Material,
+  accentMat: THREE.Material
+): THREE.Group {
+  const mac = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.58), chromeMat);
+  body.position.y = 0.28;
+  const sideAccent = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.42, 0.46), accentMat);
+  sideAccent.position.y = 0.28;
+  const cupRail = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.06, 0.52), brassMat);
+  cupRail.position.y = 0.58;
+  const dripTray = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.06, 0.26), chromeMat);
+  dripTray.position.set(0, 0.04, 0.32);
+
+  // Twin group heads & portafilter handles
+  [-0.28, 0.28].forEach((gx) => {
+    const groupHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.12, 14), brassMat);
+    groupHead.position.set(gx, 0.34, 0.31);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.28, 10), accentMat);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(gx, 0.31, 0.46);
+    mac.add(groupHead, handle);
+  });
+
+  // Steam wands & pressure gauge
+  [-0.48, 0.48].forEach((sx) => {
+    const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 8), chromeMat);
+    wand.position.set(sx, 0.24, 0.36);
+    wand.rotation.z = sx < 0 ? -0.25 : 0.25;
+    mac.add(wand);
+  });
+
+  const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 16), brassMat);
+  gauge.rotation.x = Math.PI / 2;
+  gauge.position.set(0, 0.42, 0.3);
+
+  // Stacked white porcelain espresso cups on top warmer
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+  [-0.36, -0.12, 0.12, 0.36].forEach((cx) => {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.11, 12), cupMat);
+    cup.position.set(cx, 0.66, 0);
+    mac.add(cup);
+  });
+
+  mac.add(body, sideAccent, cupRail, dripTray, gauge);
+  return mac;
 }
 
 function buildShopSpecificInteriorDecor(
@@ -2255,49 +2564,94 @@ function buildShopSpecificInteriorDecor(
   const oakMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.82 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0xfdfbf7, roughness: 0.28 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     roughness: 0.1,
     metalness: 0.15,
     transparent: true,
-    opacity: 0.38
+    opacity: 0.34
   });
 
-  // 1. Center Aisle Boutique Medallion Rug with Shop Color Framing
+  // 1. Center Aisle Medallion Rug with Shop Color Framing
   const rugGroup = new THREE.Group();
   const outerRug = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.2, 3.2, 0.025, 32),
+    new THREE.CylinderGeometry(3.1, 3.1, 0.025, 32),
     new THREE.MeshStandardMaterial({ color: cfg.secondaryColor, roughness: 0.82 })
   );
   outerRug.position.set(0, 0.015, 0);
   const innerRug = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.85, 2.85, 0.032, 32),
+    new THREE.CylinderGeometry(2.75, 2.75, 0.032, 32),
     new THREE.MeshStandardMaterial({ color: cfg.primaryColor, roughness: 0.85 })
   );
   innerRug.position.set(0, 0.02, 0);
   const centerStar = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 1.1, 0.038, 16),
+    new THREE.CylinderGeometry(1.05, 1.05, 0.038, 16),
     new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
   );
   centerStar.position.set(0, 0.024, 0);
   rugGroup.add(outerRug, innerRug, centerStar);
   decorGroup.add(rugGroup);
 
-  // 2. Overhead Striped Boutique Canopy Valance above the Staff Checkout Counter
-  const canopyMat = new THREE.MeshStandardMaterial({
-    map: createShopStripedAwningTexture(cfg.awningStripeA, cfg.awningStripeB),
-    roughness: 0.48
-  });
-  const counterCanopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 2.1), canopyMat);
-  counterCanopy.position.set(0, 3.65, -10.35);
-  counterCanopy.rotation.x = 0.28;
-  const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(6.48, 0.1, 0.12), brassMat);
-  canopyTrim.position.set(0, 3.36, -9.34);
-  decorGroup.add(counterCanopy, canopyTrim);
+  // 2. Overhead Striped Canopy Valance above the Staff Counter (except Cinema which has Giant Screen)
+  if (buildingId !== 'town_cinema') {
+    const canopyMat = new THREE.MeshStandardMaterial({
+      map: createShopStripedAwningTexture(cfg.awningStripeA, cfg.awningStripeB),
+      roughness: 0.48
+    });
+    const counterCanopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 2.1), canopyMat);
+    counterCanopy.position.set(0, 3.65, -10.35);
+    counterCanopy.rotation.x = 0.28;
+    const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(6.48, 0.1, 0.12), brassMat);
+    canopyTrim.position.set(0, 3.36, -9.34);
+    decorGroup.add(counterCanopy, canopyTrim);
+  }
 
-  // 3. Shop-Specific Signature Architectural Zones & 3D Furnishings
-  if (buildingId === 'town_bakery') {
-    // Glowing Artisan Brick Bread Oven behind Chef Pierre + Glass Pastry Display Case
+  // 3. Shop-Specific Signature Architectural Zones & Entrance/North-Wall Landmarks
+  if (buildingId === 'town_cafe') {
+    // Back-Wall Roasted Coffee Bean Silos & Illuminated Espresso Menu Board behind Barista Liam
+    const roasterWall = new THREE.Group();
+    roasterWall.position.set(0, 0, -12.75);
+    [-1.65, 1.65].forEach((sx) => {
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.65, 18), brassMat);
+      silo.position.set(sx, 2.25, 0.15);
+      const glassCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.1, 16), glassMat);
+      glassCyl.position.set(sx, 2.25, 0.2);
+      const beans = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.35, 0.75, 16),
+        new THREE.MeshStandardMaterial({ color: 0x3b1d0a, roughness: 0.7 })
+      );
+      beans.position.set(sx, 2.08, 0.2);
+      roasterWall.add(silo, glassCyl, beans);
+    });
+    decorGroup.add(roasterWall);
+
+    // 2 Front-Window Parisian Bistro Lounge Nooks + Chrome Pastry Warmers near Entrance
+    [-10.2, 10.2].forEach((bx) => {
+      const bistro = new THREE.Group();
+      bistro.position.set(bx, 0, 10.2);
+      const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.09, 24), marbleMat);
+      tableTop.position.y = 0.86;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.035, 10, 24), brassMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.86;
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.38, 0.84, 14), brassMat);
+      ped.position.y = 0.42;
+      bistro.add(tableTop, rim, ped);
+      [-1.32, 1.32].forEach((cx) => {
+        const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 16), primaryMat);
+        seat.position.set(cx, 0.52, 0);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 0.5, 10), walnutMat);
+        leg.position.set(cx, 0.25, 0);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.54), walnutMat);
+        back.position.set(cx + (cx > 0 ? 0.28 : -0.28), 0.82, 0);
+        bistro.add(seat, leg, back);
+      });
+      decorGroup.add(bistro);
+      addInteriorCollider(bx - 1.8, bx + 1.8, 9.0, 11.4);
+    });
+  } else if (buildingId === 'town_bakery') {
+    // Glowing Artisan Brick Bread Oven behind Chef Pierre + Glass Pastry Display Cases
     const ovenGroup = new THREE.Group();
     ovenGroup.position.set(0, 0, -12.65);
     const brickMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.75 });
@@ -2315,7 +2669,6 @@ function buildShopSpecificInteriorDecor(
     ovenGroup.add(ovenBody, ovenHearth, paddle);
     decorGroup.add(ovenGroup);
 
-    // 2 Warm Patisserie Display Cases near the entrance aisle
     [-10.2, 10.2].forEach((px, idx) => {
       const pastryCase = new THREE.Group();
       pastryCase.position.set(px, 0, 10.4);
@@ -2341,8 +2694,7 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(px - 1.7, px + 1.7, 9.6, 11.2);
     });
   } else if (buildingId === 'town_supermarket') {
-    // Checkout Conveyor Belt & Parked Chrome Shopping Carts + Fresh Produce Island Crates
-    [-10.4, 10.4].forEach((cx, sideIdx) => {
+    [-10.4, 10.4].forEach((cx) => {
       const cartBay = new THREE.Group();
       cartBay.position.set(cx, 0, 10.5);
       for (let k = 0; k < 2; k++) {
@@ -2360,7 +2712,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(cx - 1.6, cx + 1.6, 9.6, 11.4);
     });
   } else if (buildingId === 'town_toy_shop') {
-    // Giant Stacked ABC Toy Blocks & Playful Rainbow Archway near Entrance
     [-10.5, 10.5].forEach((tx, idx) => {
       const tower = new THREE.Group();
       tower.position.set(tx, 0, 10.4);
@@ -2379,7 +2730,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(tx - 0.9, tx + 0.9, 9.5, 11.3);
     });
   } else if (buildingId === 'town_gift_shop') {
-    // Festive Celebration Balloon Arch Columns & Ribbon Wrapping Station
     [-10.4, 10.4].forEach((gx) => {
       const col = new THREE.Group();
       col.position.set(gx, 0, 10.4);
@@ -2401,30 +2751,7 @@ function buildShopSpecificInteriorDecor(
       decorGroup.add(col);
       addInteriorCollider(gx - 0.8, gx + 0.8, 9.6, 11.2);
     });
-  } else if (buildingId === 'town_cafe') {
-    // 2 Cozy Parisian Bistro Table & Chair Nooks + Espresso Machine Steam Bar
-    [-10.2, 10.2].forEach((bx) => {
-      const bistro = new THREE.Group();
-      bistro.position.set(bx, 0, 10.2);
-      const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 20), walnutMat);
-      tableTop.position.y = 0.86;
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.35, 0.84, 12), brassMat);
-      ped.position.y = 0.42;
-      bistro.add(tableTop, ped);
-      [-1.25, 1.25].forEach((cx) => {
-        const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 16), primaryMat);
-        seat.position.set(cx, 0.52, 0);
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.22, 0.5, 10), walnutMat);
-        leg.position.set(cx, 0.25, 0);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.52), walnutMat);
-        back.position.set(cx + (cx > 0 ? 0.28 : -0.28), 0.82, 0);
-        bistro.add(seat, leg, back);
-      });
-      decorGroup.add(bistro);
-      addInteriorCollider(bx - 1.8, bx + 1.8, 9.0, 11.4);
-    });
   } else if (buildingId === 'town_clothing_store') {
-    // 2 Boutique Dressed Mannequins on Circular Velvet Podiums + Tri-Fold Dressing Mirror
     [-10.4, 10.4].forEach((mx, idx) => {
       const podium = new THREE.Group();
       podium.position.set(mx, 0, 10.3);
@@ -2447,7 +2774,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(mx - 1.25, mx + 1.25, 9.1, 11.5);
     });
   } else if (buildingId === 'town_pet_shop') {
-    // Glowing Coral Reef Glass Aquarium Tank & Cozy Pet Playpen
     [-10.2, 10.2].forEach((px, idx) => {
       const tankGroup = new THREE.Group();
       tankGroup.position.set(px, 0, 10.3);
@@ -2471,7 +2797,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(px - 1.55, px + 1.55, 9.5, 11.2);
     });
   } else if (buildingId === 'town_flower_shop') {
-    // Botanical Tiered Flower Bucket Stands & Hanging Greenhouse Trellis
     [-10.2, 10.2].forEach((fx) => {
       const stand = new THREE.Group();
       stand.position.set(fx, 0, 10.3);
@@ -2497,7 +2822,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(fx - 1.5, fx + 1.5, 9.4, 11.2);
     });
   } else if (buildingId === 'town_ice_cream_shop') {
-    // Glass Gelato Freezer Showcase with 8 Colorful Gelato Tubs & Parlor Seating
     [-10.2, 10.2].forEach((ix) => {
       const freezer = new THREE.Group();
       freezer.position.set(ix, 0, 10.3);
@@ -2519,7 +2843,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(ix - 1.7, ix + 1.7, 9.5, 11.2);
     });
   } else if (buildingId === 'town_restaurant') {
-    // 2 White-Tablecloth Fine Dining Tables with Candle Lamps & Cushioned Chairs
     [-10.2, 10.2].forEach((rx) => {
       const dining = new THREE.Group();
       dining.position.set(rx, 0, 10.2);
@@ -2547,7 +2870,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(rx - 1.8, rx + 1.8, 9.0, 11.4);
     });
   } else if (buildingId === 'town_pharmacy') {
-    // Illuminated Green Pharmacy Cross Signs & Health Checkup Consultation Desks
     [-10.2, 10.2].forEach((px) => {
       const crossUnit = new THREE.Group();
       crossUnit.position.set(px, 0, 10.3);
@@ -2567,7 +2889,6 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(px - 1.3, px + 1.3, 9.5, 11.2);
     });
   } else if (buildingId === 'town_post_office') {
-    // Classic Red Pillar Postboxes & Parcel Sorting Cubbies
     [-10.4, 10.4].forEach((px) => {
       const postUnit = new THREE.Group();
       postUnit.position.set(px, 0, 10.3);
@@ -2583,7 +2904,61 @@ function buildShopSpecificInteriorDecor(
       addInteriorCollider(px - 0.8, px + 0.8, 9.5, 11.1);
     });
   } else if (buildingId === 'town_cinema') {
-    // Velvet Cinema Auditorium Seats & Red-Carpet Brass Stanchions
+    // Giant Glowing Widescreen Cinema Projection Screen on the North Wall + Velvet Stage Curtains
+    const screenGroup = new THREE.Group();
+    screenGroup.position.set(0, 4.9, -13.15);
+    const outerFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(10.2, 4.3, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
+    );
+    const goldBorder = new THREE.Mesh(new THREE.BoxGeometry(10.45, 4.5, 0.18), brassMat);
+    goldBorder.position.z = -0.04;
+
+    const movieCanvas = document.createElement('canvas');
+    movieCanvas.width = 768;
+    movieCanvas.height = 320;
+    const mctx = movieCanvas.getContext('2d')!;
+    const grad = mctx.createLinearGradient(0, 0, 768, 320);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.5, '#1e1b4b');
+    grad.addColorStop(1, '#31102f');
+    mctx.fillStyle = grad;
+    mctx.fillRect(0, 0, 768, 320);
+    // Widescreen letterbox & glowing horizon
+    mctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+    mctx.beginPath();
+    mctx.arc(384, 175, 115, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.fillStyle = '#fbbf24';
+    mctx.font = '900 26px "Plus Jakarta Sans", system-ui, sans-serif';
+    mctx.textAlign = 'center';
+    mctx.fillText('🎬 NOW SHOWING IN IMAX 3D', 384, 92);
+    mctx.fillStyle = '#ffffff';
+    mctx.font = '900 54px "Plus Jakarta Sans", system-ui, sans-serif';
+    mctx.fillText('ERA CINEMA PREMIERE', 384, 165);
+    mctx.fillStyle = '#38bdf8';
+    mctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    mctx.fillText('DOLBY SURROUND • VIP RECLINER AUDITORIUM', 384, 228);
+    const movieTex = new THREE.CanvasTexture(movieCanvas);
+    movieTex.colorSpace = THREE.SRGBColorSpace;
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.7, 3.85),
+      new THREE.MeshBasicMaterial({ map: movieTex })
+    );
+    screenMesh.position.z = 0.14;
+
+    // Crimson velvet theater curtains flanking the screen
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.72 });
+    [-4.85, 4.85].forEach((cx) => {
+      const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4.4, 16), curtainMat);
+      drape.position.set(cx, 0, 0.18);
+      screenGroup.add(drape);
+    });
+    screenGroup.add(goldBorder, outerFrame, screenMesh);
+    decorGroup.add(screenGroup);
+
+    // Back-Row Velvet Cinema Auditorium Seats near Entrance
     [-10.2, 10.2].forEach((cx) => {
       const row = new THREE.Group();
       row.position.set(cx, 0, 10.3);
@@ -2665,6 +3040,7 @@ export function buildTownShopVocabularyInterior(params: {
   if (!cfg) return null;
 
   const {
+    buildingId,
     interiorGroup,
     clickableBoardMeshes,
     addInteriorCollider,
@@ -2678,22 +3054,26 @@ export function buildTownShopVocabularyInterior(params: {
   const shopPrimaryMat = new THREE.MeshStandardMaterial({ color: cfg.primaryColor, roughness: 0.42 });
   const shopSecondaryMat = new THREE.MeshStandardMaterial({ color: cfg.secondaryColor, roughness: 0.46 });
   const goldBrassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.8 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 });
   const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0xfdfbf7, roughness: 0.26 });
+  const darkSlateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+  const glassCaseMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.1,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.32
+  });
 
-  // Rich high-contrast dark velvet/walnut shelf backing tinted with the shop's signature color (zero white blow-out!)
-  const shelfBackingColor = new THREE.Color(0x261308).lerp(new THREE.Color(cfg.primaryColor), 0.26);
-  const shelfBackPanelMat = new THREE.MeshStandardMaterial({ color: shelfBackingColor, roughness: 0.72 });
-
-  const departmentTitles = [
-    `${cfg.emoji} FEATURED COLLECTION`,
-    `${cfg.emoji} SPECIALTY AISLE`,
-    `${cfg.emoji} DAILY FAVORITES`,
-    `${cfg.emoji} CLASSIC SELECTION`,
-    `${cfg.emoji} NEW ARRIVALS`,
-    `${cfg.emoji} PREMIUM DISPLAY`
+  const bayHeaders = VENUE_BAY_HEADERS[buildingId] || [
+    { title: `${cfg.emoji} ${cfg.shortSign}`, subtitle: cfg.tagline }
   ];
 
-  // 1. OPEN-BAY MULTI-TIER WALL DISPLAY SHELVES (Back-Left, Back-Right, West x2, East x2)
+  // ============================================================================
+  // 1. VENUE-SPECIFIC WALL FIXTURES (NO LIBRARY BOOKCASES!)
+  // Every bay supports lower-tier items at y=0.92 and upper-tier items at y=1.92
+  // ============================================================================
   let shelfUnitCounter = 0;
   const buildOpenShopDisplayCase = (cx: number, cz: number, width: number, rotY: number) => {
     const unitIndex = shelfUnitCounter++;
@@ -2701,81 +3081,358 @@ export function buildTownShopVocabularyInterior(params: {
     shelfGroup.position.set(cx, 0, cz);
     shelfGroup.rotation.y = rotY;
 
-    const backBoard = new THREE.Mesh(new THREE.BoxGeometry(width, 3.85, 0.14), walnutMat);
-    backBoard.position.set(0, 1.925, -0.42);
-    shelfGroup.add(backBoard);
+    const headerMeta = bayHeaders[unitIndex % bayHeaders.length];
+    const isMenuVenue =
+      buildingId === 'town_cafe' ||
+      buildingId === 'town_bakery' ||
+      buildingId === 'town_restaurant' ||
+      buildingId === 'town_ice_cream_shop' ||
+      buildingId === 'town_cinema';
 
-    const innerPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(width - 0.36, 3.55, 0.04),
-      shelfBackPanelMat
+    // Overhead Menu Board / Venue Department Signboard (y = 3.35)
+    const menuTex = createShelfDepartmentPlaqueTexture(
+      headerMeta.title,
+      cfg.primaryColorHex,
+      headerMeta.subtitle,
+      buildingId === 'town_cafe' || buildingId === 'town_restaurant'
     );
-    innerPanel.position.set(0, 1.92, -0.33);
-    shelfGroup.add(innerPanel);
-
-    [-width / 2 + 0.12, -width / 4, 0, width / 4, width / 2 - 0.12].forEach((px, pIdx) => {
-      const isOuter = pIdx === 0 || pIdx === 4;
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(isOuter ? 0.24 : 0.12, 3.85, 0.92),
-        isOuter ? walnutMat : oakMat
-      );
-      post.position.set(px, 1.925, 0);
-      shelfGroup.add(post);
-    });
-
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.18, 0.98), walnutMat);
-    basePlinth.position.set(0, 0.09, 0.02);
-    const topCornice = new THREE.Mesh(new THREE.BoxGeometry(width + 0.24, 0.28, 1.08), shopPrimaryMat);
-    topCornice.position.set(0, 3.88, 0.05);
-    const goldMold = new THREE.Mesh(new THREE.BoxGeometry(width + 0.28, 0.07, 1.12), goldBrassMat);
-    goldMold.position.set(0, 3.74, 0.05);
-
-    // Department Header Plaque mounted on the top cornice
-    const deptTex = createShelfDepartmentPlaqueTexture(
-      departmentTitles[unitIndex % departmentTitles.length],
-      cfg.primaryColorHex
+    const boardW = isMenuVenue ? 5.6 : 4.8;
+    const boardH = isMenuVenue ? 1.18 : 0.92;
+    const boardY = isMenuVenue ? 3.38 : 3.65;
+    const boardFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(boardW + 0.22, boardH + 0.18, 0.12),
+      buildingId === 'town_cafe' ? oakMat : goldBrassMat
     );
-    const deptSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.8, 0.52),
-      new THREE.MeshBasicMaterial({ map: deptTex })
+    boardFrame.position.set(0, boardY, -0.18);
+    const boardPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(boardW, boardH),
+      new THREE.MeshBasicMaterial({ map: menuTex })
     );
-    deptSign.position.set(0, 4.18, 0.56);
-    const deptFrame = new THREE.Mesh(new THREE.BoxGeometry(3.92, 0.6, 0.08), goldBrassMat);
-    deptFrame.position.set(0, 4.18, 0.51);
+    boardPlane.position.set(0, boardY, -0.11);
+    shelfGroup.add(boardFrame, boardPlane);
 
-    shelfGroup.add(basePlinth, topCornice, goldMold, deptFrame, deptSign);
+    if (
+      buildingId === 'town_cafe' ||
+      buildingId === 'town_bakery' ||
+      buildingId === 'town_ice_cream_shop'
+    ) {
+      // ESPRESSO BAR / PATISSERIE / GELATO GLASS DISPLAY COUNTER
+      const baseColorMat =
+        buildingId === 'town_cafe'
+          ? walnutMat
+          : buildingId === 'town_bakery'
+          ? oakMat
+          : shopPrimaryMat;
+      const counterBase = new THREE.Mesh(new THREE.BoxGeometry(width, 0.88, 0.96), baseColorMat);
+      counterBase.position.set(0, 0.44, 0.02);
+      shelfGroup.add(counterBase);
 
-    [0.92, 1.92, 2.92].forEach((sy, tierIdx) => {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.08, 0.9), oakMat);
-      plank.position.set(0, sy, 0.02);
-      plank.receiveShadow = true;
-      const frontLip = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.05, 0.04), goldBrassMat);
-      frontLip.position.set(0, sy, 0.47);
-      shelfGroup.add(plank, frontLip);
-
-      if (tierIdx === 2) {
-        // Top display tier stocked with real 3D sculpted shop items & decorative canisters!
-        const count = 8;
-        for (let b = 0; b < count; b++) {
-          const sampleItem = cfg.items[(unitIndex * 5 + b * 2) % cfg.items.length];
-          const bx = -width / 2 + 0.78 + b * ((width - 1.56) / (count - 1));
-          if (sampleItem && b % 2 === 0) {
-            const topProp = sculptTownShopObject3D(sampleItem.id, sampleItem.accentColor);
-            topProp.scale.setScalar(0.68);
-            topProp.position.set(bx, sy + 0.05, 0.02);
-            shelfGroup.add(topProp);
-          } else {
-            const jar = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.16, 0.16, 0.42, 14),
-              b % 3 === 0 ? shopPrimaryMat : shopSecondaryMat
-            );
-            jar.position.set(bx, sy + 0.25, 0.02);
-            const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 14), goldBrassMat);
-            lid.position.set(bx, sy + 0.48, 0.02);
-            shelfGroup.add(jar, lid);
-          }
-        }
+      // Decorative vertical fluted slats along the front of the counter
+      for (let s = -10; s <= 10; s++) {
+        const slat = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.68, 0.04),
+          s % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
+        );
+        slat.position.set(s * 0.38, 0.45, 0.51);
+        shelfGroup.add(slat);
       }
-    });
+
+      // Lower marble countertop at y = 0.92 (supports lower-tier vocab items at y = 0.96)
+      const marbleTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.08, 1.02), marbleMat);
+      marbleTop.position.set(0, 0.92, 0.02);
+      marbleTop.receiveShadow = true;
+      const brassLip = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 0.05, 0.05), goldBrassMat);
+      brassLip.position.set(0, 0.92, 0.53);
+      shelfGroup.add(marbleTop, brassLip);
+
+      // Crystal-clear Pastry/Gelato Glass Showcase with slender brass corner posts (NO bulky bookcase dividers!)
+      const glassFront = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 1.06, 0.04), glassCaseMat);
+      glassFront.position.set(0, 1.46, 0.48);
+      const glassBack = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 1.06, 0.04), glassCaseMat);
+      glassBack.position.set(0, 1.46, -0.42);
+      shelfGroup.add(glassFront, glassBack);
+
+      [-width / 2 + 0.12, 0, width / 2 - 0.12].forEach((px) => {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.06, 10), goldBrassMat);
+        rod.position.set(px, 1.46, 0.46);
+        const backRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.06, 10), goldBrassMat);
+        backRod.position.set(px, 1.46, -0.4);
+        shelfGroup.add(rod, backRod);
+      });
+
+      // Upper glass display deck at y = 1.92 (supports upper-tier vocab items at y = 1.96)
+      const upperGlassDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(width - 0.08, 0.07, 0.92),
+        marbleMat
+      );
+      upperGlassDeck.position.set(0, 1.92, 0.02);
+      const upperBrassFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(width - 0.04, 0.05, 0.96),
+        goldBrassMat
+      );
+      upperBrassFrame.position.set(0, 1.92, 0.02);
+      shelfGroup.add(upperGlassDeck, upperBrassFrame);
+
+      // Center Barista / Patisserie / Gelato equipment at local x = 0 (between item slots at x = ±2.0)
+      if (buildingId === 'town_cafe') {
+        if (unitIndex % 2 === 0) {
+          const espressoMac = buildCommercialEspressoMachine3D(chromeMat, goldBrassMat, shopPrimaryMat);
+          espressoMac.position.set(0, 0.96, 0.02);
+          shelfGroup.add(espressoMac);
+        } else {
+          // 2-tier brass cake dome & pour-over coffee siphon bar at x = 0
+          const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.06, 18), goldBrassMat);
+          standBase.position.set(0, 0.99, 0.02);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassCaseMat);
+          dome.position.set(0, 1.02, 0.02);
+          shelfGroup.add(standBase, dome);
+        }
+        // Warm Edison pendant lights hanging above the espresso/pastry bar
+        [-2.4, 0, 2.4].forEach((lx) => {
+          const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.65, 8), darkSlateMat);
+          cord.position.set(lx, 3.85, 0.25);
+          const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.22, 14), goldBrassMat);
+          shade.position.set(lx, 3.52, 0.25);
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.09, 10, 10),
+            new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.9 })
+          );
+          bulb.position.set(lx, 3.4, 0.25);
+          shelfGroup.add(cord, shade, bulb);
+        });
+      } else if (buildingId === 'town_ice_cream_shop') {
+        // Colorful gelato scoops inside the case at x = -0.9, 0, +0.9
+        const gelatoCols = [0xf472b6, 0x34d399, 0xfbbf24, 0x38bdf8, 0xc084fc];
+        [-0.7, 0, 0.7].forEach((gx, gi) => {
+          const tub = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.55), chromeMat);
+          tub.position.set(gx, 0.98, 0.05);
+          const scoop = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 12, 12),
+            new THREE.MeshStandardMaterial({ color: gelatoCols[(unitIndex + gi) % gelatoCols.length], roughness: 0.3 })
+          );
+          scoop.position.set(gx, 1.1, 0.05);
+          shelfGroup.add(tub, scoop);
+        });
+      } else {
+        // Bakery wicker bread basket with golden baguettes at x = 0
+        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.36, 0.28, 14), oakMat);
+        basket.position.set(0, 1.1, 0.02);
+        [-0.14, 0, 0.14].forEach((bx, bi) => {
+          const loaf = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.08, 0.42, 6, 10),
+            new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.45 })
+          );
+          loaf.position.set(bx, 1.32, 0.02);
+          loaf.rotation.z = (bi - 1) * 0.22;
+          shelfGroup.add(loaf);
+        });
+        shelfGroup.add(basket);
+      }
+    } else if (buildingId === 'town_clothing_store') {
+      // BOUTIQUE WARDROBE ALCOVE WITH CHROME GARMENT HANGING RACKS & ARCHED FULL-LENGTH MIRROR
+      const podiumBase = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.92), marbleMat);
+      podiumBase.position.set(0, 0.45, 0.02);
+      const podiumTrim = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.06, 0.98), goldBrassMat);
+      podiumTrim.position.set(0, 0.92, 0.02);
+      shelfGroup.add(podiumBase, podiumTrim);
+
+      // Upper floating glass folded-apparel shelf at y = 1.92
+      const upperShelf = new THREE.Mesh(new THREE.BoxGeometry(width - 0.2, 0.07, 0.88), marbleMat);
+      upperShelf.position.set(0, 1.92, 0.02);
+      const upperTrim = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 0.05, 0.92), chromeMat);
+      upperTrim.position.set(0, 1.92, 0.02);
+      shelfGroup.add(upperShelf, upperTrim);
+
+      // Chrome garment rack frame & hanging clothes at y = 2.68
+      const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, width - 0.4, 12), chromeMat);
+      railBar.rotation.z = Math.PI / 2;
+      railBar.position.set(0, 2.72, 0.02);
+      shelfGroup.add(railBar);
+
+      [-width / 2 + 0.25, -1.1, 1.1, width / 2 - 0.25].forEach((px) => {
+        const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.85, 10), chromeMat);
+        upright.position.set(px, 1.82, 0.02);
+        shelfGroup.add(upright);
+      });
+
+      // Colorful garments hanging from the upper chrome rail
+      const garmentColors = [0xf43f5e, 0x3b82f6, 0x10b981, 0xf59e0b, 0xa855f7, 0xec4899];
+      [-3.4, -2.8, -2.2, -1.6, 1.6, 2.2, 2.8, 3.4].forEach((gx, gi) => {
+        const garment = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.56, 0.48),
+          new THREE.MeshStandardMaterial({ color: garmentColors[(unitIndex + gi) % garmentColors.length], roughness: 0.5 })
+        );
+        garment.position.set(gx, 2.34, 0.02);
+        shelfGroup.add(garment);
+      });
+
+      // Center Full-Length Boutique Dressing Mirror at local x = 0
+      const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.1, 0.08), goldBrassMat);
+      mirrorFrame.position.set(0, 1.95, -0.32);
+      const mirrorGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(1.28, 1.94, 0.09),
+        new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.08, metalness: 0.85 })
+      );
+      mirrorGlass.position.set(0, 1.95, -0.31);
+      shelfGroup.add(mirrorFrame, mirrorGlass);
+    } else if (buildingId === 'town_supermarket' || buildingId === 'town_pharmacy') {
+      // REFRIGERATED SUPERMARKET COOLER / CLINICAL APOTHECARY GLASS CABINET
+      const backGlowMat = new THREE.MeshStandardMaterial({
+        color: buildingId === 'town_supermarket' ? 0xf0fdf4 : 0xecfdf5,
+        emissive: buildingId === 'town_supermarket' ? 0x16a34a : 0x10b981,
+        emissiveIntensity: 0.18,
+        roughness: 0.4
+      });
+      const backPanel = new THREE.Mesh(new THREE.BoxGeometry(width - 0.2, 2.85, 0.08), backGlowMat);
+      backPanel.position.set(0, 1.5, -0.38);
+      const baseCooler = new THREE.Mesh(new THREE.BoxGeometry(width, 0.88, 0.94), marbleMat);
+      baseCooler.position.set(0, 0.44, 0.02);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.14, 0.98), shopPrimaryMat);
+      bumper.position.set(0, 0.42, 0.04);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 0.22, 1.04), shopPrimaryMat);
+      canopy.position.set(0, 2.92, 0.04);
+      shelfGroup.add(backPanel, baseCooler, bumper, canopy);
+
+      [-width / 2 + 0.1, width / 2 - 0.1].forEach((sx) => {
+        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.85, 0.96), chromeMat);
+        sideWall.position.set(sx, 1.5, 0.02);
+        shelfGroup.add(sideWall);
+      });
+
+      [0.92, 1.92].forEach((sy) => {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 0.07, 0.9), chromeMat);
+        deck.position.set(0, sy, 0.02);
+        const priceRail = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, 0.06, 0.04), shopPrimaryMat);
+        priceRail.position.set(0, sy, 0.48);
+        shelfGroup.add(deck, priceRail);
+      });
+    } else if (buildingId === 'town_cinema') {
+      // CINEMA CONCESSION & BACKLIT MOVIE POSTER LOUNGE BAY
+      const velvetBack = new THREE.Mesh(
+        new THREE.BoxGeometry(width, 3.1, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.75 })
+      );
+      velvetBack.position.set(0, 1.55, -0.38);
+      const baseCounter = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.92), shopPrimaryMat);
+      baseCounter.position.set(0, 0.45, 0.02);
+      const goldDeck1 = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.07, 0.96), goldBrassMat);
+      goldDeck1.position.set(0, 0.92, 0.02);
+      const goldDeck2 = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.07, 0.9), goldBrassMat);
+      goldDeck2.position.set(0, 1.92, 0.02);
+
+      // Glowing Movie Poster Lightbox in center (x = 0)
+      const posterFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.85, 0.1), goldBrassMat);
+      posterFrame.position.set(0, 1.95, -0.28);
+      const posterGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.34, 1.68, 0.12),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: unitIndex % 2 === 0 ? 0xd97706 : 0x0284c7,
+          emissiveIntensity: 0.65
+        })
+      );
+      posterGlow.position.set(0, 1.95, -0.27);
+      shelfGroup.add(velvetBack, baseCounter, goldDeck1, goldDeck2, posterFrame, posterGlow);
+    } else if (buildingId === 'town_bank') {
+      // MARBLE & BRASS BANK TELLER WINDOWS WITH SECURITY GLASS
+      const marbleBase = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.94), marbleMat);
+      marbleBase.position.set(0, 0.45, 0.02);
+      const emeraldPanel = new THREE.Mesh(new THREE.BoxGeometry(width - 0.3, 0.68, 0.96), shopPrimaryMat);
+      emeraldPanel.position.set(0, 0.45, 0.02);
+      const tellerDeck = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.08, 1.0), goldBrassMat);
+      tellerDeck.position.set(0, 0.92, 0.02);
+      const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.07, 0.9), marbleMat);
+      upperDeck.position.set(0, 1.92, 0.02);
+      const securityGlass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.2, 1.65, 0.04), glassCaseMat);
+      securityGlass.position.set(0, 1.78, 0.44);
+      shelfGroup.add(marbleBase, emeraldPanel, tellerDeck, upperDeck, securityGlass);
+
+      // Brass teller window vertical bars
+      for (let b = -6; b <= 6; b++) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.65, 8), goldBrassMat);
+        bar.position.set(b * 0.62, 1.78, 0.45);
+        shelfGroup.add(bar);
+      }
+    } else {
+      // RESTAURANT, TOY SHOP, GIFT SHOP, PET SHOP, FLOWER SHOP, POST OFFICE
+      const isToy = buildingId === 'town_toy_shop';
+      const isFlower = buildingId === 'town_flower_shop';
+      const isPet = buildingId === 'town_pet_shop';
+      const isPost = buildingId === 'town_post_office';
+
+      const baseMat = isToy
+        ? shopPrimaryMat
+        : isFlower
+        ? oakMat
+        : isPost
+        ? shopPrimaryMat
+        : walnutMat;
+      const baseCounter = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.92), baseMat);
+      baseCounter.position.set(0, 0.45, 0.02);
+      const lowerDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 0.06, 0.07, 0.96),
+        isFlower ? oakMat : marbleMat
+      );
+      lowerDeck.position.set(0, 0.92, 0.02);
+      const upperDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(width - 0.08, 0.07, 0.9),
+        isFlower ? oakMat : marbleMat
+      );
+      upperDeck.position.set(0, 1.92, 0.02);
+      const lip1 = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.05, 0.05), goldBrassMat);
+      lip1.position.set(0, 0.92, 0.48);
+      const lip2 = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, 0.05, 0.05), goldBrassMat);
+      lip2.position.set(0, 1.92, 0.45);
+      shelfGroup.add(baseCounter, lowerDeck, upperDeck, lip1, lip2);
+
+      // Open architectural pillars at the outer edges only (zero bookcase cubby walls!)
+      const pillarCols = [0xef4444, 0x3b82f6, 0xfacc15, 0x10b981];
+      [-width / 2 + 0.16, width / 2 - 0.16].forEach((px, pi) => {
+        const pilMat = isToy
+          ? new THREE.MeshStandardMaterial({ color: pillarCols[(unitIndex + pi) % 4], roughness: 0.35 })
+          : goldBrassMat;
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 12), pilMat);
+        pil.position.set(px, 1.85, 0.36);
+        shelfGroup.add(pil);
+      });
+
+      // Center signature feature at local x = 0
+      if (isPet) {
+        const miniTank = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 0.82, 0.65),
+          new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.45,
+            transparent: true,
+            opacity: 0.68
+          })
+        );
+        miniTank.position.set(0, 1.38, 0.02);
+        shelfGroup.add(miniTank);
+      } else if (isFlower) {
+        // Botanical garden trellis with 3D blossoms at back
+        const trellis = new THREE.Mesh(
+          new THREE.BoxGeometry(width - 0.4, 2.1, 0.06),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 })
+        );
+        trellis.position.set(0, 1.95, -0.36);
+        shelfGroup.add(trellis);
+        [-2.8, -1.4, 0, 1.4, 2.8].forEach((fx, fi) => {
+          const bloom = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.22, 1),
+            new THREE.MeshStandardMaterial({ color: [0xf43f5e, 0xfacc15, 0xc084fc][fi % 3], roughness: 0.4 })
+          );
+          bloom.position.set(fx, 2.2 + (fi % 2) * 0.3, -0.3);
+          shelfGroup.add(bloom);
+        });
+      } else if (isPost) {
+        // Brass P.O. Box locker grid at local x = 0
+        const poGrid = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.86, 0.45), goldBrassMat);
+        poGrid.position.set(0, 1.4, -0.15);
+        shelfGroup.add(poGrid);
+      }
+    }
 
     interiorGroup.add(shelfGroup);
   };
@@ -2792,39 +3449,54 @@ export function buildTownShopVocabularyInterior(params: {
     addInteriorCollider(14.0, 15.6, sz - 4.4, sz + 4.4);
   });
 
-  // 2. SHOP CREST BANNER ABOVE THE STAFF COUNTER
-  const crestGroup = new THREE.Group();
-  crestGroup.position.set(0, 4.65, -13.35);
-  const crestPlaque = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.35, 0.22), shopPrimaryMat);
-  const crestFrame = new THREE.Mesh(new THREE.BoxGeometry(7.45, 1.55, 0.16), goldBrassMat);
-  crestFrame.position.z = -0.04;
+  // ============================================================================
+  // 2. SHOP CREST BANNER / MENU HEADER ABOVE THE STAFF COUNTER
+  // ============================================================================
+  if (buildingId !== 'town_cinema') {
+    const crestGroup = new THREE.Group();
+    crestGroup.position.set(0, 4.65, -13.35);
+    const crestPlaque = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.35, 0.22), shopPrimaryMat);
+    const crestFrame = new THREE.Mesh(new THREE.BoxGeometry(7.45, 1.55, 0.16), goldBrassMat);
+    crestFrame.position.z = -0.04;
 
-  const signCanvas = document.createElement('canvas');
-  signCanvas.width = 768;
-  signCanvas.height = 160;
-  const sctx = signCanvas.getContext('2d')!;
-  sctx.fillStyle = cfg.primaryColorHex;
-  sctx.fillRect(0, 0, 768, 160);
-  sctx.strokeStyle = '#f59e0b';
-  sctx.lineWidth = 8;
-  sctx.strokeRect(10, 10, 748, 140);
-  sctx.fillStyle = '#fef08a';
-  sctx.font = '900 48px "Plus Jakarta Sans", system-ui, sans-serif';
-  sctx.textAlign = 'center';
-  sctx.textBaseline = 'middle';
-  sctx.fillText(`${cfg.emoji} ${cfg.shortSign}`, 384, 82);
-  const signTex = new THREE.CanvasTexture(signCanvas);
-  signTex.colorSpace = THREE.SRGBColorSpace;
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 768;
+    signCanvas.height = 160;
+    const sctx = signCanvas.getContext('2d')!;
+    sctx.fillStyle = buildingId === 'town_cafe' ? '#1c1917' : cfg.primaryColorHex;
+    sctx.fillRect(0, 0, 768, 160);
+    sctx.strokeStyle = '#f59e0b';
+    sctx.lineWidth = 8;
+    sctx.strokeRect(10, 10, 748, 140);
+    sctx.fillStyle = '#fef08a';
+    sctx.font = '900 44px "Plus Jakarta Sans", system-ui, sans-serif';
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    sctx.fillText(
+      buildingId === 'town_cafe'
+        ? '☕ ERA CAFÉ • ESPRESSO & PATISSERIE BAR'
+        : `${cfg.emoji} ${cfg.shortSign}`,
+      384,
+      62
+    );
+    sctx.fillStyle = '#ffffff';
+    sctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    sctx.fillText(cfg.tagline, 384, 115);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
 
-  const crestFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.0, 1.2),
-    new THREE.MeshBasicMaterial({ map: signTex })
-  );
-  crestFace.position.z = 0.12;
-  crestGroup.add(crestFrame, crestPlaque, crestFace);
-  interiorGroup.add(crestGroup);
+    const crestFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.0, 1.2),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    crestFace.position.z = 0.12;
+    crestGroup.add(crestFrame, crestPlaque, crestFace);
+    interiorGroup.add(crestGroup);
+  }
 
-  // 3. SHOP STAFF CHECKOUT COUNTER & WELCOMING STAFF NPC
+  // ============================================================================
+  // 3. MAIN SERVICE / BARISTA / CONCESSION COUNTER & WELCOMING STAFF NPC
+  // ============================================================================
   const counterGroup = new THREE.Group();
   counterGroup.position.set(0, 0, -9.8);
 
@@ -2834,14 +3506,18 @@ export function buildTownShopVocabularyInterior(params: {
   counterBody.userData = { isBookshopStaff: true };
   clickableBoardMeshes.push(counterBody);
 
-  // Recessed decorative front panels on counter
   [-1.35, 0, 1.35].forEach((px) => {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.06), shopSecondaryMat);
     panel.position.set(px, 0.58, 0.68);
     counterGroup.add(panel);
   });
 
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.14, 1.56), walnutMat);
+  const counterTop = new THREE.Mesh(
+    new THREE.BoxGeometry(5.1, 0.14, 1.56),
+    buildingId === 'town_cafe' || buildingId === 'town_bakery' || buildingId === 'town_bank'
+      ? marbleMat
+      : walnutMat
+  );
   counterTop.position.y = 1.22;
   counterTop.userData = { isBookshopStaff: true };
   clickableBoardMeshes.push(counterTop);
@@ -2850,14 +3526,42 @@ export function buildTownShopVocabularyInterior(params: {
   counterTrim.position.y = 1.1;
   counterGroup.add(counterBody, counterTop, counterTrim);
 
-  // Cash register & featured counter display prop
+  // Venue-specific equipment on the main service counter
+  if (buildingId === 'town_cafe') {
+    const mainEspresso = buildCommercialEspressoMachine3D(chromeMat, goldBrassMat, shopPrimaryMat);
+    mainEspresso.position.set(-1.45, 1.29, 0.05);
+    const pastryDomeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.06, 18), goldBrassMat);
+    pastryDomeBase.position.set(1.55, 1.32, 0.08);
+    const pastryDomeGlass = new THREE.Mesh(
+      new THREE.SphereGeometry(0.38, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      glassCaseMat
+    );
+    pastryDomeGlass.position.set(1.55, 1.35, 0.08);
+    counterGroup.add(mainEspresso, pastryDomeBase, pastryDomeGlass);
+  } else if (buildingId === 'town_cinema') {
+    // Glowing Glass Popcorn Kettle Machine on Concession Counter
+    const popBox = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.68), glassCaseMat);
+    popBox.position.set(-1.55, 1.76, 0.05);
+    const popRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.16, 0.74),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 })
+    );
+    popRoof.position.set(-1.55, 2.28, 0.05);
+    const popPile = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.28, 0.58),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.6 })
+    );
+    popPile.position.set(-1.55, 1.44, 0.05);
+    counterGroup.add(popBox, popRoof, popPile);
+  }
+
   const regBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.34, 0.42), goldBrassMat);
-  regBox.position.set(1.65, 1.46, 0.05);
+  regBox.position.set(buildingId === 'town_cafe' ? 0.35 : 1.65, 1.46, 0.05);
   const regScreen = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.24, 0.06),
     new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 })
   );
-  regScreen.position.set(1.65, 1.72, 0.05);
+  regScreen.position.set(buildingId === 'town_cafe' ? 0.35 : 1.65, 1.72, 0.05);
   counterGroup.add(regBox, regScreen);
 
   staffRig.root.position.set(0, 0, -1.2);
@@ -2887,43 +3591,259 @@ export function buildTownShopVocabularyInterior(params: {
   addInteriorCollider(-2.65, 2.65, -10.7, -8.9);
   addInteriorPerson(0, -11.0, 0.82);
 
-  // 4. FOUR CENTRAL SHOP DISPLAY TABLES / BOUTIQUE ISLAND COUNTERS
-  const centerTables: Array<{ x: number; z: number; w: number; d: number }> = [
-    { x: -6.2, z: -3.6, w: 3.4, d: 1.8 },
-    { x: 6.2, z: -3.6, w: 3.4, d: 1.8 },
-    { x: -6.2, z: 3.6, w: 3.4, d: 1.8 },
-    { x: 6.2, z: 3.6, w: 3.4, d: 1.8 }
+  // ============================================================================
+  // 4. FOUR CENTRAL VENUE FURNISHINGS (Slots 0–3 sit naturally at y = 0.93)
+  // ============================================================================
+  const centerPositions: Array<{ x: number; z: number }> = [
+    { x: -6.2, z: -3.6 },
+    { x: 6.2, z: -3.6 },
+    { x: -6.2, z: 3.6 },
+    { x: 6.2, z: 3.6 }
   ];
 
-  centerTables.forEach((tb, tIdx) => {
+  centerPositions.forEach((pos, tIdx) => {
     const tGrp = new THREE.Group();
-    tGrp.position.set(tb.x, 0, tb.z);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(tb.w, 0.14, tb.d), oakMat);
-    top.position.y = 0.86;
-    top.castShadow = true;
-    top.receiveShadow = true;
+    tGrp.position.set(pos.x, 0, pos.z);
 
-    // Themed table runner cloth across each display table
-    const runner = new THREE.Mesh(
-      new THREE.BoxGeometry(tb.w - 0.4, 0.03, tb.d + 0.04),
-      tIdx % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
-    );
-    runner.position.y = 0.935;
+    if (
+      buildingId === 'town_cafe' ||
+      buildingId === 'town_bakery' ||
+      buildingId === 'town_restaurant' ||
+      buildingId === 'town_ice_cream_shop'
+    ) {
+      // ROUND BISTRO / PATISSERIE / FINE-DINING / PARLOR TABLE WITH 4 SURROUNDING CHAIRS
+      const tableRadius = buildingId === 'town_restaurant' ? 1.28 : 1.18;
+      const topMat =
+        buildingId === 'town_restaurant'
+          ? new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.55 })
+          : marbleMat;
+      const roundTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(tableRadius, tableRadius, 0.1, 28),
+        topMat
+      );
+      roundTop.position.y = 0.88;
+      roundTop.castShadow = true;
+      roundTop.receiveShadow = true;
 
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(tb.w + 0.08, 0.06, tb.d + 0.08), goldBrassMat);
-    trim.position.y = 0.82;
-    const lowerShelf = new THREE.Mesh(new THREE.BoxGeometry(tb.w - 0.35, 0.1, tb.d - 0.35), walnutMat);
-    lowerShelf.position.y = 0.28;
-    [-tb.w / 2 + 0.22, tb.w / 2 - 0.22].forEach((lx) => {
-      [-tb.d / 2 + 0.2, tb.d / 2 - 0.2].forEach((lz) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.84, 0.16), walnutMat);
-        leg.position.set(lx, 0.42, lz);
-        tGrp.add(leg);
+      const brassRim = new THREE.Mesh(
+        new THREE.TorusGeometry(tableRadius, 0.035, 10, 28),
+        goldBrassMat
+      );
+      brassRim.rotation.x = Math.PI / 2;
+      brassRim.position.y = 0.88;
+
+      const centerMat = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.65, 0.02, 24),
+        tIdx % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
+      );
+      centerMat.position.y = 0.93;
+
+      const pedCol = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.14, 0.82, 14),
+        buildingId === 'town_ice_cream_shop' ? chromeMat : walnutMat
+      );
+      pedCol.position.y = 0.42;
+      const pedFoot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.55, 0.62, 0.08, 20),
+        goldBrassMat
+      );
+      pedFoot.position.y = 0.04;
+      tGrp.add(roundTop, brassRim, centerMat, pedCol, pedFoot);
+
+      // Offset tabletop accent prop (menu stand / candle lamp / parlor umbrella) leaving (0, 0.93, 0) clear
+      if (buildingId === 'town_cafe' || buildingId === 'town_bakery') {
+        const menuStand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.08), goldBrassMat);
+        menuStand.position.set(0.68, 1.06, -0.52);
+        menuStand.rotation.y = -0.5;
+        const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 12), shopPrimaryMat);
+        vase.position.set(-0.68, 1.02, -0.52);
+        const flower = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 })
+        );
+        flower.position.set(-0.68, 1.18, -0.52);
+        tGrp.add(menuStand, vase, flower);
+      } else if (buildingId === 'town_restaurant') {
+        const candleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.12, 12), goldBrassMat);
+        candleBase.position.set(0.72, 0.98, -0.52);
+        const lampShade = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.15, 0.22, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+        );
+        lampShade.position.set(0.72, 1.14, -0.52);
+        tGrp.add(candleBase, lampShade);
+      } else if (buildingId === 'town_ice_cream_shop') {
+        // Offset striped parlor umbrella high overhead
+        const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.15, 10), chromeMat);
+        umbPole.position.set(0.75, 1.95, -0.65);
+        const umbCanopy = new THREE.Mesh(
+          new THREE.ConeGeometry(1.35, 0.52, 16),
+          new THREE.MeshStandardMaterial({
+            map: createShopStripedAwningTexture(cfg.awningStripeA, cfg.awningStripeB),
+            roughness: 0.45
+          })
+        );
+        umbCanopy.position.set(0.75, 3.05, -0.65);
+        tGrp.add(umbPole, umbCanopy);
+      }
+
+      // 4 Cushioned Chairs / Parlor Stools tucked around the round table
+      const chairAngles = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
+      const chairDist = 1.48;
+      chairAngles.forEach((ang, cIdx) => {
+        const chair = new THREE.Group();
+        chair.position.set(Math.cos(ang) * chairDist, 0, Math.sin(ang) * chairDist);
+        chair.rotation.y = -ang + Math.PI / 2;
+
+        const seat = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.34, 0.34, 0.09, 18),
+          cIdx % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
+        );
+        seat.position.y = 0.5;
+        const chairLeg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.22, 0.48, 12),
+          buildingId === 'town_ice_cream_shop' ? chromeMat : walnutMat
+        );
+        chairLeg.position.y = 0.24;
+        chair.add(seat, chairLeg);
+
+        if (buildingId !== 'town_ice_cream_shop') {
+          const backrest = new THREE.Mesh(
+            new THREE.BoxGeometry(0.52, 0.56, 0.08),
+            buildingId === 'town_restaurant' ? shopPrimaryMat : walnutMat
+          );
+          backrest.position.set(0, 0.82, 0.28);
+          chair.add(backrest);
+        }
+        tGrp.add(chair);
       });
-    });
-    tGrp.add(top, runner, trim, lowerShelf);
-    interiorGroup.add(tGrp);
-    addInteriorCollider(tb.x - tb.w / 2 - 0.15, tb.x + tb.w / 2 + 0.15, tb.z - tb.d / 2 - 0.15, tb.z + tb.d / 2 + 0.15);
+
+      interiorGroup.add(tGrp);
+      addInteriorCollider(pos.x - 1.75, pos.x + 1.75, pos.z - 1.75, pos.z + 1.75);
+    } else if (buildingId === 'town_cinema') {
+      // VIP RED-VELVET CINEMA AUDITORIUM SEATING PAIR WITH CENTER SNACK CONSOLE TABLE (y = 0.93)
+      const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.88, 1.15), walnutMat);
+      consoleBase.position.y = 0.44;
+      const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.08, 1.25), goldBrassMat);
+      consoleTop.position.y = 0.9;
+      tGrp.add(consoleBase, consoleTop);
+
+      [-1.18, 1.18].forEach((sx) => {
+        const seatGrp = new THREE.Group();
+        seatGrp.position.set(sx, 0, 0);
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.48, 0.82), shopPrimaryMat);
+        cushion.position.y = 0.24;
+        const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.05, 0.2), shopPrimaryMat);
+        backrest.position.set(0, 0.62, 0.34);
+        const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.22), goldBrassMat);
+        headrest.position.set(0, 1.18, 0.34);
+        seatGrp.add(cushion, backrest, headrest);
+        tGrp.add(seatGrp);
+      });
+
+      interiorGroup.add(tGrp);
+      addInteriorCollider(pos.x - 1.75, pos.x + 1.75, pos.z - 0.95, pos.z + 0.95);
+    } else if (buildingId === 'town_clothing_store') {
+      // BOUTIQUE APPAREL DISPLAY ISLAND WITH FEATURE MANNEQUIN & FOLDED GARMENTS
+      const islandBase = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.48, 0.86, 28), marbleMat);
+      islandBase.position.y = 0.43;
+      const goldBand = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.46, 0.07, 28), goldBrassMat);
+      goldBand.position.y = 0.89;
+      const velvetPad = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.72, 0.75, 0.03, 24),
+        tIdx % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
+      );
+      velvetPad.position.y = 0.925;
+
+      // Offset boutique half-mannequin on brass stand
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 10), goldBrassMat);
+      pole.position.set(0.88, 1.25, -0.45);
+      const bust = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.17, 0.62, 14),
+        tIdx % 2 === 0 ? shopPrimaryMat : shopSecondaryMat
+      );
+      bust.position.set(0.88, 1.62, -0.45);
+      tGrp.add(islandBase, goldBand, velvetPad, pole, bust);
+      interiorGroup.add(tGrp);
+      addInteriorCollider(pos.x - 1.6, pos.x + 1.6, pos.z - 1.6, pos.z + 1.6);
+    } else if (buildingId === 'town_supermarket') {
+      // FRESH PRODUCE & GROCERY MARKET ISLAND WITH SLANTED PRODUCE CRATES
+      const islandBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.86, 1.7), marbleMat);
+      islandBody.position.y = 0.43;
+      const greenTrim = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.12, 1.76), shopPrimaryMat);
+      greenTrim.position.y = 0.86;
+      const centerDeck = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 1.4), oakMat);
+      centerDeck.position.y = 0.91;
+
+      [-1.08, 1.08].forEach((cx, ci) => {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 1.35), shopPrimaryMat);
+        crate.position.set(cx, 1.0, 0);
+        crate.rotation.z = ci === 0 ? 0.14 : -0.14;
+        tGrp.add(crate);
+      });
+      tGrp.add(islandBody, greenTrim, centerDeck);
+      interiorGroup.add(tGrp);
+      addInteriorCollider(pos.x - 1.75, pos.x + 1.75, pos.z - 1.0, pos.z + 1.0);
+    } else {
+      // TOY SHOP, GIFT SHOP, PET SHOP, FLOWER SHOP, PHARMACY, POST OFFICE, BANK
+      const isRoundIsland =
+        buildingId === 'town_gift_shop' ||
+        buildingId === 'town_pet_shop' ||
+        buildingId === 'town_toy_shop';
+      if (isRoundIsland) {
+        const pod = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.35, 1.42, 0.88, 26),
+          buildingId === 'town_toy_shop' ? shopSecondaryMat : marbleMat
+        );
+        pod.position.y = 0.44;
+        const rim = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.4, 1.4, 0.06, 26),
+          buildingId === 'town_toy_shop' ? shopPrimaryMat : goldBrassMat
+        );
+        rim.position.y = 0.9;
+        tGrp.add(pod, rim);
+        interiorGroup.add(tGrp);
+        addInteriorCollider(pos.x - 1.55, pos.x + 1.55, pos.z - 1.55, pos.z + 1.55);
+      } else {
+        // Flower Shop Potting Bench / Pharmacy Consultation Island / Post Office Desk / Bank Desk
+        const deskW = 3.1;
+        const deskD = 1.65;
+        const baseMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(deskW, 0.86, deskD),
+          buildingId === 'town_flower_shop'
+            ? oakMat
+            : buildingId === 'town_pharmacy' || buildingId === 'town_bank'
+            ? marbleMat
+            : shopPrimaryMat
+        );
+        baseMesh.position.y = 0.43;
+        const topMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(deskW + 0.12, 0.08, deskD + 0.12),
+          buildingId === 'town_flower_shop' ? oakMat : goldBrassMat
+        );
+        topMesh.position.y = 0.89;
+        tGrp.add(baseMesh, topMesh);
+
+        if (buildingId === 'town_bank' || buildingId === 'town_post_office') {
+          // Executive Banker's Green Lamp at corner
+          const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 0.34, 10), goldBrassMat);
+          lampStem.position.set(1.05, 1.08, -0.45);
+          const greenShade = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.14, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.65 })
+          );
+          greenShade.position.set(1.05, 1.26, -0.45);
+          tGrp.add(lampStem, greenShade);
+        }
+        interiorGroup.add(tGrp);
+        addInteriorCollider(
+          pos.x - deskW / 2 - 0.15,
+          pos.x + deskW / 2 + 0.15,
+          pos.z - deskD / 2 - 0.15,
+          pos.z + deskD / 2 + 0.15
+        );
+      }
+    }
   });
 
   // 4B. BESPOKE SHOP-SPECIFIC 3D INTERIOR ARCHITECTURAL ZONES & FURNISHINGS

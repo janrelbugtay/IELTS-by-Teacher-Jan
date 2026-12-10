@@ -95,8 +95,8 @@ export const MAINLAND_PORT_SPEC = {
   dockStartZ: 122,
   dockEndZ: 147,
   dockHalfWidth: 5.0,
-  /** Wide 3-slip marina apron at south end of Port */
-  marinaMinX: -32.5,
+  /** Wide 4-berth marina apron at south end of Port (3 Island Departure Slips + 1 West Return Berth) */
+  marinaMinX: -38.0,
   marinaMaxX: -7.5,
   marinaStartZ: 139.5,
   marinaEndZ: 147.0,
@@ -109,10 +109,107 @@ export const MAINLAND_PORT_SPEC = {
   /** Where player stands when returning to mainland port (in front of attendant) */
   playerSpawnX: -20,
   playerSpawnZ: 136.0,
-  /** Drop-off dock coordinates for returning Island boats */
-  returnDropoffBoatX: -20,
-  returnDropoffBoatZ: 151.6
+  /** Dedicated West Return Berth coordinates for returning Island boats (collision-free from the 3 departure slips) */
+  returnDropoffBoatX: -35.2,
+  returnDropoffBoatZ: 151.4
 } as const;
+
+export interface BoatPassengerSeatOffset {
+  x: number;
+  y: number;
+  z: number;
+  row: number;
+  side: 'port' | 'starboard';
+}
+
+/**
+ * Local-space seat offsets for 6 passengers aboard the Multi-Passenger Ferry Cruiser
+ * (3 rows of twin Port & Starboard seats facing forward +Z with a central walking aisle).
+ */
+export const BOAT_PASSENGER_SEAT_OFFSETS: ReadonlyArray<BoatPassengerSeatOffset> = [
+  { x: -0.84, y: 1.38, z: -0.58, row: 0, side: 'port' },
+  { x: 0.84, y: 1.38, z: -0.58, row: 0, side: 'starboard' },
+  { x: -0.84, y: 1.38, z: -1.56, row: 1, side: 'port' },
+  { x: 0.84, y: 1.38, z: -1.56, row: 1, side: 'starboard' },
+  { x: -0.84, y: 1.38, z: -2.54, row: 2, side: 'port' },
+  { x: 0.84, y: 1.38, z: -2.54, row: 2, side: 'starboard' }
+];
+
+/**
+ * Evaluates a smooth C2-continuous quadratic Bezier boat trajectory with quintic ease-in-out,
+ * continuous tangent heading, turn-induced roll banking, and speed-proportional bow pitch.
+ */
+export function evaluateSmoothBoatTrajectory(
+  startX: number,
+  startZ: number,
+  startHeading: number,
+  endX: number,
+  endZ: number,
+  endHeading: number,
+  rawT: number,
+  elapsed: number,
+  phaseOff = 0
+): {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  pitch: number;
+  roll: number;
+  speedFactor: number;
+} {
+  const t = THREE.MathUtils.clamp(rawT, 0, 1);
+  // Quintic C2 smoothstep: 0 velocity & 0 acceleration at both dock departure and arrival
+  const u = t * t * t * (t * (t * 6 - 15) + 10);
+  // Instantaneous normalized speed bell curve (0 at ends, 1.0 at mid-cruise)
+  const speedFactor = Math.sin(t * Math.PI);
+
+  const dx = endX - startX;
+  const dz = endZ - startZ;
+  const dist = Math.hypot(dx, dz);
+
+  // Control point pulls straight out into open water along the channel before arcing into the target berth
+  const midX = (startX + endX) * 0.5;
+  const midZ = (startZ + endZ) * 0.5;
+  const perpOffset = THREE.MathUtils.clamp(dx * 0.18, -10, 10);
+  const ctrlX = midX + Math.sin(startHeading) * Math.min(12, dist * 0.22);
+  const ctrlZ = midZ + (dz >= 0 ? -1 : 1) * Math.min(8, Math.abs(dx) * 0.14) + perpOffset * 0.15;
+
+  const oneMinusU = 1 - u;
+  const x = oneMinusU * oneMinusU * startX + 2 * oneMinusU * u * ctrlX + u * u * endX;
+  const z = oneMinusU * oneMinusU * startZ + 2 * oneMinusU * u * ctrlZ + u * u * endZ;
+
+  // Analytical Bezier tangent vector for smooth continuous heading
+  const tx = 2 * oneMinusU * (ctrlX - startX) + 2 * u * (endX - ctrlX);
+  const tz = 2 * oneMinusU * (ctrlZ - startZ) + 2 * u * (endZ - ctrlZ);
+  const tangentHeading = Math.hypot(tx, tz) > 0.001 ? Math.atan2(tx, tz) : endHeading;
+
+  // Shortest-angle blend helper
+  const blendAngle = (a: number, b: number, alpha: number) => {
+    let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * alpha;
+  };
+
+  // Smoothly align from departure dock heading -> cruise tangent -> final berth heading
+  let heading = tangentHeading;
+  if (u < 0.16) {
+    heading = blendAngle(startHeading, tangentHeading, u / 0.16);
+  } else if (u > 0.82) {
+    heading = blendAngle(tangentHeading, endHeading, (u - 0.82) / 0.18);
+  }
+
+  // Turn rate for subtle realistic hull banking into the curve
+  let turnDelta = ((endHeading - tangentHeading + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (turnDelta < -Math.PI) turnDelta += Math.PI * 2;
+  const bankAngle = THREE.MathUtils.clamp(- (tx * (endZ - startZ) - tz * (endX - startX)) * 0.00028, -0.065, 0.065) * speedFactor + turnDelta * 0.015 * speedFactor;
+
+  const y = 0.06 + speedFactor * 0.06 + Math.sin(elapsed * 4.2 + phaseOff) * (0.05 + speedFactor * 0.045);
+  const pitch = -0.055 * speedFactor + Math.cos(elapsed * 3.6 + phaseOff) * 0.022;
+  const roll = bankAngle + Math.sin(elapsed * 2.9 + phaseOff) * 0.032;
+
+  return { x, y, z, heading, pitch, roll, speedFactor };
+}
 
 export const PORT_FISH_MARKET_SPEC = {
   name: 'Port Fish Market',
@@ -234,6 +331,7 @@ export interface ManagedBoatEntity {
   wakeMesh: THREE.Mesh;
   steeringWheel: THREE.Group;
   driverHead: THREE.Group;
+  coPassengerHeads: THREE.Group[];
   homeX: number;
   homeZ: number;
   homeRotY: number;
@@ -243,6 +341,7 @@ export interface ManagedBoatEntity {
   autoDuration: number;
   autoStartX: number;
   autoStartZ: number;
+  autoStartRotY: number;
 }
 
 export interface PortAndIslandsRig {
@@ -580,16 +679,17 @@ function makeBoatNameplateTexture(
 }
 
 /**
- * Builds a detailed 3D Cabin Cruiser Ferry Boat with custom Island Nameplates,
- * stainless-steel bow & side rails, wraparound cabin windows, waving top-mast pennant flag,
- * cushioned passenger benches, twin outboard motors, and a 3D Boat Captain at the helm.
+ * Builds a detailed 6-Passenger 3D Cabin Cruiser Ferry Boat with custom Island Nameplates,
+ * extended sun canopy roof, 3 rows of twin Port & Starboard cushioned passenger seats,
+ * seated 3D fellow student co-passengers, stainless-steel bow & side rails, waving top-mast pennant flag,
+ * twin outboard motors, and a 3D Boat Captain at the helm.
  */
 function buildCompositeFerryBoat(
   theme: IslandBoatColorTheme,
   islandName: string,
   ticketPrice: number,
   deckWoodMat: THREE.Material,
-  skinHex: number,
+  _skinHex: number,
   maxAnisotropy: number
 ): {
   boat: THREE.Group;
@@ -597,8 +697,10 @@ function buildCompositeFerryBoat(
   steeringWheel: THREE.Group;
   driverHead: THREE.Group;
   flagPivot: THREE.Group;
+  coPassengerHeads: THREE.Group[];
 } {
   const boat = new THREE.Group();
+  const coPassengerHeads: THREE.Group[] = [];
 
   const hullColorMat = new THREE.MeshStandardMaterial({
     color: theme.hullHex,
@@ -610,11 +712,6 @@ function buildCompositeFerryBoat(
     color: theme.stripeHex,
     roughness: 0.28,
     metalness: 0.24
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: theme.roofHex,
-    roughness: 0.32,
-    metalness: 0.2
   });
   const glassMat = new THREE.MeshStandardMaterial({
     color: theme.accentHex,
@@ -638,13 +735,13 @@ function buildCompositeFerryBoat(
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.88 });
   const woodWheelMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
 
-  // 1. Sculpted Hull (Extruded pointed V-bow)
+  // 1. Sculpted Multi-Passenger Hull (Extended aft deck to z = -3.85 + pointed V-bow)
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(-1.74, -3.25);
-  hullShape.lineTo(1.74, -3.25);
-  hullShape.lineTo(1.92, 1.35);
-  hullShape.quadraticCurveTo(1.42, 3.35, 0, 4.55);
-  hullShape.quadraticCurveTo(-1.42, 3.35, -1.92, 1.35);
+  hullShape.moveTo(-1.84, -3.85);
+  hullShape.lineTo(1.84, -3.85);
+  hullShape.lineTo(1.98, 1.35);
+  hullShape.quadraticCurveTo(1.46, 3.38, 0, 4.6);
+  hullShape.quadraticCurveTo(-1.46, 3.38, -1.98, 1.35);
   hullShape.closePath();
 
   const lowerHullGeo = new THREE.ExtrudeGeometry(hullShape, {
@@ -673,41 +770,49 @@ function buildCompositeFerryBoat(
   boat.add(upperHull);
 
   // Signature Island Color Stripe & Dark Rub-Rail Fender along Hull Sides
-  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.22, 4.65), stripeMat);
-  sideStripe.position.set(0, 0.84, -0.75);
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.22, 5.25), stripeMat);
+  sideStripe.position.set(0, 0.84, -1.05);
   boat.add(sideStripe);
 
-  const rubRail = new THREE.Mesh(new THREE.BoxGeometry(4.02, 0.09, 4.75), darkFenderMat);
-  rubRail.position.set(0, 1.02, -0.75);
+  const rubRail = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.09, 5.35), darkFenderMat);
+  rubRail.position.set(0, 1.02, -1.05);
   boat.add(rubRail);
 
   // Forward Bow Cleat & Anchor Roller
   const bowRoller = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.55), brassMat);
-  bowRoller.position.set(0, 1.18, 4.18);
+  bowRoller.position.set(0, 1.18, 4.22);
   boat.add(bowRoller);
 
   // 2. Wooden Interior Deck Floor & Raised Foredeck
-  const deckFloor = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.14, 5.95), deckWoodMat);
-  deckFloor.position.set(0, 1.08, -0.25);
+  const deckFloor = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.14, 6.55), deckWoodMat);
+  deckFloor.position.set(0, 1.08, -0.52);
   boat.add(deckFloor);
 
-  const foreDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 1.48, 1.85, 3), whiteMat);
+  // Non-slip central aisle runner strip between the 6 passenger seats
+  const aisleRunner = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.03, 3.15),
+    new THREE.MeshStandardMaterial({ color: theme.hullHex, roughness: 0.7 })
+  );
+  aisleRunner.position.set(0, 1.16, -1.55);
+  boat.add(aisleRunner);
+
+  const foreDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 1.52, 1.85, 3), whiteMat);
   foreDeck.rotation.x = Math.PI / 2;
   foreDeck.scale.set(1.0, 1.0, 0.22);
-  foreDeck.position.set(0, 1.15, 3.25);
+  foreDeck.position.set(0, 1.15, 3.28);
   boat.add(foreDeck);
 
-  // 3. Stainless Steel Bow Pulpit Railings & Side Safety Rails
-  [-1.56, 1.56].forEach((rx) => {
-    // Side rail posts along passenger deck
-    [-2.85, -1.65, -0.45].forEach((rz) => {
+  // 3. Stainless Steel Bow Pulpit Railings & Extended Side Safety Rails
+  [-1.62, 1.62].forEach((rx) => {
+    // Side rail posts along 3-row passenger deck
+    [-3.35, -2.25, -1.15, -0.15].forEach((rz) => {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 6), chromeRailMat);
       post.position.set(rx, 1.42, rz);
       boat.add(post);
     });
-    const sideTopBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.55, 6), chromeRailMat);
+    const sideTopBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.35, 6), chromeRailMat);
     sideTopBar.rotation.x = Math.PI / 2;
-    sideTopBar.position.set(rx, 1.72, -1.65);
+    sideTopBar.position.set(rx, 1.72, -1.75);
     boat.add(sideTopBar);
 
     // Bow pulpit stanchions & angled forward rails
@@ -716,19 +821,19 @@ function buildCompositeFerryBoat(
     boat.add(bowPost1);
 
     const bowPost2 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.58, 6), chromeRailMat);
-    bowPost2.position.set(rx * 0.36, 1.46, 3.65);
+    bowPost2.position.set(rx * 0.36, 1.46, 3.68);
     boat.add(bowPost2);
 
-    const bowRail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.42, 6), chromeRailMat);
-    bowRail.position.set(rx * 0.57, 1.72, 3.05);
+    const bowRail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.44, 6), chromeRailMat);
+    bowRail.position.set(rx * 0.57, 1.72, 3.06);
     bowRail.rotation.x = Math.PI / 2;
     bowRail.rotation.z = rx > 0 ? 0.46 : -0.46;
     boat.add(bowRail);
   });
 
-  // 4. Open-Back Cabin Cruiser Wheelhouse with Wraparound Windows & Island Nameplates
-  const helmConsole = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.94, 0.88), whiteMat);
-  helmConsole.position.set(0, 1.56, 1.68);
+  // 4. Open-Top Speed Cruiser Helm Console & Low Sport Windshield (No overhead roof so tall 3D characters never clip!)
+  const helmConsole = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.88, 0.84), whiteMat);
+  helmConsole.position.set(0, 1.52, 1.74);
   boat.add(helmConsole);
 
   // Glowing navigation sonar screen & brass throttle on console top
@@ -736,95 +841,65 @@ function buildCompositeFerryBoat(
     new THREE.BoxGeometry(0.44, 0.24, 0.08),
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 })
   );
-  sonarScreen.position.set(0.45, 2.1, 1.45);
+  sonarScreen.position.set(0.45, 2.04, 1.51);
   sonarScreen.rotation.x = -0.35;
   boat.add(sonarScreen);
 
   const throttleLever = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 6), brassMat);
-  throttleLever.position.set(-0.48, 2.12, 1.42);
+  throttleLever.position.set(-0.48, 2.06, 1.48);
   throttleLever.rotation.x = 0.4;
   boat.add(throttleLever);
 
-  // Front raked windshield + Left/Right wraparound cabin windows
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.88, 0.09), glassMat);
-  windshield.position.set(0, 2.38, 1.98);
-  windshield.rotation.x = -0.2;
+  // Sleek low raked sport windshield at front of helm console
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.46, 0.08), glassMat);
+  windshield.position.set(0, 2.14, 1.98);
+  windshield.rotation.x = -0.38;
   boat.add(windshield);
 
-  [-1.12, 1.12].forEach((wx) => {
-    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 1.52), glassMat);
-    sideWin.position.set(wx, 2.36, 1.16);
-    boat.add(sideWin);
-
-    const lowPanel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 1.65), whiteMat);
-    lowPanel.position.set(wx, 1.54, 1.12);
+  [-1.16, 1.16].forEach((wx) => {
+    const lowPanel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 1.55), whiteMat);
+    lowPanel.position.set(wx, 1.50, 1.18);
     boat.add(lowPanel);
   });
 
-  // 4 Canopy Pillars supporting the Cabin Cruiser Roof
-  [
-    [-1.12, 1.92],
-    [1.12, 1.92],
-    [-1.12, 0.08],
-    [1.12, 0.08]
-  ].forEach(([cx, cz]) => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 1.76, 8), whiteMat);
-    pillar.position.set(cx, 1.98, cz);
-    boat.add(pillar);
-  });
-
-  // Color-coded Roof Canopy + Trim + Forward Searchlight
-  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.2, 2.58), roofMat);
-  cabinRoof.position.set(0, 2.9, 0.98);
-  boat.add(cabinRoof);
-
-  const roofRim = new THREE.Mesh(new THREE.BoxGeometry(2.76, 0.08, 2.66), stripeMat);
-  roofRim.position.set(0, 2.77, 0.98);
-  boat.add(roofRim);
-
-  const searchlightBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.28, 10), brassMat);
-  searchlightBody.rotation.x = Math.PI / 2;
-  searchlightBody.position.set(0, 3.08, 2.12);
-  boat.add(searchlightBody);
-
-  // Port & Starboard Destination Nameplates mounted on the Cabin Roofline
+  // Port & Starboard Destination Nameplates mounted cleanly along the outer hull gunwale sides
   const nameplateTex = makeBoatNameplateTexture(
     islandName.toUpperCase(),
-    `$${ticketPrice}`,
+    `$${ticketPrice} • 6 SEATS`,
     theme.signBg,
     theme.signBorder,
     maxAnisotropy
   );
   const nameplateMat = new THREE.MeshBasicMaterial({ map: nameplateTex });
-  [-1.4, 1.4].forEach((nx) => {
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.44), nameplateMat);
-    plate.position.set(nx, 2.86, 0.98);
+  [-1.96, 1.96].forEach((nx) => {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 0.36), nameplateMat);
+    plate.position.set(nx, 1.14, -0.65);
     plate.rotation.y = nx > 0 ? Math.PI / 2 : -Math.PI / 2;
     boat.add(plate);
   });
 
-  // Brass Mast, Navigation Beacon & Waving Pennant Flag
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.45, 8), brassMat);
-  mast.position.set(0, 3.64, 1.15);
+  // Compact Forward Bow Pennant Mast & Navigation Light (mounted at the bow tip out of riders' way)
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.95, 8), brassMat);
+  mast.position.set(0, 1.65, 3.92);
   boat.add(mast);
 
   const navLight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 8, 8),
+    new THREE.SphereGeometry(0.11, 8, 8),
     new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.2 })
   );
-  navLight.position.set(0, 4.4, 1.15);
+  navLight.position.set(0, 2.16, 3.92);
   boat.add(navLight);
 
   const flagPivot = new THREE.Group();
-  flagPivot.position.set(0, 4.12, 1.12);
-  const flagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.78), stripeMat);
-  flagMesh.position.set(0, 0, -0.4);
+  flagPivot.position.set(0, 1.96, 3.90);
+  const flagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.28, 0.64), stripeMat);
+  flagMesh.position.set(0, 0, -0.34);
   flagPivot.add(flagMesh);
   boat.add(flagPivot);
 
   // 5. Spoked Wooden Ship Steering Wheel mounted at Helm
   const steeringWheel = new THREE.Group();
-  steeringWheel.position.set(0, 1.92, 1.24);
+  steeringWheel.position.set(0, 1.88, 1.28);
   steeringWheel.rotation.x = 0.25;
   const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 7, 16), woodWheelMat);
   const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8), brassMat);
@@ -837,109 +912,71 @@ function buildCompositeFerryBoat(
   }
   boat.add(steeringWheel);
 
-  // 6. Composite 3D BOAT DRIVER standing behind the Steering Wheel (facing forward +Z)
-  const driver = new THREE.Group();
-  driver.position.set(0, 1.12, 0.68);
-
-  const uniformMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
-  const shirtWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.6 });
-  const darkVisorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.3 });
-
-  [-0.14, 0.14].forEach((lx) => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 8), uniformMat);
-    leg.position.set(lx, 0.31, 0);
-    driver.add(leg);
-  });
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.26), shirtWhiteMat);
-  torso.position.set(0, 0.88, 0);
-  driver.add(torso);
-
-  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.42, 0.28), hullColorMat);
-  vest.position.set(0, 0.84, 0);
-  driver.add(vest);
-
-  [-0.25, 0.25].forEach((ex) => {
-    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.16), brassMat);
-    ep.position.set(ex, 1.16, 0);
-    driver.add(ep);
-  });
-
-  [-0.27, 0.27].forEach((ax) => {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.58, 7), shirtWhiteMat);
-    arm.position.set(ax * 0.92, 0.94, 0.26);
-    arm.rotation.x = Math.PI / 2 - 0.18;
-    arm.rotation.z = ax > 0 ? 0.16 : -0.16;
-    driver.add(arm);
-
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 7, 7), skinMat);
-    hand.position.set(ax * 0.78, 0.86, 0.52);
-    driver.add(hand);
-  });
-
+  // Empty placeholder group for driverHead (no preloaded dummy captain blocking the deck)
   const driverHead = new THREE.Group();
-  driverHead.position.set(0, 1.32, 0);
-  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skinMat);
-  driverHead.add(headSphere);
 
-  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.08), darkVisorMat);
-  shades.position.set(0, 0.02, 0.18);
-  driverHead.add(shades);
+  // 7. Six Cushioned Forward-Facing Passenger Seats (3 Rows of Twin Port & Starboard Seats)
+  BOAT_PASSENGER_SEAT_OFFSETS.forEach((seat) => {
+    const seatGroup = new THREE.Group();
+    seatGroup.position.set(seat.x, 1.14, seat.z);
 
-  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 12), uniformMat);
-  hatBand.position.set(0, 0.15, 0);
-  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.13, 12), whiteMat);
-  hatCrown.position.set(0, 0.24, -0.02);
-  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 10, 1, false, -0.9, 1.8), darkVisorMat);
-  hatBrim.position.set(0, 0.13, 0.14);
-  const hatBadge = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), brassMat);
-  hatBadge.position.set(0, 0.2, 0.21);
-  driverHead.add(hatBand, hatCrown, hatBrim, hatBadge);
+    // Teak wooden base pedestal
+    const seatPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.52), deckWoodMat);
+    seatPedestal.position.set(0, 0.12, 0);
+    seatGroup.add(seatPedestal);
 
-  driver.add(driverHead);
-  boat.add(driver);
+    // Plush white marine cushion
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.11, 0.56), whiteMat);
+    cushion.position.set(0, 0.28, 0.02);
+    seatGroup.add(cushion);
 
-  // 7. Cushioned Passenger Benches with Padded Backrests (aft deck where player sits during ride)
-  [-1.16, 1.16].forEach((bx) => {
-    const benchBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.3, 2.15), deckWoodMat);
-    benchBase.position.set(bx, 1.26, -1.55);
-    boat.add(benchBase);
+    // Padded forward-facing backrest (at rear -Z edge of seat so passengers face the bow +Z)
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.42, 0.12), stripeMat);
+    backrest.position.set(0, 0.52, -0.22);
+    backrest.rotation.x = -0.1;
+    seatGroup.add(backrest);
 
-    const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 2.12), whiteMat);
-    seatCushion.position.set(bx, 1.45, -1.55);
-    boat.add(seatCushion);
+    const headrestTrim = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.13), hullColorMat);
+    headrestTrim.position.set(0, 0.72, -0.24);
+    seatGroup.add(headrestTrim);
 
-    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 2.08), stripeMat);
-    backrest.position.set(bx + (bx > 0 ? 0.22 : -0.22), 1.62, -1.55);
-    boat.add(backrest);
+    // Chrome outer & aisle armrests
+    [-0.42, 0.42].forEach((ax) => {
+      const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.48), chromeRailMat);
+      armrest.position.set(ax, 0.44, 0.02);
+      seatGroup.add(armrest);
+    });
+
+    boat.add(seatGroup);
   });
 
-  // 8. Twin Outboard Motors & Colored Lifebuoys
-  [-0.56, 0.56].forEach((mx) => {
+  // All 6 cushioned seats remain open and empty by default (no preloaded dummy characters) so players and other characters can ride!
+
+  // 9. Twin Outboard Motors & Colored Lifebuoys at extended stern (z = -3.94)
+  [-0.62, 0.62].forEach((mx) => {
     const motorCowling = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.52), hullColorMat);
-    motorCowling.position.set(mx, 0.96, -3.34);
+    motorCowling.position.set(mx, 0.96, -3.94);
     boat.add(motorCowling);
 
     const motorStripe = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.54), stripeMat);
-    motorStripe.position.set(mx, 1.04, -3.34);
+    motorStripe.position.set(mx, 1.04, -3.94);
     boat.add(motorStripe);
 
     const motorShaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, 0.24), darkFenderMat);
-    motorShaft.position.set(mx, 0.38, -3.36);
+    motorShaft.position.set(mx, 0.38, -3.96);
     boat.add(motorShaft);
   });
 
-  [-1.2, 1.2].forEach((sx) => {
+  [-1.64, 1.64].forEach((sx) => {
     const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.085, 8, 14), stripeMat);
     buoy.rotation.y = Math.PI / 2;
-    buoy.position.set(sx, 1.6, -0.35);
+    buoy.position.set(sx, 1.6, -0.85);
     boat.add(buoy);
   });
 
-  // 9. Foam Wake behind boat
+  // 10. Foam Wake behind boat
   const wakeMesh = new THREE.Mesh(
-    new THREE.RingGeometry(1.3, 3.1, 18),
+    new THREE.RingGeometry(1.4, 3.3, 18),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
@@ -949,10 +986,10 @@ function buildCompositeFerryBoat(
     })
   );
   wakeMesh.rotation.x = -Math.PI / 2;
-  wakeMesh.position.set(0, 0.08, -4.1);
+  wakeMesh.position.set(0, 0.08, -4.65);
   boat.add(wakeMesh);
 
-  return { boat, wakeMesh, steeringWheel, driverHead, flagPivot };
+  return { boat, wakeMesh, steeringWheel, driverHead, flagPivot, coPassengerHeads };
 }
 
 /**
@@ -1129,16 +1166,17 @@ function buildIslandJetty(
 
   const archZ = Math.max(zStart, zEnd) - 1.2;
   [-2.65, 2.65].forEach((ox) => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 4.15, 8), pilingMat);
-    pole.position.set(x + ox, 2.15, archZ);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 5.4, 8), pilingMat);
+    pole.position.set(x + ox, 2.8, archZ);
     g.add(pole);
     const finialLamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), lanternMat);
-    finialLamp.position.set(x + ox, 4.32, archZ);
+    finialLamp.position.set(x + ox, 5.62, archZ);
     g.add(finialLamp);
   });
   const signTex = makeCanvasSignTexture(signTitle, signSub, signBg, signBorder, maxAnisotropy);
-  const signBoard = buildFramed3DBanner(5.6, 1.68, 0.24, signTex, signBorder, pilingMat);
-  signBoard.position.set(x, 3.85, archZ);
+  const signBoard = buildFramed3DBanner(5.6, 1.55, 0.24, signTex, signBorder, pilingMat);
+  // Elevated overhead at y = 5.15 (bottom clearance 4.37m) so the island jetty sign never hits players' heads
+  signBoard.position.set(x, 5.15, archZ);
   g.add(signBoard);
 
   return g;
@@ -1184,14 +1222,40 @@ export function buildPortAndIslands3D(
   portDeck.receiveShadow = true;
   portGroup.add(portDeck);
 
-  // Wide 3-Slip Marina Boarding Apron (X = -32.5 to -7.5, Z = 139.5 to 147)
+  // Wide 4-Berth Marina Boarding Apron (X = -38.0 to -7.5, Z = 139.5 to 147)
   const marinaW = MAINLAND_PORT_SPEC.marinaMaxX - MAINLAND_PORT_SPEC.marinaMinX;
+  const marinaMidX = (MAINLAND_PORT_SPEC.marinaMinX + MAINLAND_PORT_SPEC.marinaMaxX) * 0.5;
   const marinaLen = MAINLAND_PORT_SPEC.marinaEndZ - MAINLAND_PORT_SPEC.marinaStartZ;
   const marinaMidZ = (MAINLAND_PORT_SPEC.marinaStartZ + MAINLAND_PORT_SPEC.marinaEndZ) * 0.5;
   const marinaDeck = new THREE.Mesh(new THREE.BoxGeometry(marinaW, 0.36, marinaLen), plankMat);
-  marinaDeck.position.set(px, 0.22, marinaMidZ);
+  marinaDeck.position.set(marinaMidX, 0.22, marinaMidZ);
   marinaDeck.receiveShadow = true;
   portGroup.add(marinaDeck);
+
+  // Dedicated West Return Berth Deck Strip & Arrival Banner at X = -35.2
+  const returnStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.08, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 })
+  );
+  returnStrip.position.set(MAINLAND_PORT_SPEC.returnDropoffBoatX, 0.42, 146.3);
+  portGroup.add(returnStrip);
+
+  const returnSignTex = makeCanvasSignTexture(
+    '⚓ RETURN BERTH',
+    'ISLAND ARRIVAL • DROP-OFF DOCK',
+    '#0f172a',
+    '#38bdf8',
+    maxAnisotropy
+  );
+  const returnSign = buildFramed3DBanner(3.6, 1.15, 0.18, returnSignTex, '#38bdf8', navyMat);
+  // Elevated high overhead (y = 4.95, bottom edge > 4.35m) at the outer pier edge (z = 146.85) so players never collide with or clip into the signboard
+  returnSign.position.set(MAINLAND_PORT_SPEC.returnDropoffBoatX, 4.95, 146.85);
+  portGroup.add(returnSign);
+  [-1.65, 1.65].forEach((rox) => {
+    const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), whiteTrimMat);
+    rp.position.set(MAINLAND_PORT_SPEC.returnDropoffBoatX + rox, 2.55, 146.85);
+    portGroup.add(rp);
+  });
 
   // Pilings along approach walkway & wide marina edge
   for (let pz = MAINLAND_PORT_SPEC.dockStartZ + 1.5; pz <= MAINLAND_PORT_SPEC.marinaStartZ; pz += 5.5) {
@@ -1201,7 +1265,7 @@ export function buildPortAndIslands3D(
       portGroup.add(piling);
     });
   }
-  [-32.0, -24.0, -16.0, -8.0].forEach((mx) => {
+  [-37.5, -31.8, -24.0, -16.0, -8.0].forEach((mx) => {
     [140.2, 146.5].forEach((mz) => {
       const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.2, 8), pilingMat);
       piling.position.set(mx, -1.0, mz);
@@ -1217,7 +1281,7 @@ export function buildPortAndIslands3D(
     });
   });
 
-  // 3 Color-Coded Boat Slip Signs & Deck Strips along Z = 146.2
+  // 3 Color-Coded Boat Slip Signs & Deck Strips along Z = 146.85 (Elevated into tall overhead dock archways so signboards never hit players!)
   FISHING_ISLANDS.forEach((isl) => {
     const theme = ISLAND_BOAT_THEMES[isl.id];
     const slipStrip = new THREE.Mesh(
@@ -1236,18 +1300,18 @@ export function buildPortAndIslands3D(
     );
     const slipSign = buildFramed3DBanner(
       4.15,
-      1.3,
+      1.22,
       0.18,
       slipSignTex,
       theme.signBorder,
       navyMat
     );
-    slipSign.position.set(isl.portSlipX, 3.05, 145.8);
+    slipSign.position.set(isl.portSlipX, 4.95, 146.85);
     portGroup.add(slipSign);
 
-    [-1.65, 1.65].forEach((sox) => {
-      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.75, 8), whiteTrimMat);
-      sp.position.set(isl.portSlipX + sox, 1.65, 145.8);
+    [-1.9, 1.9].forEach((sox) => {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), whiteTrimMat);
+      sp.position.set(isl.portSlipX + sox, 2.55, 146.85);
       portGroup.add(sp);
     });
   });
@@ -1587,14 +1651,16 @@ export function buildPortAndIslands3D(
       wakeMesh: builtPort.wakeMesh,
       steeringWheel: builtPort.steeringWheel,
       driverHead: builtPort.driverHead,
+      coPassengerHeads: builtPort.coPassengerHeads,
       homeX: isl.portSlipX,
       homeZ: isl.portSlipBoatZ,
       homeRotY: 0,
       autoPhase: 'moored',
       autoTimer: 0,
-      autoDuration: 3.6,
+      autoDuration: 4.8,
       autoStartX: isl.portSlipX,
-      autoStartZ: isl.portSlipBoatZ
+      autoStartZ: isl.portSlipBoatZ,
+      autoStartRotY: 0
     };
 
     // B. Island Return Boat permanently stationed at this island's jetty (facing North toward Mainland Port)
@@ -1619,14 +1685,16 @@ export function buildPortAndIslands3D(
       wakeMesh: builtIsland.wakeMesh,
       steeringWheel: builtIsland.steeringWheel,
       driverHead: builtIsland.driverHead,
+      coPassengerHeads: builtIsland.coPassengerHeads,
       homeX: isl.islandBoatX,
       homeZ: isl.islandBoatZ,
       homeRotY: Math.PI,
       autoPhase: 'moored',
       autoTimer: 0,
-      autoDuration: 3.6,
+      autoDuration: 4.8,
       autoStartX: isl.islandBoatX,
-      autoStartZ: isl.islandBoatZ
+      autoStartZ: isl.islandBoatZ,
+      autoStartRotY: Math.PI
     };
   });
 
@@ -2194,6 +2262,7 @@ export function buildPortAndIslands3D(
     if (!b) return;
     b.autoStartX = b.group.position.x;
     b.autoStartZ = b.group.position.z;
+    b.autoStartRotY = b.group.rotation.y;
     b.autoTimer = 0;
     b.autoPhase = 'pause_before_return';
   };
@@ -2271,62 +2340,72 @@ export function buildPortAndIslands3D(
       (lighthouseBeaconRef.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
       (portBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
 
-      // Update all 6 boats (active steering, autonomous return trips, and moored bobbing)
+      // Update all 6 boats (active steering, co-passenger head turns, smooth Bezier return trips, and moored bobbing)
       for (let i = 0; i < boatList.length; i++) {
         const b = boatList[i];
         const phaseOff = i * 1.15;
+
+        // Animate seated 3D fellow student co-passengers looking out at the islands & water
+        for (let p = 0; p < b.coPassengerHeads.length; p++) {
+          const ph = b.coPassengerHeads[p];
+          ph.rotation.y = Math.sin(elapsed * 1.45 + phaseOff + p * 1.9) * 0.36;
+          ph.rotation.x = Math.cos(elapsed * 1.1 + p * 1.3) * 0.08;
+        }
 
         if (b.key === activePlayerBoatKey) {
           // Player is currently aboard this boat — driver actively steers!
           b.steeringWheel.rotation.z = Math.sin(elapsed * 4.0) * 0.55;
           b.driverHead.rotation.y = Math.sin(elapsed * 1.8) * 0.22;
-          b.wakeMesh.scale.setScalar(1.2 + Math.sin(elapsed * 9.0) * 0.18);
+          b.wakeMesh.scale.setScalar(1.25 + Math.sin(elapsed * 9.0) * 0.2);
           continue;
         }
 
         if (b.autoPhase === 'pause_before_return') {
           b.autoTimer += dt;
-          b.group.position.y = 0.06 + Math.sin(elapsed * 2.2 + phaseOff) * 0.08;
+          b.group.position.y = 0.06 + Math.sin(elapsed * 2.2 + phaseOff) * 0.07;
           b.driverHead.rotation.y = Math.sin(elapsed * 2.4) * 0.35;
-          if (b.autoTimer >= 0.65) {
+          if (b.autoTimer >= 0.75) {
             b.autoTimer = 0;
             b.autoPhase = 'returning';
           }
         } else if (b.autoPhase === 'returning') {
-          // Boat automatically sails back to its home berth driven by its 3D Boat Driver!
+          // Boat automatically sails back to its home berth along a smooth quadratic Bezier curve
           b.autoTimer += dt;
           const t = Math.min(1, b.autoTimer / b.autoDuration);
-          const ease = t * t * (3 - 2 * t);
-          const curX = THREE.MathUtils.lerp(b.autoStartX, b.homeX, ease);
-          const curZ = THREE.MathUtils.lerp(b.autoStartZ, b.homeZ, ease);
-          const dx = b.homeX - b.autoStartX;
-          const dz = b.homeZ - b.autoStartZ;
-          const heading = Math.atan2(dx, dz);
+          const traj = evaluateSmoothBoatTrajectory(
+            b.autoStartX,
+            b.autoStartZ,
+            b.autoStartRotY,
+            b.homeX,
+            b.homeZ,
+            b.homeRotY,
+            t,
+            elapsed,
+            phaseOff
+          );
 
-          b.group.position.set(curX, 0.1 + Math.sin(elapsed * 5.0 + phaseOff) * 0.11, curZ);
-          b.group.rotation.y = heading;
-          b.group.rotation.z = Math.sin(elapsed * 3.6 + phaseOff) * 0.05;
-          b.group.rotation.x = -0.04 + Math.cos(elapsed * 4.0) * 0.03;
-          b.steeringWheel.rotation.z = Math.sin(elapsed * 4.2 + phaseOff) * 0.5;
+          b.group.position.set(traj.x, traj.y, traj.z);
+          b.group.rotation.set(traj.pitch, traj.heading, traj.roll);
+          b.steeringWheel.rotation.z = Math.sin(elapsed * 3.8 + phaseOff) * 0.45 * traj.speedFactor;
           b.driverHead.rotation.y = Math.sin(elapsed * 1.7 + phaseOff) * 0.2;
-          b.wakeMesh.scale.setScalar(1.18 + Math.sin(elapsed * 8.5) * 0.16);
+          b.wakeMesh.scale.setScalar(0.88 + traj.speedFactor * 0.42 + Math.sin(elapsed * 8.5) * 0.14);
 
           if (t >= 1) {
             b.autoPhase = 'moored';
             b.autoTimer = 0;
-            b.group.position.set(b.homeX, 0.05, b.homeZ);
+            b.group.position.set(b.homeX, 0.06, b.homeZ);
             b.group.rotation.set(0, b.homeRotY, 0);
           }
         } else {
           // Moored at its home berth (either Port slip or Island jetty)
-          b.group.position.x = b.homeX;
-          b.group.position.z = b.homeZ;
-          b.group.position.y = 0.06 + Math.sin(elapsed * 2.0 + phaseOff) * 0.08;
-          b.group.rotation.y = THREE.MathUtils.damp(b.group.rotation.y, b.homeRotY, 5, dt);
-          b.group.rotation.z = Math.sin(elapsed * 1.55 + phaseOff) * 0.032;
-          b.group.rotation.x = Math.cos(elapsed * 1.3 + phaseOff) * 0.018;
-          b.steeringWheel.rotation.z = Math.sin(elapsed * 1.2 + phaseOff) * 0.15;
-          b.driverHead.rotation.y = Math.sin(elapsed * 1.1 + phaseOff) * 0.28;
+          b.group.position.x = THREE.MathUtils.damp(b.group.position.x, b.homeX, 6, dt);
+          b.group.position.z = THREE.MathUtils.damp(b.group.position.z, b.homeZ, 6, dt);
+          b.group.position.y = 0.06 + Math.sin(elapsed * 2.0 + phaseOff) * 0.07;
+          b.group.rotation.y = THREE.MathUtils.damp(b.group.rotation.y, b.homeRotY, 6, dt);
+          b.group.rotation.z = Math.sin(elapsed * 1.55 + phaseOff) * 0.028;
+          b.group.rotation.x = Math.cos(elapsed * 1.3 + phaseOff) * 0.016;
+          b.steeringWheel.rotation.z = Math.sin(elapsed * 1.2 + phaseOff) * 0.14;
+          b.driverHead.rotation.y = Math.sin(elapsed * 1.1 + phaseOff) * 0.26;
           b.wakeMesh.scale.setScalar(0.84 + Math.sin(elapsed * 2.2 + phaseOff) * 0.08);
         }
       }

@@ -13,6 +13,7 @@ import {
   type Unsubscribe
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { isQuotaExceededError, notifyQuotaExceeded } from '../lib/errorHandler';
 
 export const DEFAULT_STARTING_DOLLARS = 25;
 export const INFINITE_ADMIN_BALANCE = 99999999;
@@ -70,6 +71,11 @@ export function handleFirestoreError(
     operationType,
     path
   };
+  if (isQuotaExceededError(error)) {
+    notifyQuotaExceeded();
+    console.warn('Firestore Wallet Quota Exceeded:', JSON.stringify(errInfo));
+    return errInfo;
+  }
   console.error('Firestore Wallet Error:', JSON.stringify(errInfo));
   return errInfo;
 }

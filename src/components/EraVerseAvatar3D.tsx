@@ -238,6 +238,7 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
           rightArmGroup,
           leftLegGroup,
           rightLegGroup,
+          hairSwayGroup,
           wheelMeshes,
         } = built;
 
@@ -247,34 +248,49 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
         rightLegGroup.rotation.set(0, 0, 0);
         torsoGroup.rotation.set(0, 0, 0);
         headGroup.rotation.set(0, 0, 0);
+        hipsGroup.rotation.set(0, 0, 0);
+        if (hairSwayGroup) hairSwayGroup.rotation.set(0, 0, 0);
 
         if (mode === 'idle') {
-          hipsGroup.position.y = 0.98 + Math.sin(t * 2.1) * 0.014;
-          torsoGroup.rotation.x = Math.sin(t * 2.1) * 0.02;
+          hipsGroup.position.y = 0.98 + Math.sin(t * 2.1) * 0.015;
+          hipsGroup.rotation.z = Math.sin(t * 1.05) * 0.012;
+          torsoGroup.rotation.x = Math.sin(t * 2.1) * 0.022;
           headGroup.rotation.y = Math.sin(t * 0.85) * 0.08;
           headGroup.rotation.z = Math.cos(t * 1.1) * 0.03;
-          leftArmGroup.rotation.z = -0.10 - Math.sin(t * 2.1) * 0.025;
-          rightArmGroup.rotation.z = 0.10 + Math.sin(t * 2.1) * 0.025;
-          leftArmGroup.rotation.x = Math.cos(t * 1.6) * 0.04;
-          rightArmGroup.rotation.x = -Math.cos(t * 1.6) * 0.04;
+          leftArmGroup.rotation.z = -0.10 - Math.sin(t * 2.1) * 0.028;
+          rightArmGroup.rotation.z = 0.10 + Math.sin(t * 2.1) * 0.028;
+          leftArmGroup.rotation.x = Math.cos(t * 1.6) * 0.045;
+          rightArmGroup.rotation.x = -Math.cos(t * 1.6) * 0.045;
+          if (hairSwayGroup) {
+            hairSwayGroup.rotation.x = Math.sin(t * 2.1 - 0.6) * 0.024;
+            hairSwayGroup.rotation.z = Math.cos(t * 1.1) * 0.018;
+          }
         } else if (mode === 'walk') {
           const ws = t * 5.2;
-          hipsGroup.position.y = 0.98 + Math.abs(Math.sin(ws)) * 0.035;
-          torsoGroup.rotation.y = Math.sin(ws) * 0.09;
-          leftLegGroup.rotation.x = Math.sin(ws) * 0.52;
-          rightLegGroup.rotation.x = -Math.sin(ws) * 0.52;
-          leftArmGroup.rotation.x = -Math.sin(ws) * 0.45;
-          rightArmGroup.rotation.x = Math.sin(ws) * 0.45;
+          hipsGroup.position.y = 0.98 + Math.abs(Math.sin(ws)) * 0.038;
+          hipsGroup.rotation.z = Math.cos(ws) * 0.038;
+          torsoGroup.rotation.y = Math.sin(ws) * 0.095;
+          leftLegGroup.rotation.x = Math.sin(ws) * 0.54;
+          rightLegGroup.rotation.x = -Math.sin(ws) * 0.54;
+          leftArmGroup.rotation.x = -Math.sin(ws) * 0.46;
+          rightArmGroup.rotation.x = Math.sin(ws) * 0.46;
           leftArmGroup.rotation.z = -0.08;
           rightArmGroup.rotation.z = 0.08;
           headGroup.rotation.y = -Math.sin(ws) * 0.05;
+          if (hairSwayGroup) {
+            hairSwayGroup.rotation.x = Math.abs(Math.cos(ws)) * 0.11 + 0.04;
+            hairSwayGroup.rotation.z = -Math.sin(ws) * 0.045;
+          }
         } else if (mode === 'wave') {
-          hipsGroup.position.y = 0.98 + Math.sin(t * 2.4) * 0.015;
-          headGroup.rotation.z = -0.06;
+          hipsGroup.position.y = 0.98 + Math.sin(t * 2.4) * 0.016;
+          headGroup.rotation.z = -0.06 + Math.sin(t * 4.2) * 0.03;
           headGroup.rotation.y = 0.08;
           leftArmGroup.rotation.z = -0.12;
-          rightArmGroup.rotation.z = 2.45 + Math.sin(t * 8.5) * 0.26;
+          rightArmGroup.rotation.z = 2.45 + Math.sin(t * 8.5) * 0.28;
           rightArmGroup.rotation.x = -0.25;
+          if (hairSwayGroup) {
+            hairSwayGroup.rotation.z = Math.sin(t * 4.2) * 0.04;
+          }
         } else if (mode === 'ride') {
           const rs = t * 5.5;
           hipsGroup.position.y = 1.06 + Math.sin(rs * 2) * 0.015;
@@ -283,6 +299,9 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
           rightArmGroup.rotation.x = -0.72;
           leftLegGroup.rotation.x = -0.35 + Math.sin(rs) * 0.35;
           rightLegGroup.rotation.x = -0.35 - Math.sin(rs) * 0.35;
+          if (hairSwayGroup) {
+            hairSwayGroup.rotation.x = 0.09 + Math.sin(rs * 2) * 0.045;
+          }
           wheelMeshes.forEach((w) => {
             w.rotation.x += dt * 5.5;
           });

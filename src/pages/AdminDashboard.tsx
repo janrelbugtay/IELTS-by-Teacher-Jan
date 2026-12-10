@@ -1,10 +1,17 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { collection, query, orderBy, onSnapshot, getDocs, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Assignment, OperationType, Submission } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router';
 import { handleFirestoreError } from '../lib/errorHandler';
+import {
+  fetchCachedAssignments,
+  fetchCachedFolders,
+  fetchCachedSubmissions,
+  fetchCachedUsers,
+  invalidateCollectionCache
+} from '../lib/firestoreCache';
 import { 
   Users, 
   Activity, 
@@ -246,99 +253,73 @@ Please log in and change your password immediately.
   };
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
+    let isMounted = true;
 
-    // Listen to Assignments
-    const q = query(collection(db, 'assignments'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data: Assignment[] = [];
-      snapshot.forEach((doc) => {
-        const d = doc.data();
-        data.push({ 
-            id: doc.id, 
-            ...d,
-            createdAt: d.createdAt?.toMillis ? d.createdAt.toMillis() : (typeof d.createdAt === 'number' ? d.createdAt : Date.now())
-        } as Assignment);
-      });
-      setAssignments(data);
-      setLoading(false);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'assignments');
-      setLoading(false);
-    });
+    const loadDashboardData = async () => {
+      try {
+        const [assignmentsData, submissionsData, foldersData, fetchedUsers] = await Promise.all([
+          fetchCachedAssignments().catch((error) => {
+            handleFirestoreError(error, OperationType.LIST, 'assignments');
+            return [] as Assignment[];
+          }),
+          fetchCachedSubmissions().catch((err) => {
+            console.warn('Error loading submissions', err);
+            return [] as Submission[];
+          }),
+          fetchCachedFolders().catch((err) => {
+            console.warn('Error loading folders', err);
+            return [] as CourseFolder[];
+          }),
+          fetchCachedUsers().catch((err) => {
+            console.warn('Error loading users', err);
+            return [] as any[];
+          })
+        ]);
 
-    // Listen to all Submissions for analytics
-    const subQ = query(collection(db, 'submissions'), orderBy('createdAt', 'desc'));
-    const subUnsubscribe = onSnapshot(subQ, (snapshot) => {
-      const data: Submission[] = [];
-      snapshot.forEach((doc) => {
-        const d = doc.data();
-        if (d.isDeleted) return;
-        data.push({ 
-            id: doc.id, 
-            ...d,
-            createdAt: d.createdAt?.toMillis ? d.createdAt.toMillis() : (typeof d.createdAt === 'number' ? d.createdAt : Date.now())
-        } as Submission);
-      });
-      setSubmissions(data);
-    });
+        if (!isMounted) return;
 
-    // Listen to Folders in real-time
-    const unsubFolders = onSnapshot(collection(db, 'folders'), (snapshot) => {
-      const data: CourseFolder[] = [];
-      snapshot.forEach((doc) => {
-        data.push({ id: doc.id, ...doc.data() } as CourseFolder);
-      });
-      setFolders(data);
-    }, (err) => {
-      console.warn("Error listening to folders", err);
-    });
+        setAssignments(assignmentsData as Assignment[]);
+        setSubmissions(submissionsData as Submission[]);
+        setFolders(foldersData as CourseFolder[]);
 
-    // Listen to Users in real-time
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
-      let total = 0, onlineNow = 0, activeToday = 0, activeThisWeek = 0, newThisMonth = 0;
-      const fetchedUsers: any[] = [];
-      
-      const now = new Date();
-      const fiveMinsAgo = subMinutes(now, 5);
-      const startOfDay = new Date(now.setHours(0,0,0,0));
-      const startOfWeek = subDays(startOfDay, 7);
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        let total = 0, onlineNow = 0, activeToday = 0, activeThisWeek = 0, newThisMonth = 0;
+        const now = new Date();
+        const fiveMinsAgo = subMinutes(now, 5);
+        const startOfDay = new Date(new Date().setHours(0, 0, 0, 0));
+        const startOfWeek = subDays(startOfDay, 7);
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-      snapshot.forEach(doc => {
-        const data = doc.data();
-        fetchedUsers.push({ id: doc.id, ...data });
+        (fetchedUsers as any[]).forEach((data) => {
+          if (!data.isDeleted) {
+            total++;
+            const lastActive = data.lastActive?.toDate ? data.lastActive.toDate() : (typeof data.lastActive === 'number' ? new Date(data.lastActive) : null);
+            const createdAt = data.createdAt?.toDate ? data.createdAt.toDate() : (typeof data.createdAt === 'number' ? new Date(data.createdAt) : null);
 
-        // Only count active users in platform stats
-        if (!data.isDeleted) {
-          total++;
-          const lastActive = data.lastActive?.toDate ? data.lastActive.toDate() : (typeof data.lastActive === 'number' ? new Date(data.lastActive) : null);
-          const createdAt = data.createdAt?.toDate ? data.createdAt.toDate() : (typeof data.createdAt === 'number' ? new Date(data.createdAt) : null);
-
-          if (lastActive) {
-            if (lastActive >= fiveMinsAgo) onlineNow++;
-            if (lastActive >= startOfDay) activeToday++;
-            if (lastActive >= startOfWeek) activeThisWeek++;
+            if (lastActive) {
+              if (lastActive >= fiveMinsAgo) onlineNow++;
+              if (lastActive >= startOfDay) activeToday++;
+              if (lastActive >= startOfWeek) activeThisWeek++;
+            }
+            if (createdAt && createdAt >= startOfMonth) {
+              newThisMonth++;
+            }
           }
-          if (createdAt && createdAt >= startOfMonth) {
-            newThisMonth++;
-          }
-        }
-      });
+        });
 
-      setUserStats({ total, onlineNow, activeToday, activeThisWeek, newThisMonth });
-      setUsersList(fetchedUsers);
-    }, (err) => {
-      console.warn("Error listening to users", err);
-    });
+        setUserStats({ total, onlineNow, activeToday, activeThisWeek, newThisMonth });
+        setUsersList(fetchedUsers as any[]);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadDashboardData();
 
     return () => {
-      unsubscribe();
-      subUnsubscribe();
-      unsubFolders();
-      unsubUsers();
+      isMounted = false;
     };
-  }, [user]);
+  }, [user?.uid]);
 
   if (loading) {
     return <div className="p-10 text-center animate-pulse">Loading Platform Analytics...</div>;
@@ -350,12 +331,15 @@ Please log in and change your password immediately.
 
   const confirmDeleteUser = async () => {
     if (!userToDelete) return;
+    const deletedAt = Date.now();
     try {
       // Soft-delete to Trash Bin
       await setDoc(doc(db, 'users', userToDelete), {
         isDeleted: true,
-        deletedAt: Date.now()
+        deletedAt
       }, { merge: true });
+      invalidateCollectionCache('users_bounded');
+      setUsersList((prev) => prev.map((u) => (u.id === userToDelete ? { ...u, isDeleted: true, deletedAt } : u)));
       setUserToDelete(null);
     } catch (err) {
       console.error("Error moving user to trash", err);
@@ -369,6 +353,8 @@ Please log in and change your password immediately.
         isDeleted: false,
         deletedAt: null
       }, { merge: true });
+      invalidateCollectionCache('users_bounded');
+      setUsersList((prev) => prev.map((u) => (u.id === studentId ? { ...u, isDeleted: false, deletedAt: null } : u)));
     } catch (err) {
       console.error('Failed to restore student', err);
     }
@@ -380,6 +366,8 @@ Please log in and change your password immediately.
         isDeleted: false,
         deletedAt: null
       }, { merge: true });
+      invalidateCollectionCache('folders_bounded');
+      setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, isDeleted: false, deletedAt: null } : f)));
     } catch (err) {
       console.error('Failed to restore folder', err);
     }
@@ -388,6 +376,8 @@ Please log in and change your password immediately.
   const handlePermanentDeleteStudent = async (studentId: string) => {
     try {
       await deleteDoc(doc(db, 'users', studentId));
+      invalidateCollectionCache('users_bounded');
+      setUsersList((prev) => prev.filter((u) => u.id !== studentId));
     } catch (err) {
       console.error('Failed to permanently delete student', err);
     }
@@ -396,6 +386,8 @@ Please log in and change your password immediately.
   const handlePermanentDeleteFolder = async (folderId: string) => {
     try {
       await deleteDoc(doc(db, 'folders', folderId));
+      invalidateCollectionCache('folders_bounded');
+      setFolders((prev) => prev.filter((f) => f.id !== folderId));
     } catch (err) {
       console.error('Failed to permanently delete folder', err);
     }
@@ -409,6 +401,10 @@ Please log in and change your password immediately.
         ...deletedStudents.map(s => deleteDoc(doc(db, 'users', s.id))),
         ...deletedFolders.map(f => deleteDoc(doc(db, 'folders', f.id)))
       ]);
+      invalidateCollectionCache('users_bounded');
+      invalidateCollectionCache('folders_bounded');
+      setUsersList((prev) => prev.filter((u) => !u.isDeleted));
+      setFolders((prev) => prev.filter((f) => !f.isDeleted));
     } catch (err) {
       console.error('Failed to empty trash', err);
     }

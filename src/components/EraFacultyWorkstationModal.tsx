@@ -39,6 +39,8 @@ import {
   doc,
   setDoc,
   onSnapshot,
+  query,
+  limit,
   serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -298,7 +300,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
   // Firestore real-time listeners for faculty_tasks, faculty_approvals, faculty_gamification
   useEffect(() => {
     const unsubTasks = onSnapshot(
-      collection(db, 'faculty_tasks'),
+      query(collection(db, 'faculty_tasks'), limit(50)),
       (snap) => {
         if (snap.empty) return;
         const loaded: FacultyTaskItem[] = [];
@@ -315,7 +317,7 @@ export const EraFacultyWorkstationModal: React.FC<EraFacultyWorkstationModalProp
     );
 
     const unsubApprovals = onSnapshot(
-      collection(db, 'faculty_approvals'),
+      query(collection(db, 'faculty_approvals'), limit(50)),
       (snap) => {
         if (snap.empty) return;
         const loaded: FacultyApprovalLog[] = [];

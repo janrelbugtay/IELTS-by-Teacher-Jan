@@ -5,9 +5,13 @@ import {
   CheckCircle2, TrendingUp, Star, Calendar, BarChart3, ShieldCheck, Lock 
 } from 'lucide-react';
 import { Link } from 'react-router';
-import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { collection, onSnapshot } from 'firebase/firestore';
+import {
+  fetchCachedAssignments,
+  fetchCachedFolders,
+  fetchCachedSubmissions,
+  fetchCachedUsers
+} from '../lib/firestoreCache';
 
 interface CourseItem {
   id: string;
@@ -81,72 +85,37 @@ export function HomeLeaderboardDashboard({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // 1. LIVE FIRESTORE LISTENERS (Real-time updates without artificial limit)
+  // 1. BOUNDED CACHED FIRESTORE READS (reuses shared cache across navigations & minimizes daily read quota)
   useEffect(() => {
     let isMounted = true;
 
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
+    Promise.all([
+      fetchCachedUsers().catch((err) => {
+        console.warn('Users load warning:', err);
+        return [];
+      }),
+      fetchCachedFolders().catch((err) => {
+        console.warn('Folders load warning:', err);
+        return [];
+      }),
+      fetchCachedAssignments().catch((err) => {
+        console.warn('Assignments load warning:', err);
+        return [];
+      }),
+      fetchCachedSubmissions().catch((err) => {
+        console.warn('Submissions load warning:', err);
+        return [];
+      })
+    ]).then(([uList, fList, aList, sList]) => {
       if (!isMounted) return;
-      const list: any[] = [];
-      snapshot.forEach((docSnap) => {
-        list.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      setUsersList(list);
-    }, (err) => {
-      console.warn("Users live listener warning:", err);
-    });
-
-    const unsubFolders = onSnapshot(collection(db, 'folders'), (snapshot) => {
-      if (!isMounted) return;
-      const fList: any[] = [];
-      snapshot.forEach((docSnap) => {
-        fList.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      setFoldersList(fList);
-    }, (err) => {
-      console.warn("Folders live listener warning:", err);
-    });
-
-    const unsubAssignments = onSnapshot(collection(db, 'assignments'), (snapshot) => {
-      if (!isMounted) return;
-      const aList: any[] = [];
-      snapshot.forEach((docSnap) => {
-        aList.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      setAssignmentsList(aList);
-    }, (err) => {
-      console.warn("Assignments live listener warning:", err);
-    });
-
-    const unsubSubs = onSnapshot(collection(db, 'submissions'), (snapshot) => {
-      if (!isMounted) return;
-      const sList: any[] = [];
-      snapshot.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (d.isDeleted) return;
-        sList.push({
-          id: docSnap.id,
-          ...d,
-          createdAt: d.createdAt?.toMillis
-            ? d.createdAt.toMillis()
-            : typeof d.createdAt === 'number'
-            ? d.createdAt
-            : d.createdAt?.seconds
-            ? d.createdAt.seconds * 1000
-            : Date.now()
-        });
-      });
-      setSubmissions(sList);
-    }, (err) => {
-      console.warn("Submissions live listener warning:", err);
+      setUsersList(uList as any[]);
+      setFoldersList(fList as any[]);
+      setAssignmentsList(aList as any[]);
+      setSubmissions(sList as any[]);
     });
 
     return () => {
       isMounted = false;
-      unsubUsers();
-      unsubFolders();
-      unsubAssignments();
-      unsubSubs();
     };
   }, []);
 

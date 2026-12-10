@@ -1,12 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   CheckCircle2,
   Fish,
   GraduationCap,
   ShoppingBag,
-  Sparkles,
-  Store,
   X,
   XCircle
 } from 'lucide-react';
@@ -24,7 +21,6 @@ import {
 } from '../lib/hamsterSync';
 import type { EslCourseLevel, GameQuestion as GameQuestionItem } from '../types';
 import {
-  FISHING_ISLANDS,
   type FishingZoneId
 } from '../utils/eraverseIslands';
 
@@ -1399,8 +1395,6 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   onSellAllFish,
   onCastFishingPoleIn3D,
   onOpenEraShop,
-  activeFishingZone = 'beach',
-  onOpenPortModal,
   initialTab = 'quiz',
   canSellAtMarket = false,
   onGoToFishMarket
@@ -1419,27 +1413,28 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const isBagFull = realFishInBag.length >= bagTier.capacity;
 
   const [activeTab, setActiveTab] = useState<'quiz' | 'market'>(initialTab);
-  const [priceZoneTab, setPriceZoneTab] = useState<FishingZoneId>(activeFishingZone);
   const [communityQuestionsByCourse, setCommunityQuestionsByCourse] = useState<
     Record<string, GameQuestionItem[]>
   >({});
+  const autoAdvanceTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setPriceZoneTab(activeFishingZone);
     }
-  }, [activeFishingZone, initialTab, isOpen]);
-
-  const sellableFishCatalog = useMemo(
-    () =>
-      (ZONE_FISH_CATALOGS[priceZoneTab] || ZONE_FISH_CATALOGS.beach).filter(
-        (fish) => !fish.isTrash && fish.price > 0
-      ),
-    [priceZoneTab]
-  );
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
+    };
+  }, [initialTab, isOpen]);
 
   useEffect(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     setSelectedOption(null);
     setIsAnswerSubmitted(false);
     setQuestionIndex(0);
@@ -1564,27 +1559,31 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     setIsAnswerSubmitted(true);
 
     const chosen = displayedOptions[optIdx];
-    if (chosen?.isCorrect) {
+    const isCorrect = Boolean(chosen?.isCorrect);
+    if (isCorrect) {
       playGameSfx('correct');
       onUpdateBaitCount(baitCount + 1);
       onEarnDollars(0, 10, '+1 Bait 🪱');
     } else {
       playGameSfx('wrong');
     }
-  };
 
-  const handleNextQuestion = () => {
-    playGameSfx('tick');
-    setSelectedOption(null);
-    setIsAnswerSubmitted(false);
-    setQuestionIndex((prev) => prev + 1);
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+    }
+    // Automatically advance to the next question — no manual "Next Question" click needed
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      setSelectedOption(null);
+      setIsAnswerSubmitted(false);
+      setQuestionIndex((prev) => prev + 1);
+      autoAdvanceTimerRef.current = null;
+    }, isCorrect ? 650 : 950);
   };
 
   if (!isOpen) return null;
 
   const isChosenCorrect =
     isAnswerSubmitted && selectedOption !== null && displayedOptions[selectedOption]?.isCorrect;
-  const correctOptionText = displayedOptions.find((o) => o.isCorrect)?.text || '';
   const totalBasketDollars = realFishInBag.reduce((sum, item) => sum + Math.max(0, item.price), 0);
   const formattedDollars =
     eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`;
@@ -1593,22 +1592,20 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border-2 border-sky-200 overflow-hidden">
-        {/* Bright Ocean-Teal Header (No Course Selector Dropdown — Topic is Automatic) */}
+        {/* Clean Ocean-Teal Header */}
         <div className="bg-gradient-to-r from-sky-700 via-teal-700 to-cyan-700 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0 border-b border-cyan-300/30">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
               <Fish className="w-5 h-5 text-cyan-100" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight whitespace-nowrap">
-                  Fishing & Fish Bag
-                </h2>
-                <span className="inline-flex items-center gap-1 bg-white/15 border border-white/25 rounded-lg px-2 py-0.5 text-[11px] font-extrabold text-cyan-50 whitespace-nowrap">
-                  <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>{activeCourse}</span>
-                </span>
-              </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-base sm:text-lg font-black tracking-tight whitespace-nowrap">
+                Fishing
+              </h2>
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-cyan-100 whitespace-nowrap">
+                <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>{activeCourse}</span>
+              </span>
             </div>
           </div>
 
@@ -1623,7 +1620,6 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                   ? 'bg-amber-400 text-slate-950 border-amber-200'
                   : 'bg-white/15 text-white border-white/25'
               }`}
-              title={`${bagTier.name}: ${realFishInBag.length}/${bagTier.capacity} fish`}
             >
               <span>🎒</span>
               <span>
@@ -1646,68 +1642,44 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-4 sm:px-5 bg-sky-50/90 border-b border-sky-200/80 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-4 sm:gap-6">
-            <button
-              type="button"
-              onClick={() => setActiveTab('quiz')}
-              className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'quiz'
-                  ? 'border-teal-600 text-teal-800'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <span>🪱 Get Bait</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('market')}
-              className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                activeTab === 'market'
-                  ? 'border-teal-600 text-teal-800'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Store className="w-4 h-4" />
-              <span>Fish Bag & Market</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-black tabular-nums ${
-                  isBagFull
-                    ? 'bg-amber-400 text-slate-950'
-                    : realFishInBag.length > 0
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {realFishInBag.length}/{bagTier.capacity}
-              </span>
-            </button>
-          </div>
-
-          {activeTab === 'quiz' && (
-            <div className="text-[11px] font-extrabold text-teal-800 bg-teal-100/80 border border-teal-300/70 px-2.5 py-1 rounded-full whitespace-nowrap tabular-nums">
-              1 Question = +1 🪱 Bait
-            </div>
-          )}
+        <div className="px-4 sm:px-5 bg-sky-50/90 border-b border-sky-200/80 flex items-center gap-5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('quiz')}
+            className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              activeTab === 'quiz'
+                ? 'border-teal-600 text-teal-800'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>🪱 Get Bait</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('market')}
+            className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              activeTab === 'market'
+                ? 'border-teal-600 text-teal-800'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>🎒 Fish Bag ({realFishInBag.length}/{bagTier.capacity})</span>
+          </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <div className="p-4 sm:p-6 overflow-y-auto">
           {activeTab === 'quiz' ? (
             <>
               {currentQuestion && (
                 <div className="space-y-4">
-                  {/* Question Card Header & Prompt Box */}
-                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-black uppercase tracking-wider">
-                        <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
-                        <span>{activeCourse} Question #{questionIndex + 1}</span>
+                  {/* Clean Question Prompt Box */}
+                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-sky-700 mb-2">
+                      <span>
+                        {activeCourse} · Question #{questionIndex + 1}
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Reward: +1 Bait 🪱</span>
-                      </span>
+                      <span className="text-amber-700">+1 Bait 🪱</span>
                     </div>
 
                     <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
@@ -1715,7 +1687,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     </h3>
                   </div>
 
-                  {/* 2x2 Option Grid */}
+                  {/* 2x2 Option Grid (Auto-advances on click) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {displayedOptions.map((opt, idx) => {
                       const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
@@ -1762,19 +1734,19 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     })}
                   </div>
 
-                  {/* Quiz Footer Action Bar */}
-                  <div className="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-h-[28px] flex items-center">
+                  {/* Quiz Footer Action Bar (Automatic progression — no Next Question button) */}
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3 min-h-[42px]">
+                    <div className="flex items-center">
                       {isAnswerSubmitted &&
                         (isChosenCorrect ? (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-black text-xs sm:text-sm">
+                          <div className="inline-flex items-center gap-1.5 text-emerald-700 font-black text-xs sm:text-sm">
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                             <span>Correct! +1 🪱 Bait Added</span>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 font-bold text-xs sm:text-sm">
+                          <div className="inline-flex items-center gap-1.5 text-rose-700 font-bold text-xs sm:text-sm">
                             <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                            <span>Answer: {correctOptionText}</span>
+                            <span>Try the next one!</span>
                           </div>
                         ))}
                     </div>
@@ -1805,68 +1777,66 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                           <span>🎒 Bag Full — Sell Fish</span>
                         </button>
                       )}
-
-                      {isAnswerSubmitted && (
-                        <button
-                          type="button"
-                          onClick={handleNextQuestion}
-                          className="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-black text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
-                        >
-                          <span>Next Question</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      )}
                     </div>
                   </div>
                 </div>
               )}
             </>
           ) : (
-            <div className="space-y-5">
-              {/* Fish Bag Status Card & EraSHOP Bag Upgrade Banner */}
-              <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50 to-emerald-50/70 border-2 border-sky-200 p-4 shadow-xs">
+            /* Clean Fish Bag View — Shows only your Fish Bag and the caught fish inside it clearly */
+            <div className="space-y-4">
+              {/* Compact Fish Bag Header Bar */}
+              <div className="rounded-2xl bg-gradient-to-r from-sky-50 via-cyan-50 to-emerald-50/70 border-2 border-sky-200 p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <FishBagArtwork tierId={bagTier.tierId} className="w-12 h-12 shrink-0" />
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm sm:text-base font-black text-slate-900">
+                        <span className="text-base font-black text-slate-900">
                           {bagTier.name}
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-black tabular-nums ${
-                            isBagFull
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'bg-sky-600 text-white'
-                          }`}
-                        >
-                          {realFishInBag.length} / {bagTier.capacity} Fish
+                        <span className="text-xs font-black text-sky-700 tabular-nums">
+                          {realFishInBag.length} / {bagTier.capacity}
                         </span>
                       </div>
-                      <p className="text-xs font-bold text-slate-600 mt-0.5">
-                        {isBagFull
-                          ? 'Your Fish Bag is FULL! Sell your fish below to continue fishing.'
-                          : `Carrying ${realFishInBag.length} fish worth $${totalBasketDollars} Era Dollars.`}
-                      </p>
+                      <div className="text-xs font-bold text-emerald-700 mt-0.5">
+                        Total Value: ${totalBasketDollars}
+                      </div>
                     </div>
                   </div>
 
-                  {bagTier.nextUpgrade && onOpenEraShop && (
-                    <button
-                      type="button"
-                      onClick={onOpenEraShop}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>
-                        Upgrade to {bagTier.nextUpgrade.capacity} Fish (${bagTier.nextUpgrade.dollarPrice})
-                      </span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {bagTier.nextUpgrade && onOpenEraShop && (
+                      <button
+                        type="button"
+                        onClick={onOpenEraShop}
+                        className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>
+                          Upgrade ({bagTier.nextUpgrade.capacity} · ${bagTier.nextUpgrade.dollarPrice})
+                        </span>
+                      </button>
+                    )}
+
+                    {realFishInBag.length > 0 && onSellAllFish && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!canSellAtMarket && onGoToFishMarket) {
+                            onGoToFishMarket();
+                          }
+                          onSellAllFish();
+                        }}
+                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap shadow-sm"
+                      >
+                        💵 Sell All (+${totalBasketDollars})
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* Capacity Progress Bar */}
-                <div className="mt-3 h-2.5 w-full rounded-full bg-sky-200/80 overflow-hidden">
+                <div className="mt-3 h-2 w-full rounded-full bg-sky-200/80 overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
                       isBagFull
@@ -1878,189 +1848,70 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                 </div>
               </div>
 
-              {/* Caught Fish in Bag + Instant Sell Actions */}
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-600">
-                    Fish in Your Bag ({realFishInBag.length}/{bagTier.capacity})
-                  </span>
-
-                  {realFishInBag.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      {!canSellAtMarket && onGoToFishMarket && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onGoToFishMarket();
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-xs transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          📍 Teleport to Port Market
-                        </button>
-                      )}
-                      {onSellAllFish && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!canSellAtMarket && onGoToFishMarket) {
-                              onGoToFishMarket();
-                            }
-                            onSellAllFish();
-                          }}
-                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap shadow-md"
-                        >
-                          💵 Sell All Fish (+${totalBasketDollars})
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {realFishInBag.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {caughtFishBasket.map((fish, idx) => {
-                      if (fish.isTrash || fish.price <= 0) return null;
-                      return (
-                        <button
-                          key={`${fish.id}-${idx}`}
-                          type="button"
-                          onClick={() => {
-                            if (!canSellAtMarket && onGoToFishMarket) {
-                              onGoToFishMarket();
-                            }
-                            if (onSellFish) {
-                              onSellFish(idx);
-                            }
-                          }}
-                          className="p-3 rounded-2xl border-2 border-sky-200 hover:border-emerald-400 bg-gradient-to-r from-sky-50/80 via-white to-emerald-50/50 hover:from-emerald-50 hover:to-teal-50 flex items-center justify-between gap-2.5 transition-all cursor-pointer shadow-xs hover:shadow-md group"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-12 h-12 rounded-xl bg-sky-100/90 border border-sky-200 flex items-center justify-center shrink-0">
-                              <FishSpeciesArtwork fish={fish} size="md" />
-                            </div>
-                            <div className="text-left min-w-0">
-                              <div className="text-xs sm:text-sm font-black text-slate-900 truncate">
-                                {fish.name}
-                              </div>
-                              <div className="text-[11px] font-bold text-sky-700">
-                                {fish.rarity} · Tap to Sell
-                              </div>
-                            </div>
-                          </div>
-
-                          <span className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 group-hover:from-emerald-500 group-hover:to-teal-500 text-white font-black text-xs sm:text-sm shrink-0 tabular-nums shadow-xs">
-                            +${fish.price}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/50 px-4 py-6 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-black text-slate-800">
-                        Your Fish Bag is Empty (0/{bagTier.capacity})
-                      </div>
-                      <div className="text-xs font-semibold text-slate-500 mt-0.5">
-                        Catch fish at the Beach ($1) or sail to the Islands (up to $100) to fill your bag!
-                      </div>
-                    </div>
-                    {baitCount > 0 ? (
+              {/* Caught Fish Grid Inside the Bag */}
+              {realFishInBag.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {caughtFishBasket.map((fish, idx) => {
+                    if (fish.isTrash || fish.price <= 0) return null;
+                    return (
                       <button
+                        key={`${fish.id}-${idx}`}
                         type="button"
                         onClick={() => {
-                          onClose();
-                          if (onCastFishingPoleIn3D) {
-                            onCastFishingPoleIn3D();
+                          if (!canSellAtMarket && onGoToFishMarket) {
+                            onGoToFishMarket();
+                          }
+                          if (onSellFish) {
+                            onSellFish(idx);
                           }
                         }}
-                        className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer whitespace-nowrap shadow-xs"
+                        className="p-3.5 rounded-2xl border-2 border-sky-200 hover:border-emerald-400 bg-gradient-to-b from-sky-50/90 via-white to-emerald-50/40 hover:from-emerald-50/80 hover:to-teal-50/60 flex flex-col items-center text-center gap-2 transition-all cursor-pointer shadow-xs hover:shadow-md group"
                       >
-                        🎣 Cast ({baitCount} 🪱)
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('quiz')}
-                        className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs cursor-pointer whitespace-nowrap shadow-xs"
-                      >
-                        🪱 Get Bait
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                        <div className="w-20 h-20 rounded-2xl bg-sky-100/80 border border-sky-200/80 flex items-center justify-center shrink-0">
+                          <FishSpeciesArtwork fish={fish} size="lg" />
+                        </div>
 
-              {/* Zone Fish Species & Price Guide with Custom Illustrations */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-600">
-                    Fish Species & Market Values
-                  </span>
-                  {onOpenPortModal && (
+                        <div className="text-xs sm:text-sm font-black text-slate-900 leading-tight">
+                          {fish.name}
+                        </div>
+
+                        <span className="mt-auto px-3 py-1 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 group-hover:from-emerald-500 group-hover:to-teal-500 text-white font-black text-xs sm:text-sm tabular-nums shadow-2xs">
+                          Sell +${fish.price}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/40 px-4 py-8 flex flex-col items-center justify-center text-center gap-3">
+                  <FishBagArtwork tierId={bagTier.tierId} className="w-16 h-16 opacity-85" />
+                  <div className="text-sm font-black text-slate-700">
+                    No fish in your bag yet ({realFishInBag.length}/{bagTier.capacity})
+                  </div>
+                  {baitCount > 0 ? (
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
-                        onOpenPortModal();
+                        if (onCastFishingPoleIn3D) {
+                          onCastFishingPoleIn3D();
+                        }
                       }}
-                      className="text-xs font-extrabold text-sky-700 hover:text-sky-600 cursor-pointer whitespace-nowrap"
+                      className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm cursor-pointer whitespace-nowrap shadow-xs"
                     >
-                      ⛵ Sail to Islands →
+                      🎣 Cast ({baitCount} 🪱)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('quiz')}
+                      className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs sm:text-sm cursor-pointer whitespace-nowrap shadow-xs"
+                    >
+                      🪱 Get Bait
                     </button>
                   )}
                 </div>
-
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {[
-                    { id: 'beach' as FishingZoneId, label: 'Beach ($1)' },
-                    ...FISHING_ISLANDS.map((isl) => ({
-                      id: isl.id as FishingZoneId,
-                      label: `${isl.name} (up to $${isl.maxFishPrice})`
-                    }))
-                  ].map((z) => (
-                    <button
-                      key={z.id}
-                      type="button"
-                      onClick={() => setPriceZoneTab(z.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
-                        priceZoneTab === z.id
-                          ? 'bg-sky-700 text-white border-sky-700 shadow-xs'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-sky-300'
-                      }`}
-                    >
-                      {z.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {sellableFishCatalog.map((fish) => (
-                    <div
-                      key={fish.id}
-                      className="p-2.5 rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/70 via-white to-cyan-50/50 flex items-center justify-between gap-2 shadow-2xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-sky-100/80 border border-sky-200/80 flex items-center justify-center shrink-0">
-                          <FishSpeciesArtwork fish={fish} size="sm" className="w-8 h-8" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-black text-slate-800 truncate">
-                            {fish.name}
-                          </div>
-                          <div className="text-[10px] font-bold text-slate-500">
-                            {fish.rarity}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="px-2 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-xs font-black text-emerald-800 tabular-nums shrink-0">
-                        ${fish.price}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
           )}
         </div>

@@ -181,18 +181,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Update activity periodically while logged in
+  // Update activity periodically while logged in (every 5 minutes when tab is visible)
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         await setDoc(doc(db, 'users', user.uid), {
           lastActive: serverTimestamp()
         }, { merge: true });
       } catch (e) { }
-    }, 60000); // once a minute
+    }, 5 * 60000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, [user?.uid]);
 
   const signIn = async () => {
     try {
