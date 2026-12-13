@@ -222,8 +222,21 @@ export function HomeLeaderboardDashboard({
         return false;
       }
 
-      const normCourse = activeCourse === 'Starters' ? 'Starter' : activeCourse;
-      return u.course === normCourse || u.course === activeCourse;
+      const normCourse = (activeCourse === 'Starters' ? 'Starter' : activeCourse).trim().toLowerCase();
+      const courseFolderIds = new Set(
+        foldersList
+          .filter((f) => !f.isDeleted && (f.course || '').trim().toLowerCase() === normCourse)
+          .map((f) => f.id)
+      );
+      if (u.folderId && courseFolderIds.has(u.folderId)) return true;
+      const uCourseLower = (u.course || '').trim().toLowerCase();
+      return (
+        uCourseLower === normCourse ||
+        uCourseLower === activeCourse.trim().toLowerCase() ||
+        (normCourse === 'starter' && uCourseLower === 'starters') ||
+        (normCourse === 'flyers' && uCourseLower === 'flyer') ||
+        (normCourse === 'movers' && uCourseLower === 'mover')
+      );
     });
 
     // Exact Dashboard.tsx Overall Band calculation per student

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, FolderPlus, Folder, AlertCircle } from 'lucide-react';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { invalidateCollectionCache } from '../lib/firestoreCache';
 import { CourseFolder } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -27,7 +28,7 @@ export function CreateFolderModal({
   const [error, setError] = useState('');
 
   // Course folders available for nesting (excluding deleted)
-  const courseFolders = availableFolders.filter((f) => f.course === course && !f.isDeleted);
+  const courseFolders = availableFolders.filter((f) => (f.course || '').trim().toLowerCase() === course.trim().toLowerCase() && !f.isDeleted);
 
   const getFolderDepth = (folder: CourseFolder, visited = new Set<string>()): number => {
     if (!folder.parentId || visited.has(folder.id)) return 0;
@@ -62,6 +63,7 @@ export function CreateFolderModal({
       };
 
       await setDoc(folderRef, newFolder);
+      invalidateCollectionCache('folders_bounded');
       onCreated(newFolder);
       onClose();
     } catch (err: any) {

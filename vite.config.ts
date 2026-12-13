@@ -15,6 +15,8 @@ export default defineConfig(() => {
     optimizeDeps: {
       include: [
         'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
         'react-dom',
         'react-dom/client',
         'react-router',
@@ -23,7 +25,13 @@ export default defineConfig(() => {
         'firebase/firestore',
         'lucide-react',
         'date-fns',
+        'motion/react',
         'three',
+        'three/addons/environments/RoomEnvironment.js',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/environments/RoomEnvironment.js',
+        'three/examples/jsm/loaders/GLTFLoader.js',
+        'three/examples/jsm/utils/SkeletonUtils.js',
       ],
     },
     server: {

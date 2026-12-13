@@ -17,8 +17,9 @@ import {
   QrCode
 } from 'lucide-react';
 import { Link } from 'react-router';
-import { doc, deleteDoc, updateDoc, setDoc } from 'firebase/firestore';
+import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { invalidateCollectionCache } from '../lib/firestoreCache';
 import { CourseFolder } from '../types';
 
 interface CourseFolderModalProps {
@@ -31,6 +32,9 @@ interface CourseFolderModalProps {
   onOpenMoveStudent: (student: any) => void;
   onGenerateCredentials: (u: any) => void;
   onOpenParentAccess?: (u: any) => void;
+  onStudentDeleted?: (studentId: string) => void;
+  onFolderDeleted?: (folderId: string) => void;
+  onFolderRenamed?: (folderId: string, newName: string) => void;
 }
 
 export function CourseFolderModal({
@@ -42,11 +46,15 @@ export function CourseFolderModal({
   onOpenCreateStudent,
   onOpenMoveStudent,
   onGenerateCredentials,
-  onOpenParentAccess
+  onOpenParentAccess,
+  onStudentDeleted,
+  onFolderDeleted,
+  onFolderRenamed
 }: CourseFolderModalProps) {
   // Navigation stack: current active folder inside this course (null = course root)
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-  const [viewAllStudents, setViewAllStudents] = useState(false);
+  // Default to true at course root so opening a course card (like Flyers) immediately lists all enrolled students
+  const [viewAllStudents, setViewAllStudents] = useState(true);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [editFolderName, setEditFolderName] = useState('');
   
@@ -59,10 +67,30 @@ export function CourseFolderModal({
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [localDeletedIds, setLocalDeletedIds] = useState<string[]>([]);
 
+  const normCourse = courseName.trim().toLowerCase();
   // Folders belonging to this course (excluding deleted and locally deleted)
-  const courseFolders = allFolders.filter((f) => f.course === courseName && !f.isDeleted && !localDeletedIds.includes(f.id));
+  const courseFolders = allFolders.filter(
+    (f) => (f.course || '').trim().toLowerCase() === normCourse && !f.isDeleted && !localDeletedIds.includes(f.id)
+  );
   const activeCourseUsers = courseUsers.filter((u) => !u.isDeleted && !localDeletedIds.includes(u.id));
   const currentFolder = currentFolderId ? courseFolders.find((f) => f.id === currentFolderId) || null : null;
+
+  // Resiliently resolve which active folder in this course a student belongs to:
+  // 1. Direct folderId match in courseFolders
+  // 2. Fallback to case-insensitive folderName match in courseFolders
+  // 3. Otherwise null (Main / Root folder) so orphaned folderIds never hide students
+  const resolveStudentFolder = (u: any): CourseFolder | null => {
+    if (u.folderId) {
+      const byId = courseFolders.find((f) => f.id === u.folderId);
+      if (byId) return byId;
+    }
+    const rawName = (u.folderName || '').trim().toLowerCase();
+    if (rawName) {
+      const byName = courseFolders.find((f) => (f.name || '').trim().toLowerCase() === rawName);
+      if (byName) return byName;
+    }
+    return null;
+  };
 
   // Build breadcrumbs path with cycle safeguard
   const breadcrumbs: { id: string | null; name: string }[] = [{ id: null, name: `${courseName} Root` }];
@@ -85,13 +113,12 @@ export function CourseFolderModal({
   // Child subfolders at current level
   const childFolders = courseFolders.filter((f) => {
     if (currentFolderId === null) {
-      return !f.parentId;
+      return !f.parentId || !courseFolders.some((parent) => parent.id === f.parentId);
     }
     return f.parentId === currentFolderId;
   });
 
-  // Calculate student count for a folder (including nested subfolders)
-  const getFolderStudentCount = (folderId: string): number => {
+  const getDescendantFolderIds = (folderId: string): string[] => {
     const getDescendants = (id: string, visited = new Set<string>()): string[] => {
       if (visited.has(id)) return [];
       visited.add(id);
@@ -99,27 +126,38 @@ export function CourseFolderModal({
       const childIds = children.map((c) => c.id);
       return [...childIds, ...childIds.flatMap((cId) => getDescendants(cId, visited))];
     };
-    const allRelevantFolderIds = [folderId, ...getDescendants(folderId)];
-    return activeCourseUsers.filter((u) => allRelevantFolderIds.includes(u.folderId)).length;
+    return [folderId, ...getDescendants(folderId)];
   };
 
-  // Direct students in the current view
+  // Calculate student count for a folder (including nested subfolders and folderName matches)
+  const getFolderStudentCount = (folderId: string): number => {
+    const allRelevantFolderIds = new Set(getDescendantFolderIds(folderId));
+    return activeCourseUsers.filter((u) => {
+      const resolved = resolveStudentFolder(u);
+      return resolved ? allRelevantFolderIds.has(resolved.id) : false;
+    }).length;
+  };
+
+  // Students in the current view
   const displayedStudents = activeCourseUsers.filter((u) => {
-    if (viewAllStudents && currentFolderId === null) {
-      return true;
-    }
+    const resolved = resolveStudentFolder(u);
     if (currentFolderId === null) {
-      return !u.folderId;
+      if (viewAllStudents) return true;
+      return resolved === null;
     }
-    return u.folderId === currentFolderId;
+    const relevantIds = new Set(getDescendantFolderIds(currentFolderId));
+    return resolved ? relevantIds.has(resolved.id) : false;
   });
 
   const handleSaveRename = async (folderId: string) => {
-    if (!editFolderName.trim()) return;
+    const trimmed = editFolderName.trim();
+    if (!trimmed) return;
     try {
       await updateDoc(doc(db, 'folders', folderId), {
-        name: editFolderName.trim()
+        name: trimmed
       });
+      invalidateCollectionCache('folders_bounded');
+      onFolderRenamed?.(folderId, trimmed);
       setEditingFolderId(null);
     } catch (err) {
       console.error('Failed to rename folder', err);
@@ -157,6 +195,8 @@ export function CourseFolderModal({
           isDeleted: true,
           deletedAt: Date.now()
         }, { merge: true });
+        invalidateCollectionCache('folders_bounded');
+        onFolderDeleted?.(folderId);
 
         if (currentFolderId === folderId) {
           setCurrentFolderId(itemToDelete.item.parentId || null);
@@ -171,6 +211,8 @@ export function CourseFolderModal({
           isDeleted: true,
           deletedAt: Date.now()
         }, { merge: true });
+        invalidateCollectionCache('users_bounded');
+        onStudentDeleted?.(studentId);
       }
       setItemToDelete(null);
     } catch (err) {
@@ -478,7 +520,15 @@ export function CourseFolderModal({
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {displayedStudents.map((u) => {
                       const studentName = u.firstName || u.name?.split(' ')[0] || u.displayName || 'Unknown';
-                      const viewUrl = u.course === 'PET' ? `/pet/dashboard?userId=${u.uid || u.id}` : `/ielts/dashboard?userId=${u.uid || u.id}`;
+                      const uCourseUpper = (u.course || courseName || '').trim().toUpperCase();
+                      const viewUrl =
+                        uCourseUpper === 'PET'
+                          ? `/pet/dashboard?userId=${u.uid || u.id}`
+                          : uCourseUpper === 'KET'
+                          ? `/ket/dashboard?userId=${u.uid || u.id}`
+                          : `/ielts/dashboard?userId=${u.uid || u.id}`;
+                      const resolvedFolder = resolveStudentFolder(u);
+                      const folderLabel = resolvedFolder?.name || u.folderName || `${courseName} Main Folder`;
 
                       return (
                         <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
@@ -500,13 +550,17 @@ export function CourseFolderModal({
                                 </div>
                               )}
                               <div>
-                                <div className="font-bold text-slate-900 leading-snug group-hover/student:text-[#1E4DB7] group-hover/student:underline transition-colors flex items-center gap-1.5">
+                                <div className="font-bold text-slate-900 leading-snug group-hover/student:text-[#1E4DB7] group-hover/student:underline transition-colors flex items-center gap-1.5 flex-wrap">
                                   <span>{studentName}</span>
                                   {u.nickname && (
                                     <span className="text-blue-600 italic font-normal text-xs no-underline">
                                       "{u.nickname}"
                                     </span>
                                   )}
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold no-underline">
+                                    <Folder className="w-2.5 h-2.5 text-blue-500" />
+                                    {folderLabel}
+                                  </span>
                                 </div>
                                 <div className="text-xs text-slate-500 font-medium group-hover/student:text-slate-600">
                                   {u.email || u.studentId || u.username || 'No email'}

@@ -39,6 +39,7 @@ interface SportsSideActionsHudProps {
   aiFootballGoals: number;
   footballShotPower?: number;
   footballStreak?: number;
+  footballPossessor?: 'none' | 'player' | 'messi' | 'ronaldo';
   pickleballScore: number;
   aiPickleballScore: number;
   zoomSliderValue: number;
@@ -48,6 +49,7 @@ interface SportsSideActionsHudProps {
   onKick: () => void;
   onKickChargeStart?: () => void;
   onKickChargeRelease?: () => void;
+  onFootballPass?: () => void;
   onResetFootball?: () => void;
   onHit: () => void;
   onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
@@ -62,6 +64,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   aiFootballGoals,
   footballShotPower = 0,
   footballStreak = 0,
+  footballPossessor = 'none',
   pickleballScore,
   aiPickleballScore,
   zoomSliderValue,
@@ -71,6 +74,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onKick,
   onKickChargeStart,
   onKickChargeRelease,
+  onFootballPass,
   onResetFootball,
   onHit,
   onTriggerEmote,
@@ -82,32 +86,57 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
       {!hideScoreboard && (inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
-        <div className="absolute top-14 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(94vw,26rem)]">
+        <div className="absolute top-14 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(95vw,29rem)]">
           {inSportsZone === 'football' ? (
-            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-2.5 py-1.5 sm:px-5 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-                <div className="text-center shrink-0 min-w-[42px]">
-                  <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">YOU</div>
-                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none">{footballGoals}</div>
+            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 sm:gap-3">
+                <div className="text-center shrink-0 min-w-[60px]">
+                  <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-sky-300 leading-tight">
+                    YOU + MESSI
+                  </div>
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                    {footballGoals}
+                  </div>
                 </div>
-                <div className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-center min-w-0 flex-1">
-                  <div className="flex items-center justify-center gap-1.5">
+                <div className="px-2 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-center min-w-0 flex-1">
+                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
                     <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
-                      FOOTBALL PITCH
+                      FOOTBALL ARENA
                     </span>
+                    {footballPossessor !== 'none' && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider border ${
+                          footballPossessor === 'ronaldo'
+                            ? 'bg-amber-500/25 border-amber-300/70 text-amber-200'
+                            : footballPossessor === 'messi'
+                            ? 'bg-sky-500/25 border-sky-300/70 text-sky-200'
+                            : 'bg-emerald-500/25 border-emerald-300/70 text-emerald-200'
+                        }`}
+                      >
+                        {footballPossessor === 'player'
+                          ? 'BALL: YOU'
+                          : footballPossessor === 'messi'
+                          ? 'BALL: MESSI'
+                          : 'BALL: CR7'}
+                      </span>
+                    )}
                     {footballStreak >= 2 && (
                       <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/60 text-[9px] font-black text-amber-300">
                         {footballStreak}x
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-slate-200 font-bold truncate">
-                    Run to Dribble • Hold [F] Shoot • [G] Lob
+                  <div className="text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
+                    Hold [F] Shoot/Curve • [Q] Pass/Call Messi • [G] Lob
                   </div>
                 </div>
-                <div className="text-center shrink-0 min-w-[42px]">
-                  <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-amber-300">AI</div>
-                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none">{aiFootballGoals}</div>
+                <div className="text-center shrink-0 min-w-[54px]">
+                  <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 leading-tight">
+                    RONALDO
+                  </div>
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                    {aiFootballGoals}
+                  </div>
                 </div>
                 {onResetFootball && (
                   <button
@@ -122,11 +151,20 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               </div>
               {footballShotPower > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">SHOT POWER</span>
-                  <div className="h-2 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/10">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">
+                    {footballShotPower >= 76 && footballShotPower <= 92 ? 'TIMED SHOT!' : 'SHOT POWER'}
+                  </span>
+                  <div className="relative h-2.5 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/15">
+                    {/* Golden Timed-Finish Sweet Spot Marker (76%–92%) */}
+                    <div
+                      className="absolute top-0 bottom-0 bg-yellow-300/30 border-x border-yellow-300/80 z-10 pointer-events-none"
+                      style={{ left: '76%', width: '16%' }}
+                    />
                     <div
                       className={`h-full transition-[width] duration-75 ${
-                        footballShotPower > 78
+                        footballShotPower >= 76 && footballShotPower <= 92
+                          ? 'bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400'
+                          : footballShotPower > 92
                           ? 'bg-gradient-to-r from-amber-400 to-rose-500'
                           : footballShotPower > 42
                           ? 'bg-gradient-to-r from-emerald-400 to-amber-400'
@@ -279,22 +317,48 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               <path d="M14.5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 8.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.4.6 1.5 1.3l.8 4.2 3.7 1.8c.7.4 1 1.2.6 1.9-.4.7-1.2 1-1.9.6l-4.5-2.2-.7 5.4c-.1.8-.8 1.3-1.6 1.2-.8-.1-1.3-.8-1.2-1.6l.8-6.1-1.5-1.5V8.5ZM5.5 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
             </svg>
             <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
-              {footballShotPower > 0 ? `${Math.round(footballShotPower)}%` : 'KICK'}
+              {footballShotPower > 0
+                ? `${Math.round(footballShotPower)}%`
+                : inSportsZone === 'football' && footballPossessor === 'ronaldo'
+                ? 'TACKLE'
+                : inSportsZone === 'football'
+                ? 'SHOOT'
+                : 'KICK'}
             </span>
           </button>
 
-          {/* JUMP BUTTON (SPACE) */}
-          <button
-            type="button"
-            onClick={onJump}
-            title="Jump / Header (Key: Space)"
-            className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
-          >
-            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
-              <path d="M12 2a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 2Zm-4.5 6.2 3.2-1.2h2.8l3.5 2.2c.6.4.8 1.2.4 1.8-.4.6-1.2.8-1.8.4l-2.1-1.3-.6 3.4 3.4 3.2c.6.5.6 1.4.1 2-.5.6-1.4.6-2 .1l-3.2-3-2 4.2c-.3.7-1.1 1-1.8.7-.7-.3-1-1.1-.7-1.8l2.5-5.3.4-2.8-1.4.5c-.7.3-1.5-.1-1.7-.8-.3-.7.1-1.5.8-1.7Z" />
-            </svg>
-            <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">JUMP</span>
-          </button>
+          {/* PASS / CALL MESSI BUTTON (Q) when on Football Pitch, else JUMP */}
+          {inSportsZone === 'football' && onFootballPass ? (
+            <button
+              type="button"
+              onClick={onFootballPass}
+              title={
+                footballPossessor === 'messi'
+                  ? 'Call for Through-Ball from Messi GOAT (Key: Q)'
+                  : 'Pass to Messi GOAT for 1-2 Play (Key: Q)'
+              }
+              className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-sky-950/95 border-2 border-sky-400 text-sky-300 ring-2 sm:ring-4 ring-sky-400/35 hover:border-sky-200 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+            >
+              <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+                <path d="M4 12a1 1 0 0 1 1-1h11.59l-3.3-3.29a1 1 0 1 1 1.42-1.42l5 5a1 1 0 0 1 0 1.42l-5 5a1 1 0 1 1-1.42-1.42L16.59 13H5a1 1 0 0 1-1-1Z" />
+              </svg>
+              <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+                {footballPossessor === 'messi' ? 'CALL' : 'PASS'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onJump}
+              title="Jump / Header (Key: Space)"
+              className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+            >
+              <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+                <path d="M12 2a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 2Zm-4.5 6.2 3.2-1.2h2.8l3.5 2.2c.6.4.8 1.2.4 1.8-.4.6-1.2.8-1.8.4l-2.1-1.3-.6 3.4 3.4 3.2c.6.5.6 1.4.1 2-.5.6-1.4.6-2 .1l-3.2-3-2 4.2c-.3.7-1.1 1-1.8.7-.7-.3-1-1.1-.7-1.8l2.5-5.3.4-2.8-1.4.5c-.7.3-1.5-.1-1.7-.8-.3-.7.1-1.5.8-1.7Z" />
+              </svg>
+              <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">JUMP</span>
+            </button>
+          )}
 
           {/* HIT / SWING / LOB PASS BUTTON (G) */}
           <button

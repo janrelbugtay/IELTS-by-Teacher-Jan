@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, FolderInput, Folder, Shield, AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { invalidateCollectionCache } from '../lib/firestoreCache';
 import { CourseFolder } from '../types';
 
 interface MoveStudentModalProps {
@@ -31,7 +32,7 @@ export function MoveStudentModal({ student, students, folders, onClose, onMoved 
   const [error, setError] = useState('');
 
   // Filter active folders available for the selected course (exclude deleted folders)
-  const courseFolders = folders.filter((f) => f.course === selectedCourse && !f.isDeleted);
+  const courseFolders = folders.filter((f) => (f.course || '').trim().toLowerCase() === selectedCourse.trim().toLowerCase() && !f.isDeleted);
 
   // Helper to build hierarchy display (parent -> child)
   const getFolderDisplayName = (folder: CourseFolder, visited = new Set<string>()): string => {
@@ -88,6 +89,7 @@ export function MoveStudentModal({ student, students, folders, onClose, onMoved 
         )
       );
 
+      invalidateCollectionCache('users_bounded');
       onMoved(studentIds, selectedCourse, targetFolderId, targetFolderName);
       onClose();
     } catch (err: any) {

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { buildRealisticCharacter3D } from './realisticCharacterBuilder';
 import { createSpeechBubbleSprite } from './eraverseFeatures';
+import {
+  createCustomizedGlbAvatar,
+  type GlbAnimState,
+  type GlbAvatarController
+} from './eraverseGlbCharacters';
 import { PetSpeciesId } from './eraverseQuestsAndLife';
 import {
   buildCompanionPet3D,
@@ -58,6 +63,7 @@ interface RemotePeerSceneEntry {
   state: RemotePeerState;
   root: THREE.Group;
   rig: ReturnType<typeof buildRealisticCharacter3D>;
+  glb: GlbAvatarController;
   defaultHipsY: number;
   petRig: CompanionPetRig | null;
   petSpecies: PetSpeciesId | null;
@@ -243,7 +249,7 @@ export class RemotePeerSceneManager {
       const rig = buildRealisticCharacter3D({
         name: peer.name,
         cohort: peer.cohort || 'Student',
-        gender: peer.avatar?.gender || 'male',
+        gender: peer.avatar?.gender || undefined,
         shirtColor: peer.avatar?.shirtColor || '#2563EB',
         skinTone: peer.avatar?.skinTone || '#F5CBA7',
         hairColor: peer.avatar?.hairColor || '#1E293B',
@@ -256,6 +262,29 @@ export class RemotePeerSceneManager {
         vehicleType: peer.avatar?.vehicleType,
         showNameplate: true
       });
+      rig.hipsGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) obj.visible = false;
+      });
+      const glb = createCustomizedGlbAvatar(
+        {
+          id: peer.userId || peer.peerId,
+          name: peer.name,
+          cohort: peer.cohort,
+          gender: peer.avatar?.gender,
+          shirtColor: peer.avatar?.shirtColor,
+          skinTone: peer.avatar?.skinTone,
+          hairColor: peer.avatar?.hairColor,
+          accessoryType: peer.avatar?.accessory,
+          pantsColor: peer.avatar?.pantsColor,
+          bodyType: peer.avatar?.bodyType,
+          vehicleType: peer.avatar?.vehicleType
+        },
+        {
+          targetHeight: 2.24,
+          priority: 'high'
+        }
+      );
+      rig.root.add(glb.container);
       const defaultHipsY = rig.hipsGroup.position.y;
       rig.root.position.set(peer.x, peer.y, peer.z);
       rig.root.rotation.y = peer.rotY;
@@ -272,6 +301,7 @@ export class RemotePeerSceneManager {
         state: peer,
         root: rig.root,
         rig,
+        glb,
         defaultHipsY,
         petRig,
         petSpecies: peer.pet || null,
@@ -307,6 +337,7 @@ export class RemotePeerSceneManager {
   public removePeer(peerId: string) {
     const entry = this.entries.get(peerId);
     if (!entry) return;
+    entry.glb.dispose();
     this.scene.remove(entry.root);
     if (entry.petRig) {
       this.scene.remove(entry.petRig.root);
@@ -423,6 +454,29 @@ export class RemotePeerSceneManager {
           entry.rig.rightArmGroup.rotation.x = THREE.MathUtils.damp(entry.rig.rightArmGroup.rotation.x, 0, 10, dt);
         }
       }
+      const peerOnVehicle =
+        !isPeerInBeachOrBoatZone &&
+        Boolean(entry.state.avatar?.vehicleType) &&
+        entry.state.avatar?.vehicleType !== 'none';
+      const peerGlbState: GlbAnimState = isSeatedPose
+        ? 'sit'
+        : entry.state.emote === 'dance'
+        ? 'dance'
+        : entry.state.emote === 'cheer'
+        ? 'cheer'
+        : entry.state.emote === 'wave' || entry.state.emote === 'highfive'
+        ? 'wave'
+        : peerOnVehicle
+        ? 'idle'
+        : isMoving
+        ? entry.state.sprinting
+          ? 'run'
+          : 'walk'
+        : 'idle';
+      const peerMoveSpeed = isMoving ? (entry.state.sprinting ? 11.5 : 5.4) : 0;
+      entry.glb.setAnimState(peerGlbState, false, peerMoveSpeed);
+      entry.glb.container.position.y = isSeatedPose ? -0.04 : peerOnVehicle ? 0.24 : 0;
+      entry.glb.update(dt);
 
       if (entry.speechTimer > 0) {
         entry.speechTimer -= dt;

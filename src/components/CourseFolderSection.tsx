@@ -15,6 +15,9 @@ interface CourseFolderSectionProps {
   onGenerateCredentials: (u: any) => void;
   onOpenCreateFolder: (courseName: string, parentFolder?: CourseFolder | null) => void;
   onOpenParentAccess?: (u: any) => void;
+  onStudentDeleted?: (studentId: string) => void;
+  onFolderDeleted?: (folderId: string) => void;
+  onFolderRenamed?: (folderId: string, newName: string) => void;
 }
 
 const COURSE_THEMES: Record<string, {
@@ -125,10 +128,14 @@ export function CourseFolderSection({
   onOpenMoveStudent,
   onGenerateCredentials,
   onOpenCreateFolder,
-  onOpenParentAccess
+  onOpenParentAccess,
+  onStudentDeleted,
+  onFolderDeleted,
+  onFolderRenamed
 }: CourseFolderSectionProps) {
   // Count custom folders for this course (excluding deleted)
-  const courseFolders = allFolders.filter((f) => f.course === courseName && !f.isDeleted);
+  const normCourse = courseName.trim().toLowerCase();
+  const courseFolders = allFolders.filter((f) => (f.course || '').trim().toLowerCase() === normCourse && !f.isDeleted);
   const isIelts = courseName === 'IELTS';
 
   const theme = COURSE_THEMES[courseName] || COURSE_THEMES['IELTS'];
@@ -219,6 +226,9 @@ export function CourseFolderSection({
           onOpenMoveStudent={onOpenMoveStudent}
           onGenerateCredentials={onGenerateCredentials}
           onOpenParentAccess={onOpenParentAccess}
+          onStudentDeleted={onStudentDeleted}
+          onFolderDeleted={onFolderDeleted}
+          onFolderRenamed={onFolderRenamed}
         />
       )}
     </>

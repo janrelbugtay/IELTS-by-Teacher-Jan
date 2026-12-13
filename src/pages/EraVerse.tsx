@@ -23,6 +23,18 @@ import {
 } from '../services/eraWalletService';
 import { buildRealisticCharacter3D } from '../utils/realisticCharacterBuilder';
 import {
+  createCustomizedGlbAvatar,
+  preloadStudentGlbTemplates,
+  type GlbAnimState,
+  type GlbAvatarController
+} from '../utils/eraverseGlbCharacters';
+import {
+  createFootballArenaStars,
+  createBallPowerTrail,
+  createCurveAimPreview,
+  type FootballStarActor
+} from '../utils/eraverseFootballArena';
+import {
   Headphones,
   BookOpen,
   PenTool,
@@ -1929,6 +1941,7 @@ export function EraVerse() {
     triggerKick: () => void;
     startKickCharge: () => void;
     releaseKickCharge: () => void;
+    triggerFootballPass: () => void;
     resetFootballMatch: () => void;
     triggerHit: () => void;
     toggleCrouch: () => void;
@@ -1978,6 +1991,7 @@ export function EraVerse() {
   const [aiFootballGoals, setAiFootballGoals] = useState<number>(0);
   const [footballShotPower, setFootballShotPower] = useState<number>(0);
   const [footballStreak, setFootballStreak] = useState<number>(0);
+  const [footballPossessor, setFootballPossessor] = useState<'none' | 'player' | 'messi' | 'ronaldo'>('none');
   const [pickleballScore, setPickleballScore] = useState<number>(0);
   const [aiPickleballScore, setAiPickleballScore] = useState<number>(0);
   const [inSportsZone, setInSportsZone] = useState<'none' | 'football' | 'tennis' | 'pickleball' | 'playground'>('none');
@@ -3493,6 +3507,10 @@ export function EraVerse() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xa5dff9);
     scene.fog = new THREE.FogExp2(0xa5dff9, lowPerfDevice ? 0.0034 : 0.0019);
+
+    // Preload Mia, Mike & Annie base GLB templates once so all students spawn fast & smoothly
+    preloadStudentGlbTemplates();
+    const createdGlbAvatars = new Set<GlbAvatarController>();
 
     const camera = new THREE.PerspectiveCamera(55, width / height, 0.2, lowPerfDevice ? 260 : 480);
 
@@ -5274,11 +5292,48 @@ export function EraVerse() {
       vy: 0,
       vz: 0,
       spinY: 0,
-      possessor: 'none' as 'none' | 'player' | 'npc',
+      possessor: 'none' as 'none' | 'player' | 'messi' | 'ronaldo',
       dribbleCooldown: 0,
       kickoffResetTimer: 0,
       pendingKickoffReset: false,
-      lastTouchBy: 'none' as 'none' | 'player' | 'ai'
+      lastTouchBy: 'none' as 'none' | 'player' | 'messi' | 'ronaldo' | 'ai'
+    };
+
+    // Exclusive 3D Football Arena Legends (Ronaldo #7 & Messi GOAT #10 GLB characters) + Ball Trail & Curve Preview
+    const footballStars = createFootballArenaStars(scene, PITCH_CENTER);
+    const ballPowerTrail = createBallPowerTrail(scene);
+    const curveAimPreview = createCurveAimPreview(scene);
+    const resetFootballStarsToKickoff = () => {
+      const { messi, ronaldo } = footballStars;
+      messi.x = messi.homeX;
+      messi.z = messi.homeZ;
+      messi.vx = 0;
+      messi.vz = 0;
+      messi.rotY = Math.PI / 2;
+      messi.kickCooldown = 0.25;
+      messi.tackleCooldown = 0.4;
+      messi.staggerTimer = 0;
+      messi.celebrateTimer = 0;
+      messi.actionLockTimer = 0;
+      messi.passRequestTimer = 0;
+      messi.root.position.set(messi.x, 0.08, messi.z);
+      messi.root.rotation.y = messi.rotY;
+      messi.setAnimState('idle');
+
+      ronaldo.x = ronaldo.homeX;
+      ronaldo.z = ronaldo.homeZ;
+      ronaldo.vx = 0;
+      ronaldo.vz = 0;
+      ronaldo.rotY = -Math.PI / 2;
+      ronaldo.kickCooldown = 0.35;
+      ronaldo.tackleCooldown = 0.6;
+      ronaldo.staggerTimer = 0;
+      ronaldo.celebrateTimer = 0;
+      ronaldo.actionLockTimer = 0;
+      ronaldo.passRequestTimer = 0;
+      ronaldo.root.position.set(ronaldo.x, 0.08, ronaldo.z);
+      ronaldo.root.rotation.y = ronaldo.rotY;
+      ronaldo.setAnimState('idle');
     };
 
     // B. Era Tennis Court — Lakeside Center Court PBR at East Park (X = 74, Z = -23, right next to Era Football Club)
@@ -9467,6 +9522,44 @@ export function EraVerse() {
       built.root.scale.setScalar(1.45);
       root.add(built.root);
 
+      // Immediately hide legacy procedural body/head/clothing meshes so old characters NEVER flash during preload,
+      // while leaving vehicleGroup (skateboard/bike), rightArm (fishing pole / tennis racket), and nameplates intact
+      built.hipsGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) obj.visible = false;
+      });
+
+      const glb = createCustomizedGlbAvatar(
+        {
+          id: opts.id,
+          name: opts.name,
+          fullName: opts.fullName,
+          cohort: opts.cohort,
+          gender: opts.gender,
+          shirtColor: opts.shirtColor,
+          topColor: opts.topColor,
+          hairColor: opts.hairColor,
+          skinColor: opts.skinColor,
+          skinTone: opts.skinTone,
+          eyeColor: opts.eyeColor,
+          pantsColor: opts.pantsColor,
+          bottomColor: opts.bottomColor,
+          shoeColor: opts.shoeColor,
+          hatType: opts.hatType,
+          hatStyle: opts.hatStyle,
+          accessoryType: opts.accessoryType,
+          glassesStyle: opts.glassesStyle,
+          vehicleType: opts.vehicleType,
+          rideStyle: opts.rideStyle,
+          bodyType: opts.bodyType
+        },
+        {
+          targetHeight: 3.24,
+          priority: opts.hideNameplate ? 'high' : 'normal'
+        }
+      );
+      createdGlbAvatars.add(glb);
+      root.add(glb.container);
+
       if (!opts.hideNameplate) {
         const nameplate = createNameplateSprite(opts.name, opts.cohort);
         root.add(nameplate);
@@ -9474,6 +9567,7 @@ export function EraVerse() {
 
       return {
         root,
+        glb,
         hipsGroup: built.hipsGroup,
         defaultHipsY: built.hipsGroup.position.y,
         vehicleGroup: built.vehicleGroup,
@@ -9945,6 +10039,8 @@ export function EraVerse() {
       // Reconcile in-place: remove only NPCs no longer in the filtered roster so live characters never vanish or pop/teleport on Firestore updates
       for (let i = npcActors.length - 1; i >= 0; i--) {
         if (!wantedIds.has(npcActors[i].profile.id)) {
+          npcActors[i].rig.glb.dispose();
+          createdGlbAvatars.delete(npcActors[i].rig.glb);
           npcGroup.remove(npcActors[i].rig.root);
           npcActors.splice(i, 1);
         }
@@ -9953,11 +10049,9 @@ export function EraVerse() {
       const existingById = new Map<string, NpcActor>();
       npcActors.forEach((a) => existingById.set(a.profile.id, a));
 
-      const footballNames = new Set(['charlie', 'mike', 'tom', 'dragon', 'jack2', 'billy', 'dan', 'kai']);
       const tennisNames = new Set(['tim', 'kim', 'hannah', 'vinh', 'rustina', 'annie']);
       const gamesNames = new Set(['dat', 'uyen', 'sophia', 'hailey', 'loyd']);
 
-      let assignedFootballCount = npcActors.filter((a) => a.activity === 'football').length;
       let assignedTennisCount = npcActors.filter((a) => a.activity === 'tennis').length;
       let assignedGamesCount = npcActors.filter((a) => a.activity === 'play_games').length;
 
@@ -10018,15 +10112,6 @@ export function EraVerse() {
           startZ = 9.5;
           targetX = -10;
           targetZ = 12;
-        } else if (footballNames.has(lowerName) && assignedFootballCount < 6) {
-          initialActivity = 'football';
-          teamSide = assignedFootballCount % 2 === 0 ? 1 : -1;
-          const slot = Math.floor(assignedFootballCount / 2);
-          startX = PITCH_CENTER.x - teamSide * (4.5 + slot * 3.4);
-          startZ = PITCH_CENTER.z + (slot - 1) * 5.2;
-          targetX = PITCH_CENTER.x - teamSide * (3.0 + Math.random() * 11.0);
-          targetZ = PITCH_CENTER.z + (Math.random() - 0.5) * 16;
-          assignedFootballCount++;
         } else if (tennisNames.has(lowerName) && assignedTennisCount < 4) {
           initialActivity = 'tennis';
           racketMesh.visible = true;
@@ -14615,6 +14700,8 @@ export function EraVerse() {
     let shotChargeActive = false;
     let shotChargeValue = 0;
     let lastHudShotPower = 0;
+    let lastHudPossessor: 'none' | 'player' | 'messi' | 'ronaldo' = 'none';
+    let playerTackleCooldown = 0;
     let playerGoalStreak = 0;
     let keeperMaxDiveTimer = 0;
     let keeperMaxDiveDir = 1;
@@ -14897,6 +14984,8 @@ export function EraVerse() {
         const oldRightArmRot = playerRig.rightArm.rotation.clone();
         const oldHeadRot = playerRig.headGroup ? playerRig.headGroup.rotation.clone() : null;
         const wasPoleVisible = playerFishingPole.group.visible;
+        playerRig.glb.dispose();
+        createdGlbAvatars.delete(playerRig.glb);
         scene.remove(playerRig.root);
         playerRig = buildCharacterAvatar({ ...prof, hideNameplate: true });
         playerRig.root.position.copy(oldPos);
@@ -15098,38 +15187,69 @@ export function EraVerse() {
         soundEngine.playBallKick();
         if (!activeInteriorBuilding) {
           const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          if (soccerBallState.possessor === 'player' || distToBall < 4.4) {
+          // Defending tackle lunge against Ronaldo if player doesn't have the ball
+          if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.6 && playerTackleCooldown <= 0) {
+            playerTackleCooldown = 0.75;
+            const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
+            const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
+            playerState.x = THREE.MathUtils.clamp(
+              playerState.x + toBallX * 1.15,
+              PITCH_CENTER.x - PITCH_HALF_L + 0.6,
+              PITCH_CENTER.x + PITCH_HALF_L - 0.6
+            );
+            playerState.z = THREE.MathUtils.clamp(
+              playerState.z + toBallZ * 1.15,
+              PITCH_CENTER.z - PITCH_HALF_W + 0.6,
+              PITCH_CENTER.z + PITCH_HALF_W - 0.6
+            );
+            soccerBallState.possessor = 'player';
+            soccerBallState.dribbleCooldown = 0.16;
+            soccerBallState.lastTouchBy = 'player';
+            soccerBallState.spinY = 0;
+            footballStars.ronaldo.staggerTimer = 0.85;
+            footballStars.ronaldo.tackleCooldown = 1.8;
+            footballStars.ronaldo.actionLockTimer = 0.55;
+            footballStars.ronaldo.setAnimState('stagger', true);
+            showToast('Clean Tackle on Ronaldo! ⚽', 'You won the ball — launch the counter-attack with Messi!', '#10B981');
+            return;
+          }
+          if (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 4.4)) {
             const faceX = Math.sin(playerState.rotY);
             const faceZ = Math.cos(playerState.rotY);
             const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
             const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
             let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.72 + toBallX * 0.28;
             let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.72 + toBallZ * 0.28;
-            // Subtle corner aim-assist when shooting toward East Goal
-            if (shotX > 0.7 && soccerBallState.x > PITCH_CENTER.x - 10) {
+            if (shotX > 0.65 && soccerBallState.x > PITCH_CENTER.x - 12) {
               const openCornerZ =
                 footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.35 : PITCH_CENTER.z + 2.35;
               const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
               const toGoalZ = openCornerZ - soccerBallState.z;
               const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
-              shotX = shotX * 0.78 + (toGoalX / gLen) * 0.22;
-              shotZ = shotZ * 0.78 + (toGoalZ / gLen) * 0.22;
+              shotX = shotX * 0.76 + (toGoalX / gLen) * 0.24;
+              shotZ = shotZ * 0.76 + (toGoalZ / gLen) * 0.24;
             }
             const norm = Math.hypot(shotX, shotZ) || 1;
             const steer = (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
             soccerBallState.possessor = 'none';
             soccerBallState.dribbleCooldown = 0.34;
             soccerBallState.lastTouchBy = 'player';
-            soccerBallState.vx = (shotX / norm) * 23.0;
-            soccerBallState.vz = (shotZ / norm) * 23.0;
+            soccerBallState.vx = (shotX / norm) * 23.5;
+            soccerBallState.vz = (shotZ / norm) * 23.5;
             soccerBallState.vy = 4.2;
-            soccerBallState.spinY = steer * 3.2;
-            showToast('Driven Shot! ⚽', 'Hold KICK (F) to charge curving top-corner strikes!', '#16A34A');
+            soccerBallState.spinY = steer * 3.5;
+            showToast('Driven Shot! ⚽', 'Hold [F] to charge timed curving strikes or [Q] to pass to Messi!', '#16A34A');
           }
         }
       },
       startKickCharge: () => {
         if (activeInteriorBuilding) return;
+        const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
+        // Instant lunge tackle when Ronaldo has the ball and player presses [F]
+        if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.9 && playerTackleCooldown <= 0) {
+          gameActionsRef.current?.triggerKick();
+          return;
+        }
         shotChargeActive = true;
         shotChargeValue = Math.max(shotChargeValue, 0.1);
         lastHudShotPower = 10;
@@ -15147,37 +15267,93 @@ export function EraVerse() {
         soundEngine.playBallKick();
         if (!activeInteriorBuilding) {
           const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          if (soccerBallState.possessor === 'player' || distToBall < 4.5) {
+          if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.8 && playerTackleCooldown <= 0) {
+            gameActionsRef.current?.triggerKick();
+            return;
+          }
+          if (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 4.6)) {
             const faceX = Math.sin(playerState.rotY);
             const faceZ = Math.cos(playerState.rotY);
             const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
             const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
             let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.78 + toBallX * 0.22;
             let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.78 + toBallZ * 0.22;
-            if (shotX > 0.68 && soccerBallState.x > PITCH_CENTER.x - 12) {
+            const isTimedFinish = power >= 0.76 && power <= 0.92;
+            if (shotX > 0.62 && soccerBallState.x > PITCH_CENTER.x - 14) {
               const openCornerZ =
-                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.45 : PITCH_CENTER.z + 2.45;
+                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.5 : PITCH_CENTER.z + 2.5;
               const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
               const toGoalZ = openCornerZ - soccerBallState.z;
               const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
-              shotX = shotX * 0.76 + (toGoalX / gLen) * 0.24;
-              shotZ = shotZ * 0.76 + (toGoalZ / gLen) * 0.24;
+              const assistWeight = isTimedFinish ? 0.36 : 0.24;
+              shotX = shotX * (1 - assistWeight) + (toGoalX / gLen) * assistWeight;
+              shotZ = shotZ * (1 - assistWeight) + (toGoalZ / gLen) * assistWeight;
             }
             const norm = Math.hypot(shotX, shotZ) || 1;
             const steer = (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
-            const strikeSpeed = 19.0 + power * 14.5;
-            const strikeLift = 2.4 + power * 7.2;
+            const strikeSpeed = (19.0 + power * 15.5) * (isTimedFinish ? 1.12 : 1.0);
+            const strikeLift = isTimedFinish ? 4.8 : 2.3 + power * 7.0;
             soccerBallState.possessor = 'none';
             soccerBallState.dribbleCooldown = 0.36;
             soccerBallState.lastTouchBy = 'player';
             soccerBallState.vx = (shotX / norm) * strikeSpeed;
             soccerBallState.vz = (shotZ / norm) * strikeSpeed;
             soccerBallState.vy = strikeLift;
-            soccerBallState.spinY = steer * (2.6 + power * 4.8);
-            if (power >= 0.72) {
+            soccerBallState.spinY = steer * (2.8 + power * 5.2) * (isTimedFinish ? 1.25 : 1.0);
+            if (isTimedFinish) {
+              showToast('GOLD TIMED FINISH! 🌟⚽', 'Unstoppable curling rocket aimed right for the top corner!', '#FACC15');
+            } else if (power >= 0.72) {
               showToast('Rocket Power Strike! 🚀⚽', `${Math.round(power * 100)}% power shot fired toward goal!`, '#F59E0B');
             }
           }
+        }
+      },
+      triggerFootballPass: () => {
+        if (activeInteriorBuilding) return;
+        const { messi } = footballStars;
+        const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
+        // 1. If Messi GOAT has the ball -> call for an instant 1-2 through-ball to the player's stride!
+        if (soccerBallState.possessor === 'messi') {
+          messi.passRequestTimer = 0.9;
+          messi.decisionTimer = 0;
+          soundEngine.playUiClick();
+          showToast('Calling Messi GOAT! 🇦🇷⚽', 'Messi is threading a precision through-pass to your stride!', '#38BDF8');
+          return;
+        }
+        // 2. If Player has the ball (or close to a loose ball) -> crisp leading ground pass to Messi GOAT!
+        if (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 4.5)) {
+          playerState.kickTimer = 0.34;
+          soundEngine.playBallKick();
+          const leadX = THREE.MathUtils.clamp(
+            messi.x + Math.max(1.8, messi.vx * 0.45),
+            PITCH_CENTER.x - PITCH_HALF_L + 2.0,
+            PITCH_CENTER.x + PITCH_HALF_L - 2.0
+          );
+          const leadZ = THREE.MathUtils.clamp(
+            messi.z + messi.vz * 0.35,
+            PITCH_CENTER.z - PITCH_HALF_W + 1.5,
+            PITCH_CENTER.z + PITCH_HALF_W - 1.5
+          );
+          const dx = leadX - soccerBallState.x;
+          const dz = leadZ - soccerBallState.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const passSpeed = THREE.MathUtils.clamp(dist * 1.38 + 5.5, 13.5, 22.5);
+          soccerBallState.possessor = 'none';
+          soccerBallState.dribbleCooldown = 0.32;
+          soccerBallState.lastTouchBy = 'player';
+          soccerBallState.vx = (dx / dist) * passSpeed;
+          soccerBallState.vz = (dz / dist) * passSpeed;
+          soccerBallState.vy = 1.65;
+          soccerBallState.spinY = 0;
+          messi.decisionTimer = 0.45;
+          showToast('Crisp Pass to Messi GOAT! ⚽', 'Make your run and tap [Q] again for a 1-2 return!', '#38BDF8');
+          return;
+        }
+        // 3. Defending: call Messi to press Ronaldo
+        if (soccerBallState.possessor === 'ronaldo') {
+          messi.decisionTimer = 0;
+          soundEngine.playUiClick();
+          showToast('Pressing Ronaldo! ⚡', 'Get close to Ronaldo and tap [F] to tackle & steal!', '#F59E0B');
         }
       },
       resetFootballMatch: () => {
@@ -15192,16 +15368,21 @@ export function EraVerse() {
         soccerBallState.dribbleCooldown = 0;
         soccerBallState.pendingKickoffReset = false;
         soccerBallState.kickoffResetTimer = 0;
+        soccerBallState.lastTouchBy = 'none';
         shotChargeActive = false;
         shotChargeValue = 0;
         lastHudShotPower = 0;
+        lastHudPossessor = 'none';
         playerGoalStreak = 0;
+        ballPowerTrail.reset();
+        resetFootballStarsToKickoff();
         setFootballShotPower(0);
+        setFootballPossessor('none');
         setFootballGoals(0);
         setAiFootballGoals(0);
         setFootballStreak(0);
         soundEngine.playUiClick();
-        showToast('Match Reset! ⚽', 'Ball dropped at the center spot for kickoff!', '#16A34A');
+        showToast('Match Reset! ⚽', 'You & Messi GOAT vs Ronaldo — kickoff at center!', '#16A34A');
       },
       triggerHit: () => {
         playerState.hitTimer = 0.42;
@@ -16040,6 +16221,11 @@ export function EraVerse() {
       } else if (code === 'KeyG') {
         e.preventDefault();
         gameActionsRef.current?.triggerHit();
+      } else if (code === 'KeyQ') {
+        if (lastDetectedSportsZone === 'football' && !e.repeat) {
+          e.preventDefault();
+          gameActionsRef.current?.triggerFootballPass();
+        }
       } else if (code === 'Digit1') {
         e.preventDefault();
         gameActionsRef.current?.triggerEmote('wave');
@@ -17383,6 +17569,30 @@ export function EraVerse() {
         }
       }
 
+      // Drive player's customized Mia / Mike / Annie GLB animation & seat/vehicle vertical alignment
+      const playerOnVehicle = playerRig.vehicleGroup.visible && playerRig.vehicleGroup.children.length > 0;
+      const playerGlbState: GlbAnimState =
+        playerState.kickTimer > 0 || playerState.hitTimer > 0
+          ? 'kick'
+          : playerState.isSitting
+          ? 'sit'
+          : playerState.emoteType === 'dance'
+          ? 'dance'
+          : playerState.emoteType === 'cheer'
+          ? 'cheer'
+          : playerState.emoteType === 'wave' || playerState.emoteType === 'highfive' || playerState.waveTimer > 0
+          ? 'wave'
+          : playerOnVehicle
+          ? 'idle'
+          : playerState.sprinting && speedNow > 11.5
+          ? 'run'
+          : speedNow > 0.45
+          ? 'walk'
+          : 'idle';
+      playerRig.glb.setAnimState(playerGlbState, false, speedNow);
+      playerRig.glb.container.position.y = playerState.isSitting ? -0.04 : playerOnVehicle ? 0.24 : 0;
+      playerRig.glb.update(dt);
+
       // Dynamic secondary hair bounce (ponytails, twin-tails, and long waves react to stride, jumping, and emotes)
       if (playerRig.hairSwayGroup) {
         const moveRatio = Math.min(1, speedNow / 11.5);
@@ -18549,8 +18759,14 @@ export function EraVerse() {
       // ============================================================================
       // SPORTS PARK SIMULATION: UPGRADED BEACHSIDE FOOTBALL MATCH & TENNIS RALLY
       // ============================================================================
+      const distPlayerToFootballPitch = Math.hypot(playerState.x - PITCH_CENTER.x, playerState.z - PITCH_CENTER.z);
+      const showFootballStarsNow = !activeInteriorBuilding && distPlayerToFootballPitch < 84;
+      footballStars.messi.root.visible = showFootballStarsNow;
+      footballStars.ronaldo.root.visible = showFootballStarsNow;
+
       if (!activeInteriorBuilding) {
         if (soccerBallState.dribbleCooldown > 0) soccerBallState.dribbleCooldown -= dt;
+        if (playerTackleCooldown > 0) playerTackleCooldown -= dt;
         if (keeperMaxSaveCooldown > 0) keeperMaxSaveCooldown -= dt;
         if (allyKeeperSaveCooldown > 0) allyKeeperSaveCooldown -= dt;
         if (woodworkToastCooldown > 0) woodworkToastCooldown -= dt;
@@ -18578,18 +18794,25 @@ export function EraVerse() {
             soccerBallState.vz = 0;
             soccerBallState.spinY = 0;
             soccerBallState.possessor = 'none';
+            ballPowerTrail.reset();
+            resetFootballStarsToKickoff();
           }
         }
 
-        // 1. Close-Control Dribbling, Jumping Headers & Free-Ball Physics
+        const minPitchX = PITCH_CENTER.x - PITCH_HALF_L;
+        const maxPitchX = PITCH_CENTER.x + PITCH_HALF_L;
+        const minPitchZ = PITCH_CENTER.z - PITCH_HALF_W;
+        const maxPitchZ = PITCH_CENTER.z + PITCH_HALF_W;
+
+        // 1. Close-Control Dribbling, Jumping Headers & Star Possession Physics
         const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
         if (!soccerBallState.pendingKickoffReset) {
           // Jumping aerial header
           if (
             !playerState.isGrounded &&
             playerState.y > 0.35 &&
-            distToBall < 1.65 &&
-            Math.abs(soccerBallState.y - (playerState.y + 1.55)) < 1.15 &&
+            distToBall < 1.75 &&
+            Math.abs(soccerBallState.y - (playerState.y + 1.55)) < 1.25 &&
             soccerBallState.dribbleCooldown <= 0
           ) {
             const faceX = Math.sin(playerState.rotY);
@@ -18597,17 +18820,17 @@ export function EraVerse() {
             soccerBallState.possessor = 'none';
             soccerBallState.dribbleCooldown = 0.42;
             soccerBallState.lastTouchBy = 'player';
-            soccerBallState.vx = faceX * 22.0;
-            soccerBallState.vz = faceZ * 22.0;
-            soccerBallState.vy = 4.4;
+            soccerBallState.vx = faceX * 23.0;
+            soccerBallState.vz = faceZ * 23.0;
+            soccerBallState.vy = 4.6;
             soccerBallState.spinY = 0;
             soundEngine.playBallKick();
             showToast('Jumping Header! ⚽', 'Directed the aerial ball cleanly toward goal!', '#10B981');
           } else if (
-            soccerBallState.possessor !== 'player' &&
+            soccerBallState.possessor === 'none' &&
             soccerBallState.dribbleCooldown <= 0 &&
-            distToBall < 1.55 &&
-            soccerBallState.y < 1.25
+            distToBall < 1.6 &&
+            soccerBallState.y < 1.3
           ) {
             // Smooth magnetic close-control dribble pickup!
             soccerBallState.possessor = 'player';
@@ -18616,28 +18839,356 @@ export function EraVerse() {
           }
         }
 
+        // 1B. EXCLUSIVE FOOTBALL ARENA STARS AI: MESSI GOAT (#10 Teammate) vs RONALDO (#7 Rival)
+        const smoothAngleStep = (current: number, target: number, lambda: number, stepDt: number) => {
+          let diff = target - current;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          return current + diff * (1 - Math.exp(-lambda * stepDt));
+        };
+
+        const updateFootballStar = (star: FootballStarActor, opponent: FootballStarActor) => {
+          if (star.kickCooldown > 0) star.kickCooldown -= dt;
+          if (star.tackleCooldown > 0) star.tackleCooldown -= dt;
+          if (star.staggerTimer > 0) star.staggerTimer -= dt;
+          if (star.celebrateTimer > 0) star.celebrateTimer -= dt;
+          if (star.actionLockTimer > 0) star.actionLockTimer -= dt;
+          if (star.decisionTimer > 0) star.decisionTimer -= dt;
+          if (star.passRequestTimer > 0) star.passRequestTimer -= dt;
+          if (star.jukeTimer > 0) {
+            star.jukeTimer -= dt;
+          } else {
+            star.jukeDir = Math.random() < 0.5 ? 1 : -1;
+            star.jukeTimer = 1.4 + Math.random() * 1.4;
+          }
+
+          const hasBall = soccerBallState.possessor === star.id;
+          const isMessi = star.id === 'messi';
+          const playerOnPitch = lastDetectedSportsZone === 'football';
+          const distBall = Math.hypot(star.x - soccerBallState.x, star.z - soccerBallState.z);
+          const distOpp = Math.hypot(star.x - opponent.x, star.z - opponent.z);
+          const distPlayer = Math.hypot(star.x - playerState.x, star.z - playerState.z);
+
+          let desiredX = star.homeX;
+          let desiredZ = star.homeZ;
+          let maxSpeed = isMessi ? 7.9 : 8.3;
+          let lookAtX = soccerBallState.x;
+          let lookAtZ = soccerBallState.z;
+
+          if (star.celebrateTimer > 0) {
+            // Goal celebration animation!
+            maxSpeed = 0;
+            star.vx = 0;
+            star.vz = 0;
+            star.setAnimState('celebrate');
+          } else if (star.staggerTimer > 0) {
+            // Briefly staggered after a clean tackle
+            maxSpeed = 0;
+            star.vx *= Math.pow(0.05, dt);
+            star.vz *= Math.pow(0.05, dt);
+            star.setAnimState('stagger');
+          } else if (soccerBallState.pendingKickoffReset) {
+            // Jog calmly back toward kickoff spot
+            desiredX = star.homeX;
+            desiredZ = star.homeZ;
+            maxSpeed = 4.6;
+          } else if (hasBall) {
+            // --- STAR HAS POSSESSION: DRIBBLE, PASS OR SHOOT! ---
+            const targetGoalX = isMessi ? maxPitchX : minPitchX;
+            const attackDir = isMessi ? 1 : -1;
+            const inShootingRange = isMessi
+              ? star.x > PITCH_CENTER.x + 6.5
+              : star.x < PITCH_CENTER.x - 5.2;
+
+            // Messi responds IMMEDIATELY when player calls for a pass [Q]
+            if (isMessi && star.passRequestTimer > 0 && playerOnPitch && star.kickCooldown <= 0) {
+              const leadX = THREE.MathUtils.clamp(
+                playerState.x + Math.sin(playerState.rotY) * 2.8,
+                minPitchX + 2.0,
+                maxPitchX - 2.0
+              );
+              const leadZ = THREE.MathUtils.clamp(
+                playerState.z + Math.cos(playerState.rotY) * 2.8,
+                minPitchZ + 1.4,
+                maxPitchZ - 1.4
+              );
+              const dx = leadX - soccerBallState.x;
+              const dz = leadZ - soccerBallState.z;
+              const d = Math.hypot(dx, dz) || 1;
+              const spd = THREE.MathUtils.clamp(d * 1.35 + 5.5, 13.5, 22.0);
+              soccerBallState.possessor = 'none';
+              soccerBallState.dribbleCooldown = 0.28;
+              soccerBallState.lastTouchBy = 'messi';
+              soccerBallState.vx = (dx / d) * spd;
+              soccerBallState.vz = (dz / d) * spd;
+              soccerBallState.vy = 1.6;
+              soccerBallState.spinY = 0;
+              star.passRequestTimer = 0;
+              star.kickCooldown = 0.75;
+              star.actionLockTimer = 0.36;
+              star.rotY = Math.atan2(dx, dz);
+              star.setAnimState('kick', true);
+              if (distPlayer < 30) soundEngine.playBallKick();
+            } else if (
+              isMessi &&
+              playerOnPitch &&
+              star.decisionTimer <= 0 &&
+              star.kickCooldown <= 0 &&
+              playerState.x > star.x + 2.5 &&
+              distPlayer < 17.5 &&
+              !inShootingRange &&
+              Math.random() < 0.6
+            ) {
+              // Messi spots player making a forward run & threads a slick through-ball!
+              const leadX = THREE.MathUtils.clamp(playerState.x + 3.2, minPitchX + 2.0, maxPitchX - 2.0);
+              const leadZ = THREE.MathUtils.clamp(playerState.z, minPitchZ + 1.5, maxPitchZ - 1.5);
+              const dx = leadX - soccerBallState.x;
+              const dz = leadZ - soccerBallState.z;
+              const d = Math.hypot(dx, dz) || 1;
+              const spd = THREE.MathUtils.clamp(d * 1.3 + 5.2, 13.0, 21.0);
+              soccerBallState.possessor = 'none';
+              soccerBallState.dribbleCooldown = 0.3;
+              soccerBallState.lastTouchBy = 'messi';
+              soccerBallState.vx = (dx / d) * spd;
+              soccerBallState.vz = (dz / d) * spd;
+              soccerBallState.vy = 1.8;
+              soccerBallState.spinY = 1.4;
+              star.kickCooldown = 0.9;
+              star.decisionTimer = 1.1;
+              star.actionLockTimer = 0.36;
+              star.rotY = Math.atan2(dx, dz);
+              star.setAnimState('kick', true);
+              if (distPlayer < 30) soundEngine.playBallKick();
+              if (playerOnPitch) {
+                showToast('Messi Through-Ball! 🇦🇷⚽', 'Messi spotted your run — smash it top corner!', '#38BDF8');
+              }
+            } else if (inShootingRange && star.kickCooldown <= 0 && star.decisionTimer <= 0) {
+              // Signature Shot! Messi curls finesse into open East corner; Ronaldo rockets dipping strike West!
+              const keeperZ = isMessi ? footballKeeperRig.root.position.z : allyKeeperRig.root.position.z;
+              const cornerOffset = keeperZ > PITCH_CENTER.z ? -2.35 : 2.35;
+              const aimZ = PITCH_CENTER.z + cornerOffset + (Math.random() - 0.5) * 0.7;
+              const dx = targetGoalX - soccerBallState.x;
+              const dz = aimZ - soccerBallState.z;
+              const d = Math.hypot(dx, dz) || 1;
+              const shotSpeed = isMessi ? 24.5 : 26.8;
+              const shotLift = isMessi ? 4.4 : 4.9;
+              const curveSpin = isMessi
+                ? (cornerOffset < 0 ? 3.8 : -3.8)
+                : (Math.random() < 0.5 ? 2.6 : -2.6);
+
+              soccerBallState.possessor = 'none';
+              soccerBallState.dribbleCooldown = 0.42;
+              soccerBallState.lastTouchBy = star.id;
+              soccerBallState.vx = (dx / d) * shotSpeed;
+              soccerBallState.vz = (dz / d) * shotSpeed;
+              soccerBallState.vy = shotLift;
+              soccerBallState.spinY = curveSpin;
+              star.kickCooldown = 1.1;
+              star.decisionTimer = 0.95;
+              star.actionLockTimer = 0.42;
+              star.rotY = Math.atan2(dx, dz);
+              star.setAnimState('kick', true);
+              if (distPlayer < 36) soundEngine.playBallKick();
+            } else {
+              // Dribble dynamically toward goal with agile weave around blockers!
+              const blockerDist = isMessi ? distOpp : Math.min(distOpp, distPlayer);
+              const lateralWeave = blockerDist < 4.5 ? star.jukeDir * 4.8 : star.jukeDir * 1.4;
+              desiredX = THREE.MathUtils.clamp(star.x + attackDir * 6.5, minPitchX + 2.4, maxPitchX - 2.4);
+              desiredZ = THREE.MathUtils.clamp(
+                PITCH_CENTER.z + (star.z - PITCH_CENTER.z) * 0.55 + lateralWeave,
+                minPitchZ + 1.8,
+                maxPitchZ - 1.8
+              );
+              maxSpeed = isMessi ? 7.6 : 8.0;
+              lookAtX = desiredX;
+              lookAtZ = desiredZ;
+            }
+          } else if (soccerBallState.possessor === 'none') {
+            // Loose ball — chase it aggressively!
+            const playerCloserAndOnPitch =
+              isMessi && playerOnPitch && distToBall < distBall - 1.6 && distToBall < 7.5;
+            if (playerCloserAndOnPitch) {
+              // Messi yields to player and makes an overlapping attacking run
+              const openSide = playerState.z > PITCH_CENTER.z ? -4.8 : 4.8;
+              desiredX = THREE.MathUtils.clamp(playerState.x + 7.5, minPitchX + 3.0, maxPitchX - 4.2);
+              desiredZ = THREE.MathUtils.clamp(PITCH_CENTER.z + openSide, minPitchZ + 2.2, maxPitchZ - 2.2);
+              maxSpeed = 7.4;
+            } else {
+              desiredX = THREE.MathUtils.clamp(soccerBallState.x, minPitchX + 1.4, maxPitchX - 1.4);
+              desiredZ = THREE.MathUtils.clamp(soccerBallState.z, minPitchZ + 1.2, maxPitchZ - 1.2);
+              maxSpeed = isMessi ? 8.1 : 8.5;
+              if (
+                distBall < 1.5 &&
+                soccerBallState.y < 1.35 &&
+                soccerBallState.dribbleCooldown <= 0 &&
+                star.kickCooldown <= 0
+              ) {
+                soccerBallState.possessor = star.id;
+                soccerBallState.lastTouchBy = star.id;
+                soccerBallState.spinY = 0;
+                star.decisionTimer = 0.55 + Math.random() * 0.45;
+              }
+            }
+          } else if (isMessi && soccerBallState.possessor === 'player') {
+            // Messi makes intelligent overlapping attacking runs on the opposite wing for 1-2 passes!
+            const openWingZ = playerState.z >= PITCH_CENTER.z ? PITCH_CENTER.z - 5.2 : PITCH_CENTER.z + 5.2;
+            desiredX = THREE.MathUtils.clamp(playerState.x + 8.5, PITCH_CENTER.x - 4.0, maxPitchX - 4.0);
+            desiredZ = THREE.MathUtils.clamp(openWingZ, minPitchZ + 2.2, maxPitchZ - 2.2);
+            maxSpeed = 7.8;
+            lookAtX = soccerBallState.x;
+            lookAtZ = soccerBallState.z;
+          } else {
+            // Defending! Press the ball carrier & attempt a timed tackle when in range
+            desiredX = THREE.MathUtils.clamp(soccerBallState.x, minPitchX + 1.8, maxPitchX - 1.8);
+            desiredZ = THREE.MathUtils.clamp(soccerBallState.z, minPitchZ + 1.4, maxPitchZ - 1.4);
+            // Slightly restrain Ronaldo's sprint when chasing player so human dribbling feels responsive & fun
+            const chasingPlayer = !isMessi && soccerBallState.possessor === 'player';
+            maxSpeed = chasingPlayer ? 6.65 : isMessi ? 7.6 : 7.8;
+
+            const canChallenge =
+              distBall < (chasingPlayer ? 1.5 : 1.65) &&
+              star.tackleCooldown <= 0 &&
+              soccerBallState.dribbleCooldown <= 0;
+            if (canChallenge) {
+              star.tackleCooldown = chasingPlayer ? 2.4 : 1.75;
+              star.actionLockTimer = 0.4;
+              star.setAnimState('tackle', true);
+              const winChance = chasingPlayer ? 0.58 : 0.65;
+              if (Math.random() < winChance) {
+                const prevPossessor = soccerBallState.possessor;
+                soccerBallState.possessor = star.id;
+                soccerBallState.lastTouchBy = star.id;
+                soccerBallState.dribbleCooldown = 0.35;
+                soccerBallState.spinY = 0;
+                star.decisionTimer = 0.55;
+                if (prevPossessor === opponent.id) {
+                  opponent.staggerTimer = 0.65;
+                  opponent.tackleCooldown = 1.3;
+                }
+                if (distPlayer < 26) soundEngine.playBallKick();
+                if (chasingPlayer && playerOnPitch) {
+                  showToast('Ronaldo Tackled You! ⚡', 'Chase CR7 and tap [F] to win the ball back!', '#F59E0B');
+                }
+              }
+            }
+          }
+
+          // Smooth movement & anti-overlap separation
+          if (maxSpeed > 0) {
+            let dx = desiredX - star.x;
+            let dz = desiredZ - star.z;
+            const distTarget = Math.hypot(dx, dz);
+            if (distTarget > 0.35) {
+              const targetSpd = Math.min(maxSpeed, distTarget * 3.8);
+              const tvx = (dx / distTarget) * targetSpd;
+              const tvz = (dz / distTarget) * targetSpd;
+              star.vx = THREE.MathUtils.damp(star.vx, tvx, 10, dt);
+              star.vz = THREE.MathUtils.damp(star.vz, tvz, 10, dt);
+            } else {
+              star.vx = THREE.MathUtils.damp(star.vx, 0, 12, dt);
+              star.vz = THREE.MathUtils.damp(star.vz, 0, 12, dt);
+            }
+
+            // Gentle separation from opponent star so full-size Ronaldo & Messi never clip inside each other
+            const sepDx = star.x - opponent.x;
+            const sepDz = star.z - opponent.z;
+            const sepDist = Math.hypot(sepDx, sepDz);
+            if (sepDist < 1.75 && sepDist > 0.01) {
+              const push = (1.75 - sepDist) * 4.5;
+              star.vx += (sepDx / sepDist) * push * dt * 8;
+              star.vz += (sepDz / sepDist) * push * dt * 8;
+            }
+
+            star.x = THREE.MathUtils.clamp(star.x + star.vx * dt, minPitchX + 1.0, maxPitchX - 1.0);
+            star.z = THREE.MathUtils.clamp(star.z + star.vz * dt, minPitchZ + 1.0, maxPitchZ - 1.0);
+            star.speed = Math.hypot(star.vx, star.vz);
+
+            const faceTargetAngle =
+              star.speed > 0.65
+                ? Math.atan2(star.vx, star.vz)
+                : Math.atan2(lookAtX - star.x, lookAtZ - star.z);
+            star.rotY = smoothAngleStep(star.rotY, faceTargetAngle, 11, dt);
+
+            if (star.actionLockTimer <= 0) {
+              if (star.speed > 3.6) {
+                star.setAnimState('run');
+              } else if (star.speed > 0.45) {
+                star.setAnimState('walk');
+              } else if (soccerBallState.possessor !== 'none' && soccerBallState.possessor !== star.id && distBall < 5.5) {
+                star.setAnimState('guard');
+              } else {
+                star.setAnimState('idle');
+              }
+            }
+          }
+
+          star.root.position.set(star.x, 0.08, star.z);
+          star.root.rotation.y = star.rotY;
+          star.setPossessionHighlight(soccerBallState.possessor === star.id, elapsed);
+
+          // Stagger 65-bone AnimationMixer updates across alternating frames so both stars never spike a frame together!
+          const mixerStepMod = distPlayerToFootballPitch < 42 && !isLowPerfFrame ? 2 : 3;
+          const phaseOffset = star.id === 'messi' ? 0 : 1;
+          if ((tickFrameCount + phaseOffset) % mixerStepMod === 0) {
+            star.updateMixer(dt * mixerStepMod);
+          }
+        };
+
+        if (showFootballStarsNow) {
+          updateFootballStar(footballStars.messi, footballStars.ronaldo);
+          updateFootballStar(footballStars.ronaldo, footballStars.messi);
+        }
+
+        // Sync Ball Position to active possessor (Player, Messi GOAT, or Ronaldo) or simulate free-ball physics
         if (soccerBallState.possessor === 'player') {
-          if (distToBall > 2.75 || lastDetectedSportsZone !== 'football' || soccerBallState.pendingKickoffReset) {
+          if (distToBall > 2.95 || lastDetectedSportsZone !== 'football' || soccerBallState.pendingKickoffReset) {
             soccerBallState.possessor = 'none';
           } else {
             const faceX = Math.sin(playerState.rotY);
             const faceZ = Math.cos(playerState.rotY);
-            const dribbleDist = playerState.sprinting ? 1.32 : 1.04;
+            const dribbleDist = playerState.sprinting ? 1.35 : 1.04;
             const targetBallX = THREE.MathUtils.clamp(
               playerState.x + faceX * dribbleDist,
-              PITCH_CENTER.x - PITCH_HALF_L + 0.55,
-              PITCH_CENTER.x + PITCH_HALF_L - 0.55
+              minPitchX + 0.55,
+              maxPitchX - 0.55
             );
             const targetBallZ = THREE.MathUtils.clamp(
               playerState.z + faceZ * dribbleDist,
-              PITCH_CENTER.z - PITCH_HALF_W + 0.55,
-              PITCH_CENTER.z + PITCH_HALF_W - 0.55
+              minPitchZ + 0.55,
+              maxPitchZ - 0.55
             );
             const prevBx = soccerBallState.x;
             const prevBz = soccerBallState.z;
-            soccerBallState.x = THREE.MathUtils.damp(soccerBallState.x, targetBallX, 16, dt);
-            soccerBallState.z = THREE.MathUtils.damp(soccerBallState.z, targetBallZ, 16, dt);
+            soccerBallState.x = THREE.MathUtils.damp(soccerBallState.x, targetBallX, 18, dt);
+            soccerBallState.z = THREE.MathUtils.damp(soccerBallState.z, targetBallZ, 18, dt);
             soccerBallState.y = SOCCER_BALL_RADIUS + Math.abs(Math.sin(elapsed * 14)) * (speedNow > 1.2 ? 0.08 : 0.0);
+            const safeDt = Math.max(0.008, dt);
+            soccerBallState.vx = (soccerBallState.x - prevBx) / safeDt;
+            soccerBallState.vz = (soccerBallState.z - prevBz) / safeDt;
+            soccerBallState.vy = 0;
+          }
+        } else if (soccerBallState.possessor === 'messi' || soccerBallState.possessor === 'ronaldo') {
+          const carrier = soccerBallState.possessor === 'messi' ? footballStars.messi : footballStars.ronaldo;
+          if (soccerBallState.pendingKickoffReset || carrier.staggerTimer > 0) {
+            soccerBallState.possessor = 'none';
+          } else {
+            const dribbleDist = carrier.id === 'messi' ? 1.14 : 1.28;
+            const targetBx = THREE.MathUtils.clamp(
+              carrier.x + Math.sin(carrier.rotY) * dribbleDist,
+              minPitchX + 0.55,
+              maxPitchX - 0.55
+            );
+            const targetBz = THREE.MathUtils.clamp(
+              carrier.z + Math.cos(carrier.rotY) * dribbleDist,
+              minPitchZ + 0.55,
+              maxPitchZ - 0.55
+            );
+            const prevBx = soccerBallState.x;
+            const prevBz = soccerBallState.z;
+            soccerBallState.x = THREE.MathUtils.damp(soccerBallState.x, targetBx, 18, dt);
+            soccerBallState.z = THREE.MathUtils.damp(soccerBallState.z, targetBz, 18, dt);
+            soccerBallState.y =
+              SOCCER_BALL_RADIUS + Math.abs(Math.sin(elapsed * 14)) * (carrier.speed > 1.0 ? 0.08 : 0.0);
             const safeDt = Math.max(0.008, dt);
             soccerBallState.vx = (soccerBallState.x - prevBx) / safeDt;
             soccerBallState.vz = (soccerBallState.z - prevBz) / safeDt;
@@ -18674,12 +19225,13 @@ export function EraVerse() {
           soccerBallState.vz *= Math.pow(dragPow, dt);
         }
 
-        // 2. Predictive Diving AI Goalkeepers (Keeper Max at East Goal, Ally Keeper Sam at West Goal)
-        const minPitchX = PITCH_CENTER.x - PITCH_HALF_L;
-        const maxPitchX = PITCH_CENTER.x + PITCH_HALF_L;
-        const minPitchZ = PITCH_CENTER.z - PITCH_HALF_W;
-        const maxPitchZ = PITCH_CENTER.z + PITCH_HALF_W;
+        // Sync HUD possession indicator without causing unnecessary React re-renders
+        if (soccerBallState.possessor !== lastHudPossessor) {
+          lastHudPossessor = soccerBallState.possessor;
+          setFootballPossessor(soccerBallState.possessor);
+        }
 
+        // 2. Predictive Diving AI Goalkeepers (Keeper Max at East Goal, Ally Keeper Sam at West Goal)
         const updateGoalkeeper = (
           rig: ReturnType<typeof buildCharacterAvatar>,
           goalX: number,
@@ -18692,7 +19244,7 @@ export function EraVerse() {
           if (ballApproaching && !soccerBallState.pendingKickoffReset) {
             const distToLine = Math.abs(lineX - soccerBallState.x);
             const tIntercept = Math.min(1.1, distToLine / Math.max(2.0, Math.abs(soccerBallState.vx)));
-            targetZ = soccerBallState.z + soccerBallState.vz * tIntercept * 0.72;
+            targetZ = soccerBallState.z + soccerBallState.vz * tIntercept * 0.7;
           } else {
             targetZ = PITCH_CENTER.z + (soccerBallState.z - PITCH_CENTER.z) * 0.35;
           }
@@ -18702,7 +19254,7 @@ export function EraVerse() {
             PITCH_CENTER.z + (GOAL_WIDTH / 2 - 0.55)
           );
 
-          const maxMoveSpeed = isEnemyKeeper ? 4.35 : 4.6;
+          const maxMoveSpeed = isEnemyKeeper ? 4.25 : 4.65;
           const dzKeeper = targetZ - rig.root.position.z;
           const stepZ = THREE.MathUtils.clamp(dzKeeper, -maxMoveSpeed * dt, maxMoveSpeed * dt);
           rig.root.position.z += stepZ;
@@ -18730,17 +19282,23 @@ export function EraVerse() {
             rig.rightLeg.rotation.x = -shuffle;
           }
 
+          rig.root.visible = showFootballStarsNow;
+          if (showFootballStarsNow && (tickFrameCount + (isEnemyKeeper ? 0 : 1)) % 2 === 0) {
+            rig.glb.setAnimState(diveTimer > 0 ? 'save' : Math.abs(stepZ) > 0.01 ? 'walk' : 'idle');
+            rig.glb.update(dt * 2);
+          }
+
           const distK = Math.hypot(rig.root.position.x - soccerBallState.x, rig.root.position.z - soccerBallState.z);
           if (
             !soccerBallState.pendingKickoffReset &&
             saveCd <= 0 &&
             ballApproaching &&
-            distK < 1.52 &&
-            soccerBallState.y < 2.15
+            distK < 1.48 &&
+            soccerBallState.y < 2.1
           ) {
             diveTimer = 0.65;
             diveDir = soccerBallState.z >= rig.root.position.z ? 1 : -1;
-            saveCd = 0.65;
+            saveCd = 0.68;
             // Parry / clear out toward the wing so rebounds create exciting second chances!
             soccerBallState.possessor = 'none';
             soccerBallState.vx = defendDirX * (13.5 + Math.random() * 5.5);
@@ -18751,11 +19309,11 @@ export function EraVerse() {
             if (isEnemyKeeper && lastDetectedSportsZone === 'football') {
               showToast(
                 'Diving Save by Keeper Max! 🧤',
-                'Aim for the far corners or chip with [G] to beat him!',
+                'Hit the golden Timed Finish window (76–92%) or lob with [G]!',
                 '#F59E0B'
               );
             } else if (!isEnemyKeeper && lastDetectedSportsZone === 'football') {
-              showToast('Great Save by Keeper Sam! 🧤', 'Your teammate cleared the danger — counter-attack!', '#0EA5E9');
+              showToast('Clutch Save vs Ronaldo! 🧤', 'Keeper Sam denied CR7 — counter-attack with Messi!', '#0EA5E9');
             }
           }
 
@@ -18829,7 +19387,7 @@ export function EraVerse() {
           }
         }
 
-        // 4. Touchline Bounds & Accurate 3D Goal Detection (West Goal = AI Target, East Goal = Player Target)
+        // 4. Touchline Bounds & Accurate 3D Goal Detection (West Goal = Ronaldo Target, East Goal = Player & Messi Target)
         if (soccerBallState.z < minPitchZ) {
           soccerBallState.z = minPitchZ;
           soccerBallState.vz = Math.abs(soccerBallState.vz) * 0.72;
@@ -18845,10 +19403,10 @@ export function EraVerse() {
 
         if (withinGoalMouth && !soccerBallState.pendingKickoffReset && keeperGoalCooldown <= 0) {
           if (soccerBallState.x > maxPitchX + 0.12) {
-            // PLAYER TEAM SCORED IN EAST GOAL PAST KEEPER MAX!
+            // PLAYER OR MESSI GOAT SCORED IN EAST GOAL!
             keeperGoalCooldown = 2.0;
             soccerBallState.pendingKickoffReset = true;
-            soccerBallState.kickoffResetTimer = 1.35;
+            soccerBallState.kickoffResetTimer = 1.85;
             soccerBallState.possessor = 'none';
             soccerBallState.vx *= 0.22;
             soccerBallState.vz *= 0.35;
@@ -18856,30 +19414,39 @@ export function EraVerse() {
             playerGoalStreak += 1;
             setFootballGoals((g) => g + 1);
             setFootballStreak(playerGoalStreak);
+            footballStars.messi.celebrateTimer = 1.75;
+            footballStars.messi.setAnimState('celebrate', true);
             if (footballGoalNets[1]) {
               footballGoalNets[1].userData.rippleIntensity = 1.0;
             }
             triggerGoalConfettiBurst(maxPitchX + 0.8, soccerBallState.z);
+            const scoredByMessi = soccerBallState.lastTouchBy === 'messi';
             const bonusCash = playerGoalStreak >= 2 ? 5 : 0;
             awardPlayerCurrencyRef.current(10 + bonusCash, 0, 50, {
               source: 'Beachside Football',
               reason:
                 playerGoalStreak >= 2
                   ? `Goal scored (${playerGoalStreak}x streak bonus)`
+                  : scoredByMessi
+                  ? 'Team goal with Messi GOAT'
                   : 'Goal scored at Beachside Pitch'
             });
             showToast(
-              playerGoalStreak >= 2
+              scoredByMessi
+                ? `GOOOOAL! MESSI GOAT! 🇦🇷 +$${10 + bonusCash}`
+                : playerGoalStreak >= 2
                 ? `GOOOOAL! ${playerGoalStreak}x Streak! +$${10 + bonusCash}`
                 : 'GOOOOAL! +$10 Era Dollars',
-              'Clinical finish past Keeper Max at Beachside Pitch!',
+              scoredByMessi
+                ? 'Magic curling finish by #10 Messi GOAT!'
+                : 'Clinical finish past Keeper Max at the Football Arena!',
               '#16A34A'
             );
           } else if (soccerBallState.x < minPitchX - 0.12) {
-            // AI SCORED IN WEST GOAL!
+            // RONALDO SCORED IN WEST GOAL!
             keeperGoalCooldown = 2.0;
             soccerBallState.pendingKickoffReset = true;
-            soccerBallState.kickoffResetTimer = 1.35;
+            soccerBallState.kickoffResetTimer = 1.85;
             soccerBallState.possessor = 'none';
             soccerBallState.vx *= 0.22;
             soccerBallState.vz *= 0.35;
@@ -18887,14 +19454,16 @@ export function EraVerse() {
             playerGoalStreak = 0;
             setFootballStreak(0);
             setAiFootballGoals((g) => g + 1);
+            footballStars.ronaldo.celebrateTimer = 1.75;
+            footballStars.ronaldo.setAnimState('celebrate', true);
             if (footballGoalNets[0]) {
               footballGoalNets[0].userData.rippleIntensity = 1.0;
             }
             triggerGoalConfettiBurst(minPitchX - 0.8, soccerBallState.z);
-            showToast('AI Team Scored! ⚽', 'Kickoff at center — strike back toward the East Goal!', '#EF4444');
+            showToast('SIUUU! RONALDO SCORED! ⚡⚽', 'CR7 buried it! Team up with Messi [Q] to strike back!', '#EF4444');
           }
         } else if (soccerBallState.pendingKickoffReset) {
-          // Keep ball nestled inside the back net during the 1.35s goal celebration
+          // Keep ball nestled inside the back net during the goal celebration
           soccerBallState.x = THREE.MathUtils.clamp(
             soccerBallState.x,
             minPitchX - GOAL_DEPTH + 0.45,
@@ -18917,11 +19486,22 @@ export function EraVerse() {
           }
         }
 
-        // Sync Soccer Ball Mesh, Ground Shadow & 3D Aim Arrow / Power Ring
+        // Sync Soccer Ball Mesh, Ground Shadow, Comet Power Trail & 3D Curve Aim Preview
         soccerBallMesh.position.set(soccerBallState.x, soccerBallState.y, soccerBallState.z);
         soccerBallMesh.rotation.x += soccerBallState.vz * dt * 1.3;
         soccerBallMesh.rotation.z -= soccerBallState.vx * dt * 1.3;
         soccerBallMesh.rotation.y += soccerBallState.spinY * dt * 2.2;
+
+        const ballSpeedNow = Math.hypot(soccerBallState.vx, soccerBallState.vy, soccerBallState.vz);
+        ballPowerTrail.update(
+          dt,
+          soccerBallState.x,
+          soccerBallState.y,
+          soccerBallState.z,
+          soccerBallState.possessor === 'none' ? ballSpeedNow : 0,
+          soccerBallState.spinY,
+          soccerBallState.lastTouchBy
+        );
 
         ballShadowMesh.position.set(soccerBallState.x, 0.105, soccerBallState.z);
         const heightAboveTurf = Math.max(0, soccerBallState.y - SOCCER_BALL_RADIUS);
@@ -18932,16 +19512,18 @@ export function EraVerse() {
         const showAimArrow =
           lastDetectedSportsZone === 'football' &&
           !soccerBallState.pendingKickoffReset &&
-          (soccerBallState.possessor === 'player' || distToBall < 3.6);
+          (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 3.6));
         footballAimGroup.visible = showAimArrow;
         if (showAimArrow) {
           footballAimGroup.position.set(soccerBallState.x, 0.125, soccerBallState.z);
           footballAimGroup.rotation.y = playerState.rotY;
-          const stretch = 1.0 + shotChargeValue * 1.2;
+          const stretch = 1.0 + shotChargeValue * 1.25;
           aimStemMesh.scale.set(1, stretch, 1);
           aimStemMesh.position.z = 0.8 + 0.65 * stretch;
           aimHeadMesh.position.z = 0.8 + 1.38 * stretch;
-          if (shotChargeValue > 0.75) {
+          if (shotChargeValue >= 0.76 && shotChargeValue <= 0.92) {
+            aimColorMat.color.setHex(0xfacc15);
+          } else if (shotChargeValue > 0.92) {
             aimColorMat.color.setHex(0xf43f5e);
           } else if (shotChargeValue > 0.35) {
             aimColorMat.color.setHex(0xf59e0b);
@@ -18949,6 +19531,17 @@ export function EraVerse() {
             aimColorMat.color.setHex(0x34d399);
           }
         }
+        const steerInput =
+          (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) + (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+        curveAimPreview.update(
+          showAimArrow && shotChargeActive,
+          soccerBallState.x,
+          soccerBallState.z,
+          playerState.rotY,
+          shotChargeValue,
+          steerInput,
+          { minX: minPitchX, maxX: maxPitchX, minZ: minPitchZ, maxZ: maxPitchZ }
+        );
 
         // Update Goal Celebration Confetti Pool
         for (let ci = 0; ci < goalConfettiPool.length; ci++) {
@@ -19113,18 +19706,12 @@ export function EraVerse() {
           return;
         }
 
-        const activeFootballers = npcActors.filter((a) => a.activity === 'football').length;
         const activeTennis = npcActors.filter((a) => a.activity === 'tennis').length;
         const activeGamers = npcActors.filter((a) => a.activity === 'play_games').length;
         const roll = Math.random();
 
-        if (activeFootballers < 6 && roll < 0.28) {
-          npc.activity = 'football';
-          npc.activityTimer = 28 + Math.random() * 18;
-          npc.teamSide = activeFootballers % 2 === 0 ? 1 : -1;
-          npc.targetX = PITCH_CENTER.x - npc.teamSide * (3 + Math.random() * 12);
-          npc.targetZ = PITCH_CENTER.z + (Math.random() - 0.5) * 16;
-        } else if (activeTennis < 4 && roll < 0.48) {
+        // Keep the Football Arena exclusive to Ronaldo & Messi GOAT (generic campus NPCs play tennis, games, or visit buildings)
+        if (activeTennis < 4 && roll < 0.32) {
           npc.activity = 'tennis';
           npc.activityTimer = 25 + Math.random() * 16;
           const hasSouth = npcActors.some((a) => a !== npc && a.activity === 'tennis' && a.courtRole === 'south_player');
@@ -19173,10 +19760,16 @@ export function EraVerse() {
           playerState.x - npc.rig.root.position.x,
           playerState.z - npc.rig.root.position.z
         );
+        // Distance-cull far campus characters so skinned GLB rendering stays silky smooth
+        const maxVisibleNpcDist = isLowPerfFrame ? 58 : 74;
+        if (distToPlayerNpc > maxVisibleNpcDist) {
+          npc.rig.root.visible = false;
+          return;
+        }
         const npcSkipMod =
-          distToPlayerNpc > (isLowPerfFrame ? 95 : 130)
-            ? 4
-            : distToPlayerNpc > (isLowPerfFrame ? 48 : 80)
+          distToPlayerNpc > (isLowPerfFrame ? 36 : 48)
+            ? 3
+            : distToPlayerNpc > (isLowPerfFrame ? 20 : 28)
             ? 2
             : 1;
         if (npcSkipMod > 1 && (tickFrameCount + idx) % npcSkipMod !== 0) {
@@ -19599,6 +20192,33 @@ export function EraVerse() {
             : 0;
         npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, targetRootY, 10, stepDt);
 
+        // Animate each student's customized Mia / Mike / Annie GLB model
+        const npcOnVehicle = !isNpcOnBeach && npc.rig.vehicleGroup.children.length > 0;
+        const npcGlbState: GlbAnimState =
+          npc.kickTimer > 0 || npc.swingTimer > 0
+            ? 'kick'
+            : npc.emoteType === 'cheer' && npc.emoteTimer > 0
+            ? 'cheer'
+            : npc.greetWaveTimer > 0 || npc.emoteType === 'wave' || npc.emoteType === 'highfive'
+            ? 'wave'
+            : npcOnVehicle
+            ? 'idle'
+            : isNpcWalking
+            ? npc.activity === 'football'
+              ? 'run'
+              : 'walk'
+            : 'idle';
+        const npcActualSpeed = isNpcWalking
+          ? npc.activity === 'football'
+            ? npc.speed * 1.28
+            : npc.activity === 'tennis'
+            ? npc.speed * 1.15
+            : npc.speed
+          : 0;
+        npc.rig.glb.setAnimState(npcGlbState, false, npcActualSpeed);
+        npc.rig.glb.container.position.y = npcOnVehicle ? 0.24 : 0;
+        npc.rig.glb.update(stepDt);
+
         if (npc.rig.root.visible) {
           if (distToPlayerNpc < closestNpcDist) {
             closestNpcDist = distToPlayerNpc;
@@ -19765,6 +20385,28 @@ export function EraVerse() {
             }
           }
 
+          const intShouldStep = dToPlayer < 24 || (tickFrameCount + idx) % 2 === 0;
+          if (intShouldStep) {
+            const intStepDt = dToPlayer < 24 ? dt : dt * 2;
+            const isRoamingWalk =
+              inpc.role !== 'seated_student' &&
+              !(inpc.emoteTimer > 0 || inpc.greetWaveTimer > 0) &&
+              Math.hypot(inpc.targetX - inpc.rig.root.position.x, inpc.targetZ - inpc.rig.root.position.z) > 0.35;
+            const intGlbState: GlbAnimState =
+              inpc.role === 'seated_student'
+                ? 'sit'
+                : inpc.emoteType === 'cheer' && inpc.emoteTimer > 0
+                ? 'cheer'
+                : inpc.greetWaveTimer > 0 || inpc.emoteType === 'wave' || inpc.emoteType === 'highfive'
+                ? 'wave'
+                : isRoamingWalk
+                ? 'walk'
+                : 'idle';
+            inpc.rig.glb.setAnimState(intGlbState, false, isRoamingWalk ? 3.8 : 0);
+            inpc.rig.glb.container.position.y = inpc.role === 'seated_student' ? -0.02 : 0;
+            inpc.rig.glb.update(intStepDt);
+          }
+
           if (inpc.rig.root.visible) {
             if (dToPlayer < closestNpcDist) {
               closestNpcDist = dToPlayer;
@@ -19878,6 +20520,15 @@ export function EraVerse() {
             fa.rig.leftArm.rotation.x = -0.68 + Math.sin(elapsed * 6.5 + fIdx) * 0.12;
             fa.rig.rightArm.rotation.x = -0.68 + Math.cos(elapsed * 6.5 + fIdx) * 0.12;
           }
+
+          const facGlbState: GlbAnimState = !fa.isWalker
+            ? 'sit'
+            : fa.pauseTimer > 0
+            ? 'idle'
+            : 'walk';
+          fa.rig.glb.setAnimState(facGlbState, false, fa.isWalker && fa.pauseTimer <= 0 ? fa.walkSpeed : 0);
+          fa.rig.glb.container.position.y = !fa.isWalker ? -0.04 : 0;
+          fa.rig.glb.update(dt);
 
           fa.speechTimer -= dt;
           if (fa.speechTimer <= 0) {
@@ -20404,6 +21055,11 @@ export function EraVerse() {
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      createdGlbAvatars.forEach((g) => g.dispose());
+      createdGlbAvatars.clear();
+      footballStars.dispose();
+      ballPowerTrail.dispose();
+      curveAimPreview.dispose();
       dynamicSky.dispose();
       northAvenueDistrict.dispose();
       questBeacon.dispose();
@@ -21081,6 +21737,7 @@ export function EraVerse() {
         aiFootballGoals={aiFootballGoals}
         footballShotPower={footballShotPower}
         footballStreak={footballStreak}
+        footballPossessor={footballPossessor}
         pickleballScore={pickleballScore}
         aiPickleballScore={aiPickleballScore}
         isCrouching={isCrouching}
@@ -21093,6 +21750,7 @@ export function EraVerse() {
         onKick={() => gameActionsRef.current?.triggerKick()}
         onKickChargeStart={() => gameActionsRef.current?.startKickCharge()}
         onKickChargeRelease={() => gameActionsRef.current?.releaseKickCharge()}
+        onFootballPass={() => gameActionsRef.current?.triggerFootballPass()}
         onResetFootball={() => gameActionsRef.current?.resetFootballMatch()}
         onJump={() => gameActionsRef.current?.triggerJump()}
         onHit={() => gameActionsRef.current?.triggerHit()}
@@ -22670,15 +23328,25 @@ export function EraVerse() {
             <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 flex-wrap">
                 {(isAdmin
-                  ? (['ALL', 'IELTS 1', 'IELTS 2', 'TEACHER (SUPER ADMIN)'] as const)
-                  : ([playerProfile.cohort === 'IELTS 2' ? 'IELTS 2' : 'IELTS 1'] as const)
+                  ? Array.from(
+                      new Set([
+                        'ALL',
+                        'IELTS 1',
+                        'IELTS 2',
+                        ...ieltsCharacters
+                          .map((c) => c.cohort)
+                          .filter((c) => c && c !== 'IELTS 1' && c !== 'IELTS 2' && !c.includes('TEACHER')),
+                        'TEACHER (SUPER ADMIN)'
+                      ])
+                    )
+                  : [playerProfile.cohort || 'IELTS 1']
                 ).map((cohort) => (
                   <button
                     key={cohort}
                     type="button"
                     onClick={() => {
                       soundEngine.playUiClick();
-                      setCohortFilter(cohort);
+                      setCohortFilter(cohort as any);
                     }}
                     className={`px-4 py-2 rounded-xl font-extrabold text-xs transition-all cursor-pointer border ${
                       cohortFilter === cohort || !isAdmin

@@ -212,6 +212,7 @@ Please log in and change your password immediately.
         photoURL: cleanPhotoURL,
         motto: editMotto,
       }, { merge: true });
+      invalidateCollectionCache('users_bounded');
       
       setUsersList(prev => prev.map(u => u.id === editingUser.id ? {
         ...u, 
@@ -239,6 +240,7 @@ Please log in and change your password immediately.
         folderId: null,
         folderName: null
       }, { merge: true });
+      invalidateCollectionCache('users_bounded');
       
       setUsersList(prev => prev.map(u => u.id === userId ? {
         ...u,
@@ -581,7 +583,26 @@ Please log in and change your password immediately.
         
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-stretch">
           {['Pre-Starter', 'Starter', 'Movers', 'Flyers', 'KET', 'PET', 'IELTS'].map((courseName) => {
-            const courseUsers = usersList.filter(u => !u.isDeleted && u.course === courseName);
+            const normalizeCourseKey = (c?: string) => {
+              const val = (c || '').trim().toLowerCase();
+              if (val === 'pre-starter' || val === 'pre-starters' || val === 'prestarter') return 'Pre-Starter';
+              if (val === 'starter' || val === 'starters') return 'Starter';
+              if (val === 'mover' || val === 'movers') return 'Movers';
+              if (val === 'flyer' || val === 'flyers') return 'Flyers';
+              if (val === 'ket') return 'KET';
+              if (val === 'pet') return 'PET';
+              if (val === 'ielts') return 'IELTS';
+              return (c || '').trim();
+            };
+            const activeFoldersForCourse = folders.filter(
+              (f) => !f.isDeleted && normalizeCourseKey(f.course) === courseName
+            );
+            const courseFolderIds = new Set(activeFoldersForCourse.map((f) => f.id));
+            const courseUsers = usersList.filter((u) => {
+              if (u.isDeleted) return false;
+              if (u.folderId && courseFolderIds.has(u.folderId)) return true;
+              return normalizeCourseKey(u.course) === courseName;
+            });
             const isExpanded = expandedCourse === courseName;
             
             return (
@@ -598,6 +619,23 @@ Please log in and change your password immediately.
                 onGenerateCredentials={handleGenerateCredentials}
                 onOpenCreateFolder={handleOpenCreateFolder}
                 onOpenParentAccess={(u) => setParentAccessUser(u)}
+                onStudentDeleted={(studentId) => {
+                  const deletedAt = Date.now();
+                  setUsersList((prev) =>
+                    prev.map((u) => (u.id === studentId ? { ...u, isDeleted: true, deletedAt } : u))
+                  );
+                }}
+                onFolderDeleted={(folderId) => {
+                  const deletedAt = Date.now();
+                  setFolders((prev) =>
+                    prev.map((f) => (f.id === folderId ? { ...f, isDeleted: true, deletedAt } : f))
+                  );
+                }}
+                onFolderRenamed={(folderId, newName) => {
+                  setFolders((prev) =>
+                    prev.map((f) => (f.id === folderId ? { ...f, name: newName } : f))
+                  );
+                }}
               />
             );
           })}
@@ -946,8 +984,23 @@ Please log in and change your password immediately.
             setSelectedFolderNameForCreation(null);
             setIsCourseLockedForCreation(false);
           }}
-          onSuccess={() => {
-            // Updated via real-time onSnapshot listener
+          onSuccess={(createdUser) => {
+            invalidateCollectionCache('users_bounded');
+            if (createdUser) {
+              setUsersList((prev) => [createdUser, ...prev.filter((u) => u.id !== createdUser.id)]);
+              setUserStats((prev) => ({
+                ...prev,
+                total: prev.total + 1,
+                newThisMonth: prev.newThisMonth + 1
+              }));
+            }
+            fetchCachedUsers(true)
+              .then((freshUsers) => {
+                if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                  setUsersList(freshUsers as any[]);
+                }
+              })
+              .catch(() => {});
           }}
         />
       )}

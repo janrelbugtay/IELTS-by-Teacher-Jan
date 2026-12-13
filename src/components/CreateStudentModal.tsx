@@ -5,7 +5,7 @@ import { CourseFolder } from '../types';
 
 interface CreateStudentModalProps {
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (createdUser?: any) => void;
   defaultCourse?: string;
   defaultFolderId?: string | null;
   defaultFolderName?: string | null;
@@ -35,7 +35,7 @@ export function CreateStudentModal({
   const [copied, setCopied] = useState(false);
 
   // Folders for the selected course (excluding deleted)
-  const courseFolders = folders.filter((f) => f.course === course && !f.isDeleted);
+  const courseFolders = folders.filter((f) => (f.course || '').trim().toLowerCase() === course.trim().toLowerCase() && !f.isDeleted);
   const selectedFolderObj = courseFolders.find((f) => f.id === selectedFolderId);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,8 +49,9 @@ export function CreateStudentModal({
     setError('');
     
     try {
-      const folderId = selectedFolderId || defaultFolderId || null;
-      const folderName = selectedFolderObj?.name || defaultFolderName || null;
+      const isSameAsDefaultCourse = !defaultCourse || defaultCourse.trim().toLowerCase() === course.trim().toLowerCase();
+      const folderId = selectedFolderObj ? selectedFolderObj.id : (isSameAsDefaultCourse && selectedFolderId ? selectedFolderId : null);
+      const folderName = selectedFolderObj ? selectedFolderObj.name : (isSameAsDefaultCourse && folderId === defaultFolderId ? (defaultFolderName || null) : null);
 
       const credentials = await createStudentAccount({
         firstName,
@@ -62,7 +63,7 @@ export function CreateStudentModal({
         folderName
       });
       setCreatedCredentials(credentials);
-      onSuccess();
+      onSuccess(credentials.userDoc);
     } catch (err: any) {
       console.error(err);
       setError(err.message || 'Failed to create student account.');
@@ -152,7 +153,14 @@ Please log in and change your password immediately.
                       <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full uppercase">Locked</span>
                     </div>
                   ) : (
-                    <select value={course} onChange={e => setCourse(e.target.value)} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium">
+                    <select
+                      value={course}
+                      onChange={e => {
+                        setCourse(e.target.value);
+                        setSelectedFolderId('');
+                      }}
+                      className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                    >
                       <option value="Pre-Starter">Pre-Starter</option>
                       <option value="Starter">Starter</option>
                       <option value="Movers">Movers</option>

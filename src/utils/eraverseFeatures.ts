@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { resolveCanonicalEslCourse } from '../lib/hamsterSync';
+import { inferStudentGender } from './eraverseGlbCharacters';
 
 export type SkillKey = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -968,7 +969,7 @@ export function buildUniqueRosterFromFirestore(
         skinColor,
         hatType,
         accessoryType,
-        gender: customLook?.gender || existing.gender || (isCandyChar ? 'girl' : undefined),
+        gender: customLook?.gender || existing.gender || inferStudentGender(nickname, displayFullName),
         hairStyle: customLook?.hairStyle || existing.hairStyle || (isCandyChar ? 'long' : undefined),
         bodyType: customLook?.bodyType || existing.bodyType || 'regular',
         clothingType: customLook?.clothingType || existing.clothingType || (isCandyChar ? 'skirt_outfit' : 'varsity'),
@@ -1003,7 +1004,7 @@ export function buildUniqueRosterFromFirestore(
         skinColor,
         hatType: isCandyChar && !customLook?.hatType ? 'crown' : hatType,
         accessoryType,
-        gender: customLook?.gender || (isCandyChar ? 'girl' : undefined),
+        gender: customLook?.gender || inferStudentGender(nickname, displayFullName),
         hairStyle: customLook?.hairStyle || (isCandyChar ? 'long' : undefined),
         bodyType: customLook?.bodyType || 'regular',
         clothingType: customLook?.clothingType || (isCandyChar ? 'skirt_outfit' : 'varsity'),
@@ -1032,6 +1033,101 @@ export function buildUniqueRosterFromFirestore(
       rosterList.push(preset);
       seenNames.add(preset.name.toLowerCase());
     }
+  });
+
+  // Also include active students enrolled in Flyers, Movers, Starter, Pre-Starter, KET, and PET folders
+  const otherCourseUsers = firestoreUsers.filter((u) => {
+    if (u.isDeleted) return false;
+    const emailLower = String(u.email || '').toLowerCase();
+    if (
+      emailLower === 'janrelbugtay03@gmail.com' ||
+      emailLower === 'khaisangschool.edu.vn@gmail.com' ||
+      String(u.name || '').toLowerCase() === 'teacher jan'
+    ) {
+      return false;
+    }
+    const cUpper = String(u.course || '').trim().toUpperCase();
+    return Boolean(cUpper && cUpper !== 'IELTS');
+  });
+
+  otherCourseUsers.forEach((u) => {
+    const nickname = extractStudentNickname(u);
+    const studentFirstName = u.firstName || u.name?.split(' ')[0] || u.displayName || nickname;
+    const displayFullName = u.nickname ? `${studentFirstName} "${u.nickname}"` : (u.name || studentFirstName);
+    const resolvedCourse =
+      resolveCanonicalEslCourse(u.course, u.folderName) || String(u.course || 'Flyers').trim();
+    const fName = String(u.folderName || (u.folderId ? folderMap.get(u.folderId) : '') || '').trim();
+    const cohortLabel = resolvedCourse;
+
+    let customLook: any = u.eraverseAvatar || null;
+    if (typeof window !== 'undefined') {
+      try {
+        const rawLocal =
+          localStorage.getItem(`eraverse_custom_${u.id}`) ||
+          (u.uid ? localStorage.getItem(`eraverse_custom_${u.uid}`) : null) ||
+          localStorage.getItem(`eraverse_custom_nick_${nickname.toLowerCase()}`);
+        if (rawLocal) {
+          const parsedLocal = JSON.parse(rawLocal);
+          if (!customLook || (parsedLocal.updatedAt && (!customLook.updatedAt || parsedLocal.updatedAt >= customLook.updatedAt))) {
+            customLook = { ...customLook, ...parsedLocal };
+          }
+        }
+      } catch (_e) {
+        // ignore
+      }
+    }
+
+    const classBuildingMap: Record<string, string> = {
+      'Pre-Starter': 'class_pre_starter',
+      Starter: 'class_starters',
+      Movers: 'class_movers',
+      Flyers: 'class_flyers',
+      KET: 'class_ket',
+      PET: 'class_pet'
+    };
+
+    const shirtColor = customLook?.shirtColor || extraShirtColors[extraIdx % extraShirtColors.length];
+    const hairColor = customLook?.hairColor || extraHairColors[extraIdx % extraHairColors.length];
+    const skinColor = customLook?.skinColor || extraSkinColors[extraIdx % extraSkinColors.length];
+    const hatType = customLook?.hatType || extraHats[extraIdx % extraHats.length];
+    const accessoryType = customLook?.accessoryType || extraAccessories[extraIdx % extraAccessories.length];
+
+    rosterList.push({
+      id: `real-${u.id}`,
+      realUserId: u.uid || u.id,
+      email: u.email || undefined,
+      name: customLook?.name || nickname,
+      fullName: displayFullName,
+      cohort: cohortLabel,
+      course: `${resolvedCourse} Course`,
+      roleTitle: fName && fName.toLowerCase() !== resolvedCourse.toLowerCase()
+        ? `${resolvedCourse} (${fName}) Student`
+        : `${resolvedCourse} Student`,
+      specialty: `Cambridge ${resolvedCourse} Practice`,
+      avatarDetails: `${shirtColor} Jacket • ${hatType === 'none' ? 'Natural Hair' : hatType.toUpperCase()} • ${accessoryType === 'none' ? 'Clear View' : accessoryType.toUpperCase()}`,
+      shirtColor,
+      hairColor,
+      skinColor,
+      hatType,
+      accessoryType,
+      gender: customLook?.gender || inferStudentGender(nickname, displayFullName),
+      hairStyle: customLook?.hairStyle || undefined,
+      bodyType: customLook?.bodyType || 'regular',
+      clothingType: customLook?.clothingType || 'varsity',
+      pantsColor: customLook?.pantsColor || '#1e293b',
+      beltType: customLook?.beltType || 'none',
+      vehicleType: customLook?.vehicleType || 'none',
+      targetBuildingId: classBuildingMap[resolvedCourse] || 'class_flyers',
+      motto: u.motto || `Hi, I am ${nickname} in ${fName || resolvedCourse}! Welcome to the ${resolvedCourse} Classroom!`,
+      defaultScores: {
+        reading: 7.5,
+        listening: 7.5,
+        writing: 7.0,
+        speaking: 7.5
+      },
+      isRealStudent: true
+    });
+    extraIdx++;
   });
 
   return [TEACHER_JAN_PROFILE, ...rosterList];
@@ -1118,8 +1214,7 @@ export function resolveStudentEraVerseAvatar(
     }
   }
 
-  const femaleNames = ['suzie', 'sophia', 'may', 'emily', 'hailey', 'candy', 'anna', 'lisa', 'ruby', 'chloe', 'jenny'];
-  const defaultGender = femaleNames.includes(nickname.toLowerCase()) ? 'girl' : 'boy';
+  const defaultGender = inferStudentGender(nickname, userProfile?.name || userProfile?.fullName);
 
   return {
     ...(customLook || {}),

@@ -1,6 +1,7 @@
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { secondaryAuth, db } from './firebase';
+import { invalidateCollectionCache } from './firestoreCache';
 
 export async function createStudentAccount(data: {
   firstName: string;
@@ -31,9 +32,9 @@ export async function createStudentAccount(data: {
   
   // Create user with a generated ID since Email/Password Auth is disabled
   const generatedUid = `student_${Math.random().toString(36).substr(2, 9)}_${Date.now()}`;
-  
-  // Save to Firestore
-  await setDoc(doc(db, 'users', generatedUid), {
+  const nowMs = Date.now();
+
+  const userPayload = {
     name: `${firstName} ${lastName}`,
     firstName,
     lastName,
@@ -53,13 +54,24 @@ export async function createStudentAccount(data: {
     lastLogin: null,
     lastActive: null,
     points: 0
-  });
+  };
+  
+  // Save to Firestore
+  await setDoc(doc(db, 'users', generatedUid), userPayload);
+  invalidateCollectionCache('users_bounded');
 
   return {
     studentId,
     username,
     tempPassword,
     authEmail,
-    uid: generatedUid
+    uid: generatedUid,
+    userDoc: {
+      id: generatedUid,
+      uid: generatedUid,
+      ...userPayload,
+      createdAt: nowMs
+    }
   };
 }
+

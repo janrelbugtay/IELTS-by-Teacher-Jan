@@ -6,8 +6,17 @@ import {
   RealisticCharacterOptions,
   STUDIO_THEMES,
 } from '../utils/realisticCharacterBuilder';
+import {
+  createCustomizedGlbAvatar,
+  type GlbAnimState,
+  type GlbAvatarController,
+} from '../utils/eraverseGlbCharacters';
 
 export interface EraVerseAvatar3DProps extends RealisticCharacterOptions {
+  id?: string;
+  name?: string;
+  fullName?: string;
+  cohort?: string;
   size?: number;
   width?: number;
   height?: number;
@@ -41,6 +50,7 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const charRef = useRef<BuiltRealisticCharacter | null>(null);
+  const glbCharRef = useRef<GlbAvatarController | null>(null);
   const pedestalGroupRef = useRef<THREE.Group | null>(null);
 
   const animModeRef = useRef(animationMode);
@@ -310,6 +320,20 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
           leftArmGroup.rotation.z = -1.35;
           rightArmGroup.rotation.z = 1.35;
         }
+
+        const glb = glbCharRef.current;
+        if (glb) {
+          const glbState: GlbAnimState =
+            mode === 'walk'
+              ? 'walk'
+              : mode === 'wave'
+              ? 'wave'
+              : mode === 'ride'
+              ? 'sit'
+              : 'idle';
+          glb.setAnimState(glbState);
+          glb.update(dt);
+        }
       }
 
       // Smooth Camera Focus Interpolation
@@ -333,6 +357,10 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
       cancelAnimationFrame(frameId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', updateSize);
+      if (glbCharRef.current) {
+        glbCharRef.current.dispose();
+        glbCharRef.current = null;
+      }
       if (charRef.current) {
         charRef.current.dispose();
         charRef.current = null;
@@ -381,16 +409,73 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
     if (!scene) return;
 
     const prevRotY = charRef.current ? charRef.current.root.rotation.y : targetRotYRef.current;
+    if (glbCharRef.current) {
+      glbCharRef.current.dispose();
+      glbCharRef.current = null;
+    }
     if (charRef.current) {
       scene.remove(charRef.current.root);
       charRef.current.dispose();
     }
 
     const built = buildRealisticCharacter3D(props, 'high');
+    built.hipsGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) obj.visible = false;
+    });
+
+    const initialGlbState: GlbAnimState =
+      animModeRef.current === 'walk'
+        ? 'walk'
+        : animModeRef.current === 'wave'
+        ? 'wave'
+        : animModeRef.current === 'ride'
+        ? 'sit'
+        : 'idle';
+
+    const glb = createCustomizedGlbAvatar(
+      {
+        id: props.id,
+        name: props.name,
+        fullName: props.fullName,
+        cohort: props.cohort,
+        gender: props.gender,
+        shirtColor: props.shirtColor,
+        topColor: props.topColor,
+        hairColor: props.hairColor,
+        skinColor: props.skinColor,
+        skinTone: props.skinTone,
+        eyeColor: props.eyeColor,
+        pantsColor: props.pantsColor,
+        bottomColor: props.bottomColor,
+        shoeColor: props.shoeColor,
+        hatType: props.hatType,
+        hatStyle: props.hatStyle,
+        accessoryType: props.accessoryType,
+        glassesStyle: props.glassesStyle,
+        vehicleType: props.vehicleType,
+        rideStyle: props.rideStyle,
+        bodyType: props.bodyType,
+      },
+      {
+        targetHeight: 2.08,
+        initialState: initialGlbState,
+        priority: 'high',
+      }
+    );
+    const hasVehicle =
+      (props.rideStyle && props.rideStyle !== 'none') ||
+      (props.vehicleType && props.vehicleType !== 'none');
+    glb.container.position.y = hasVehicle ? 0.16 : 0;
+    built.root.add(glb.container);
     built.root.rotation.y = prevRotY;
     scene.add(built.root);
     charRef.current = built;
+    glbCharRef.current = glb;
   }, [
+    props.id,
+    props.name,
+    props.fullName,
+    props.cohort,
     props.gender,
     props.skinTone,
     props.skinColor,
