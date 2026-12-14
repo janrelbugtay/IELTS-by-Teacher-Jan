@@ -5,8 +5,6 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { EraVerse } from './pages/EraVerse';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -23,6 +21,8 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 }
 
 // Code-split routes with automatic retry to prevent dynamic module fetch errors
+const AdminDashboard = lazyWithRetry(() => import('./pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const EraVerse = lazyWithRetry(() => import('./pages/EraVerse').then(m => ({ default: m.EraVerse })));
 const CourseDetails = lazyWithRetry(() => import('./pages/CourseDetails').then(m => ({ default: m.CourseDetails })));
 const PracticeTests = lazyWithRetry(() => import('./pages/PracticeTests').then(m => ({ default: m.PracticeTests })));
 const Dashboard = lazyWithRetry(() => import('./pages/ielts/Dashboard').then(m => ({ default: m.Dashboard })));

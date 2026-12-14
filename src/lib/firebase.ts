@@ -1,19 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
+  getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   type Firestore
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
-export const secondaryApp = initializeApp(firebaseConfig, "SecondaryApp");
+export const secondaryApp = initializeApp(firebaseConfig, 'SecondaryApp');
 
 const firestoreDbId =
-  (firebaseConfig as any).firestoreDatabaseId || 'ai-studio-6d37f61d-b7fb-45ee-96ed-666c99c3c40e';
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-6d37f61d-b7fb-45ee-96ed-666c99c3c40e';
 
 let firestoreInstance: Firestore;
 try {
@@ -21,23 +21,15 @@ try {
     app,
     {
       ignoreUndefinedProperties: true,
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
+      experimentalAutoDetectLongPolling: true
     },
     firestoreDbId
   );
 } catch {
-  firestoreInstance = initializeFirestore(
-    app,
-    {
-      ignoreUndefinedProperties: true
-    },
-    firestoreDbId
-  );
+  firestoreInstance = getFirestore(app, firestoreDbId);
 }
 
 export const db = firestoreInstance;
-export const auth = getAuth();
+export const auth = getAuth(app);
 export const secondaryAuth = getAuth(secondaryApp);
 export const storage = getStorage(app);

@@ -81,18 +81,41 @@ export function handleFirestoreError(
 }
 
 let connectionTested = false;
+let connectionTestPromise: Promise<boolean> | null = null;
+
 export async function testWalletFirestoreConnection(): Promise<boolean> {
   if (connectionTested) return true;
-  connectionTested = true;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration — Firestore client appears offline.');
-    }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
+  if (connectionTestPromise) return connectionTestPromise;
+
+  connectionTestPromise = (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+        connectionTested = true;
+        return true;
+      } catch (error) {
+        const isOfflineErr =
+          error instanceof Error && error.message.toLowerCase().includes('the client is offline');
+        if (isOfflineErr && attempt === 0) {
+          // Allow Firestore experimentalAutoDetectLongPolling to complete fallback handshake before reporting offline
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          continue;
+        }
+        if (isOfflineErr && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+          console.error('Please check your Firebase configuration — Firestore client appears offline.');
+        }
+        return false;
+      }
+    }
+    return false;
+  })().finally(() => {
+    connectionTestPromise = null;
+  });
+
+  return connectionTestPromise;
 }
 
 export type WalletTransactionType =

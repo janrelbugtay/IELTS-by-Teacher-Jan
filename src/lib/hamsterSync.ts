@@ -4,10 +4,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  getFirestore,
   initializeFirestore,
   onSnapshot,
   query,
-  where
+  where,
+  type Firestore
 } from 'firebase/firestore';
 
 export const HAMSTER_FIREBASE_CONFIG = {
@@ -364,7 +366,10 @@ export function matchGameGlobalSuccess(game: any, gsId: string): boolean {
   return combined.includes('global success');
 }
 
-export function getHamsterDb() {
+let cachedHamsterDb: Firestore | null = null;
+
+export function getHamsterDb(): Firestore {
+  if (cachedHamsterDb) return cachedHamsterDb;
   const appName = 'HamsterEnglishOnlineApp';
   const existing = getApps().find((a) => a.name === appName);
   const app =
@@ -380,11 +385,16 @@ export function getHamsterDb() {
       },
       appName
     );
-  return initializeFirestore(
-    app,
-    { ignoreUndefinedProperties: true },
-    HAMSTER_FIREBASE_CONFIG.firestoreDatabaseId
-  );
+  try {
+    cachedHamsterDb = initializeFirestore(
+      app,
+      { ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true },
+      HAMSTER_FIREBASE_CONFIG.firestoreDatabaseId
+    );
+  } catch {
+    cachedHamsterDb = getFirestore(app, HAMSTER_FIREBASE_CONFIG.firestoreDatabaseId);
+  }
+  return cachedHamsterDb;
 }
 
 export async function fetchCachedHamsterCommunityGames(): Promise<{

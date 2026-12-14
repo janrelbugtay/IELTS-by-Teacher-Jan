@@ -20,6 +20,8 @@ export interface RemotePeerAvatarConfig {
   hairColor: string;
   hairStyle?: string;
   accessory?: string;
+  hatType?: string;
+  bagType?: string;
   bodyType?: string;
   clothingType?: string;
   pantsColor?: string;
@@ -275,6 +277,9 @@ export class RemotePeerSceneManager {
           skinTone: peer.avatar?.skinTone,
           hairColor: peer.avatar?.hairColor,
           accessoryType: peer.avatar?.accessory,
+          hatType: peer.avatar?.hatType,
+          bagType: peer.avatar?.bagType,
+          allowShopGear: true,
           pantsColor: peer.avatar?.pantsColor,
           bodyType: peer.avatar?.bodyType,
           vehicleType: peer.avatar?.vehicleType

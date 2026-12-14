@@ -13,6 +13,8 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
+      entries: ['index.html'],
+      holdUntilCrawlEnd: false,
       include: [
         'react',
         'react/jsx-runtime',
@@ -24,14 +26,7 @@ export default defineConfig(() => {
         'firebase/auth',
         'firebase/firestore',
         'lucide-react',
-        'date-fns',
-        'motion/react',
-        'three',
-        'three/addons/environments/RoomEnvironment.js',
-        'three/examples/jsm/controls/OrbitControls.js',
-        'three/examples/jsm/environments/RoomEnvironment.js',
-        'three/examples/jsm/loaders/GLTFLoader.js',
-        'three/examples/jsm/utils/SkeletonUtils.js',
+        '@react-oauth/google',
       ],
     },
     server: {

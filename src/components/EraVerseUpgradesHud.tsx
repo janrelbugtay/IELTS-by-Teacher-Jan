@@ -55,7 +55,7 @@ export const CAMPUS_FAST_TRAVEL_LANDMARKS: MinimapLandmark[] = [
   { id: 'dashboard', label: 'My Dashboard', shortLabel: 'My Dashboard', x: 0, z: -50, color: '#4F46E5', category: 'academic' },
   { id: 'practice_tests', label: 'Practice Test Arena', shortLabel: 'Practice', x: 40, z: -30, color: '#2563EB', category: 'academic' },
   { id: 'homework', label: 'Homework Hub', shortLabel: 'Homework', x: -40, z: -30, color: '#D97706', category: 'academic' },
-  { id: 'reading', label: 'ERA Clothing Store', shortLabel: 'Clothing', x: 44, z: 30, color: '#DB2777', category: 'campus' },
+  { id: 'reading', label: 'ERA SHOP', shortLabel: 'ERA SHOP', x: 44, z: 30, color: '#DB2777', category: 'campus' },
   { id: 'speaking', label: 'EraGames Arcade', shortLabel: 'EraGames', x: -44, z: 30, color: '#7C3AED', category: 'campus' },
   { id: 'listening', label: 'Era Gallery', shortLabel: 'Gallery', x: 0, z: 50, color: '#0891B2', category: 'campus' },
   { id: 'class_starters', label: 'Starters Classroom', shortLabel: 'Starters', x: -68, z: -26, color: '#0EA5E9', category: 'academic' },

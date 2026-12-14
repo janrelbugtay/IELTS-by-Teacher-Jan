@@ -1380,6 +1380,91 @@ interface EraFishingClubModalProps {
   onGoToFishMarket?: () => void;
 }
 
+// Module-level cache so live community questions never reload or flicker on modal reopen
+let cachedCommunityQuestionsByCourse: Record<string, GameQuestionItem[]> | null = null;
+let inflightCommunityQuestionsPromise: Promise<Record<string, GameQuestionItem[]>> | null = null;
+
+function buildBaseCourseQuestions(course: EslCourseLevel): GameQuestionItem[] {
+  const curated = CURATED_FISHING_QUESTIONS[course] || [];
+  const nativeDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === course);
+  const nativeQs = nativeDecks
+    .flatMap((d) => d.questions)
+    .map((q) => {
+      const clean = sanitizeTextQuizQuestion({
+        prompt: cleanQuestionPrompt(q.prompt),
+        options: q.options,
+        correctIndex: q.correctIndex
+      });
+      return clean ? { ...q, ...clean } : null;
+    })
+    .filter((q): q is GameQuestionItem => Boolean(q));
+
+  const seen = new Set<string>();
+  const combined: GameQuestionItem[] = [];
+  for (const q of [...curated, ...nativeQs]) {
+    const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!key || seen.has(key)) continue;
+    if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
+    seen.add(key);
+    combined.push(q);
+  }
+  const fallback = combined.length > 0 ? combined : CURATED_FISHING_QUESTIONS[course] || CURATED_FISHING_QUESTIONS.IELTS;
+  // Fisher-Yates shuffle once per deck initialization so order is varied yet 100% locked once shown
+  const shuffled = [...fallback];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+function loadCommunityQuestionsCached(): Promise<Record<string, GameQuestionItem[]>> {
+  if (cachedCommunityQuestionsByCourse) {
+    return Promise.resolve(cachedCommunityQuestionsByCourse);
+  }
+  if (!inflightCommunityQuestionsPromise) {
+    inflightCommunityQuestionsPromise = fetchLiveHamsterCommunityGames()
+      .then((res) => {
+        const games = Array.isArray(res) ? res : res?.games || [];
+        const grouped: Record<string, GameQuestionItem[]> = {};
+        for (const g of games) {
+          const cam = extractCambridgeCourse(g);
+          if (!cam) continue;
+          const adapted = adaptGameForBubbleIsland(g);
+          if (adapted.questions && adapted.questions.length > 0) {
+            const targetLevels: EslCourseLevel[] =
+              cam === 'Starters' ? ['Pre-Starter', 'Starter'] : [cam as EslCourseLevel];
+            targetLevels.forEach((lvl) => {
+              if (!grouped[lvl]) grouped[lvl] = [];
+              adapted.questions.forEach((q, idx) => {
+                const clean = sanitizeTextQuizQuestion({
+                  text: q.text,
+                  options: q.options,
+                  answerIndex: q.answerIndex
+                });
+                if (clean) {
+                  grouped[lvl].push({
+                    id: `live-${g.id}-${idx}`,
+                    prompt: clean.prompt,
+                    options: clean.options,
+                    correctIndex: clean.correctIndex
+                  });
+                }
+              });
+            });
+          }
+        }
+        cachedCommunityQuestionsByCourse = grouped;
+        return grouped;
+      })
+      .catch(() => {
+        inflightCommunityQuestionsPromise = null;
+        return {};
+      });
+  }
+  return inflightCommunityQuestionsPromise;
+}
+
 export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   isOpen,
   onClose,
@@ -1413,126 +1498,97 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const isBagFull = realFishInBag.length >= bagTier.capacity;
 
   const [activeTab, setActiveTab] = useState<'quiz' | 'market'>(initialTab);
-  const [communityQuestionsByCourse, setCommunityQuestionsByCourse] = useState<
-    Record<string, GameQuestionItem[]>
-  >({});
+  const [questionQueue, setQuestionQueue] = useState<GameQuestionItem[]>(() =>
+    buildBaseCourseQuestions(activeCourse)
+  );
+  const [questionIndex, setQuestionIndex] = useState<number>(0);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<boolean>(false);
+  const [isSyncingExtraQuestions, setIsSyncingExtraQuestions] = useState<boolean>(false);
+  const [advanceProgressPct, setAdvanceProgressPct] = useState<number>(0);
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const advanceRafRef = useRef<number | null>(null);
+
+  const clearTimers = () => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    if (advanceRafRef.current !== null) {
+      window.cancelAnimationFrame(advanceRafRef.current);
+      advanceRafRef.current = null;
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
     }
     return () => {
-      if (autoAdvanceTimerRef.current !== null) {
-        window.clearTimeout(autoAdvanceTimerRef.current);
-        autoAdvanceTimerRef.current = null;
-      }
+      clearTimers();
     };
   }, [initialTab, isOpen]);
 
+  // Rebuild the locked deck cleanly ONLY when the student's enrolled course changes
   useEffect(() => {
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = null;
-    }
+    clearTimers();
     setSelectedOption(null);
     setIsAnswerSubmitted(false);
+    setAdvanceProgressPct(0);
     setQuestionIndex(0);
+    const base = buildBaseCourseQuestions(activeCourse);
+    const cachedLive = cachedCommunityQuestionsByCourse?.[activeCourse] || [];
+    if (cachedLive.length > 0) {
+      const seen = new Set(base.map((q) => q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '')));
+      const extras = cachedLive.filter((q) => {
+        const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      setQuestionQueue([...base, ...extras]);
+    } else {
+      setQuestionQueue(base);
+    }
   }, [activeCourse]);
 
-  // Load live EraGames questions strictly classified by Cambridge / IELTS course & sanitized
+  // Load extra live EraGames questions in the background & strictly APPEND to the tail (never jumps the active question!)
   useEffect(() => {
     if (!isOpen) return;
+    if (cachedCommunityQuestionsByCourse) return;
     let mounted = true;
-    fetchLiveHamsterCommunityGames()
-      .then((res) => {
+    setIsSyncingExtraQuestions(true);
+    loadCommunityQuestionsCached()
+      .then((grouped) => {
         if (!mounted) return;
-        const games = Array.isArray(res) ? res : res?.games || [];
-        const grouped: Record<string, GameQuestionItem[]> = {};
-        for (const g of games) {
-          const cam = extractCambridgeCourse(g);
-          if (!cam) continue;
-          const adapted = adaptGameForBubbleIsland(g);
-          if (adapted.questions && adapted.questions.length > 0) {
-            const targetLevels: EslCourseLevel[] =
-              cam === 'Starters' ? ['Pre-Starter', 'Starter'] : [cam as EslCourseLevel];
-            targetLevels.forEach((lvl) => {
-              if (!grouped[lvl]) grouped[lvl] = [];
-              adapted.questions.forEach((q, idx) => {
-                const clean = sanitizeTextQuizQuestion({
-                  text: q.text,
-                  options: q.options,
-                  answerIndex: q.answerIndex
-                });
-                if (clean) {
-                  grouped[lvl].push({
-                    id: `live-${g.id}-${idx}`,
-                    prompt: clean.prompt,
-                    options: clean.options,
-                    correctIndex: clean.correctIndex
-                  });
-                }
-              });
-            });
-          }
+        const liveQs = grouped[activeCourse] || [];
+        if (liveQs.length > 0) {
+          setQuestionQueue((prev) => {
+            const seen = new Set(prev.map((q) => q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '')));
+            const additions: GameQuestionItem[] = [];
+            for (const q of liveQs) {
+              const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+              if (!key || seen.has(key)) continue;
+              if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
+              seen.add(key);
+              additions.push(q);
+            }
+            return additions.length > 0 ? [...prev, ...additions] : prev;
+          });
         }
-        setCommunityQuestionsByCourse(grouped);
       })
-      .catch(() => {});
+      .finally(() => {
+        if (mounted) setIsSyncingExtraQuestions(false);
+      });
     return () => {
       mounted = false;
     };
-  }, [isOpen]);
-
-  // Build clean, deduplicated question pool strictly for the student's automatic course
-  const questionPool = useMemo<GameQuestionItem[]>(() => {
-    const curated = CURATED_FISHING_QUESTIONS[activeCourse] || [];
-    const nativeDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === activeCourse);
-    const nativeQs = nativeDecks
-      .flatMap((d) => d.questions)
-      .map((q) => {
-        const clean = sanitizeTextQuizQuestion({
-          prompt: cleanQuestionPrompt(q.prompt),
-          options: q.options,
-          correctIndex: q.correctIndex
-        });
-        return clean ? { ...q, ...clean } : null;
-      })
-      .filter((q): q is GameQuestionItem => Boolean(q));
-    const liveQs = communityQuestionsByCourse[activeCourse] || [];
-
-    const seen = new Set<string>();
-    const combined: GameQuestionItem[] = [];
-    for (const q of [...curated, ...nativeQs, ...liveQs]) {
-      const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (!key || seen.has(key)) continue;
-      if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
-      seen.add(key);
-      combined.push(q);
-    }
-    return combined.length > 0
-      ? combined
-      : CURATED_FISHING_QUESTIONS[activeCourse] || CURATED_FISHING_QUESTIONS.IELTS;
-  }, [activeCourse, communityQuestionsByCourse]);
-
-  const [questionIndex, setQuestionIndex] = useState<number>(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<boolean>(false);
-
-  const shuffledIndices = useMemo(() => {
-    const arr = questionPool.map((_, i) => i);
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }, [questionPool]);
+  }, [isOpen, activeCourse]);
 
   const currentQuestion = useMemo<GameQuestionItem | null>(() => {
-    if (questionPool.length === 0) return null;
-    const idx = shuffledIndices[questionIndex % shuffledIndices.length] ?? 0;
-    return questionPool[idx] || questionPool[0];
-  }, [questionPool, shuffledIndices, questionIndex]);
+    if (questionQueue.length === 0) return null;
+    return questionQueue[questionIndex % questionQueue.length] || questionQueue[0];
+  }, [questionQueue, questionIndex]);
 
   const displayedOptions = useMemo(() => {
     if (!currentQuestion) return [];
@@ -1568,16 +1624,26 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
       playGameSfx('wrong');
     }
 
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-    }
-    // Automatically advance to the next question — no manual "Next Question" click needed
+    clearTimers();
+    const delayMs = isCorrect ? 650 : 950;
+    const startTs = performance.now();
+    const tickProgress = (now: number) => {
+      const pct = Math.min(100, ((now - startTs) / delayMs) * 100);
+      setAdvanceProgressPct(pct);
+      if (pct < 100) {
+        advanceRafRef.current = window.requestAnimationFrame(tickProgress);
+      }
+    };
+    advanceRafRef.current = window.requestAnimationFrame(tickProgress);
+
+    // Smooth exact auto-advance to next question
     autoAdvanceTimerRef.current = window.setTimeout(() => {
+      clearTimers();
+      setAdvanceProgressPct(0);
       setSelectedOption(null);
       setIsAnswerSubmitted(false);
       setQuestionIndex((prev) => prev + 1);
-      autoAdvanceTimerRef.current = null;
-    }, isCorrect ? 650 : 950);
+    }, delayMs);
   };
 
   if (!isOpen) return null;
@@ -1588,6 +1654,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const formattedDollars =
     eraDollars >= 90000000 ? '$∞' : `$${eraDollars.toLocaleString()}`;
   const bagFillPct = Math.min(100, Math.round((realFishInBag.length / bagTier.capacity) * 100));
+  const exactDisplayNum = (questionIndex % Math.max(1, questionQueue.length)) + 1;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4">
@@ -1673,11 +1740,12 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
             <>
               {currentQuestion && (
                 <div className="space-y-4">
-                  {/* Clean Question Prompt Box */}
-                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-xs">
+                  {/* Clean Question Prompt Box with Exact Deck Progress */}
+                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-xs overflow-hidden relative">
                     <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-sky-700 mb-2">
-                      <span>
-                        {activeCourse} · Question #{questionIndex + 1}
+                      <span className="tabular-nums">
+                        {activeCourse} · Question {exactDisplayNum} of {questionQueue.length}
+                        {isSyncingExtraQuestions ? ' · Loading more…' : ''}
                       </span>
                       <span className="text-amber-700">+1 Bait 🪱</span>
                     </div>
@@ -1685,9 +1753,21 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
                       {currentQuestion.prompt}
                     </h3>
+
+                    {/* Exact next-question loading progress bar after answering */}
+                    {isAnswerSubmitted && (
+                      <div className="mt-3 h-1.5 w-full bg-sky-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-none ${
+                            isChosenCorrect ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${advanceProgressPct}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  {/* 2x2 Option Grid (Auto-advances on click) */}
+                  {/* 2x2 Option Grid (Auto-advances cleanly on click) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {displayedOptions.map((opt, idx) => {
                       const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
@@ -1709,7 +1789,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
 
                       return (
                         <button
-                          key={idx}
+                          key={`${currentQuestion.id}-${idx}`}
                           type="button"
                           disabled={isAnswerSubmitted}
                           onClick={() => handleSelectQuizAnswer(idx)}
@@ -1734,19 +1814,19 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     })}
                   </div>
 
-                  {/* Quiz Footer Action Bar (Automatic progression — no Next Question button) */}
+                  {/* Quiz Footer Action Bar */}
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-3 min-h-[42px]">
                     <div className="flex items-center">
                       {isAnswerSubmitted &&
                         (isChosenCorrect ? (
                           <div className="inline-flex items-center gap-1.5 text-emerald-700 font-black text-xs sm:text-sm">
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>Correct! +1 🪱 Bait Added</span>
+                            <span>Correct! +1 🪱 Bait · Loading next…</span>
                           </div>
                         ) : (
                           <div className="inline-flex items-center gap-1.5 text-rose-700 font-bold text-xs sm:text-sm">
                             <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                            <span>Try the next one!</span>
+                            <span>Loading next question…</span>
                           </div>
                         ))}
                     </div>

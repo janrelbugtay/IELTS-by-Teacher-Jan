@@ -65,7 +65,8 @@ export interface EraVerseAvatarLook {
   clothingType?: 'varsity' | 'hoodie' | 'streetwear' | 'royal_suit' | 'skirt_outfit' | 'cyber_jacket' | string;
   pantsColor?: string;
   beltType?: 'none' | 'leather_belt' | 'gold_belt' | 'cyber_belt' | 'star_belt' | string;
-  vehicleType?: 'none' | 'skateboard' | 'bike' | string;
+  bagType?: 'none' | 'daypack' | 'explorer_pack' | 'tech_pack' | string;
+  vehicleType?: 'none' | 'skateboard' | 'scooter' | 'bike' | 'pro_bike' | string;
 }
 
 export interface ChatMessageItem {
@@ -101,7 +102,8 @@ export interface CanonicalStudentSpec {
   clothingType?: 'varsity' | 'hoodie' | 'streetwear' | 'royal_suit' | 'skirt_outfit' | 'cyber_jacket' | string;
   pantsColor?: string;
   beltType?: 'none' | 'leather_belt' | 'gold_belt' | 'cyber_belt' | 'star_belt' | string;
-  vehicleType?: 'none' | 'skateboard' | 'bike' | string;
+  bagType?: 'none' | 'daypack' | 'explorer_pack' | 'tech_pack' | string;
+  vehicleType?: 'none' | 'skateboard' | 'scooter' | 'bike' | 'pro_bike' | string;
   targetBuildingId: string;
   motto: string;
   defaultScores: { reading: number; listening: number; writing: number; speaking: number };
@@ -119,12 +121,13 @@ export const TEACHER_JAN_PROFILE: CanonicalStudentSpec = {
   course: 'IELTS Course',
   roleTitle: 'Teacher (Super Admin)',
   specialty: 'Head of IELTS & Campus Director',
-  avatarDetails: 'Crimson Blazer • Golden Crown • Glasses',
+  avatarDetails: 'Crimson Uniform Accent • Clean Start',
   shirtColor: '#dc2626',
   hairColor: '#1c1917',
   skinColor: '#fcd34d',
-  hatType: 'crown',
-  accessoryType: 'glasses',
+  hatType: 'none',
+  accessoryType: 'none',
+  bagType: 'none',
   targetBuildingId: 'dashboard',
   motto: 'Welcome to EraVerse! Remember: English only please when chatting with classmates!',
   defaultScores: { reading: 9.0, listening: 9.0, writing: 9.0, speaking: 9.0 },
@@ -149,8 +152,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#ec4899',
     hairColor: '#451a03',
     skinColor: '#fef08a',
-    hatType: 'cap',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twin_buns',
     clothingType: 'varsity',
@@ -173,7 +176,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairColor: '#5c2d16',
     skinColor: '#fde68a',
     hatType: 'none',
-    accessoryType: 'glasses',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'kpop_curtain',
     clothingType: 'varsity',
@@ -195,7 +198,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#7c3aed',
     hairColor: '#1c1917',
     skinColor: '#fef3c7',
-    hatType: 'grad',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
@@ -218,8 +221,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#0284c7',
     hairColor: '#7c2d12',
     skinColor: '#fdba74',
-    hatType: 'headphones',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'spiky',
     clothingType: 'hoodie',
@@ -241,8 +244,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#d97706',
     hairColor: '#991b1b',
     skinColor: '#fef08a',
-    hatType: 'crown',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'ponytail',
     clothingType: 'skirt_outfit',
@@ -264,8 +267,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#ea580c',
     hairColor: '#1c1917',
     skinColor: '#fcd34d',
-    hatType: 'cap',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'textured_crop',
     clothingType: 'varsity',
@@ -287,8 +290,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#0d9488',
     hairColor: '#3f2e21',
     skinColor: '#fef3c7',
-    hatType: 'headphones',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'varsity',
@@ -310,8 +313,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#4f46e5',
     hairColor: '#b45309',
     skinColor: '#fde68a',
-    hatType: 'grad',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twintails',
     clothingType: 'skirt_outfit',
@@ -334,7 +337,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairColor: '#1c1917',
     skinColor: '#fef08a',
     hatType: 'none',
-    accessoryType: 'glasses',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
@@ -356,7 +359,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#0891b2',
     hairColor: '#451a03',
     skinColor: '#fde68a',
-    hatType: 'headphones',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'ponytail',
@@ -379,8 +382,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#9333ea',
     hairColor: '#1c1917',
     skinColor: '#fef3c7',
-    hatType: 'grad',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twin_buns',
     clothingType: 'skirt_outfit',
@@ -402,8 +405,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#059669',
     hairColor: '#1c1917',
     skinColor: '#fcd34d',
-    hatType: 'cap',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'spiky',
     clothingType: 'varsity',
@@ -425,8 +428,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#e11d48',
     hairColor: '#451a03',
     skinColor: '#fef08a',
-    hatType: 'crown',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
@@ -448,8 +451,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#6366f1',
     hairColor: '#1c1917',
     skinColor: '#fde68a',
-    hatType: 'halo',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'ponytail',
     clothingType: 'royal_suit',
@@ -471,7 +474,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#14b8a6',
     hairColor: '#7c2d12',
     skinColor: '#fef3c7',
-    hatType: 'cap',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twintails',
@@ -499,7 +502,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairColor: '#1c1917',
     skinColor: '#fef08a',
     hatType: 'none',
-    accessoryType: 'glasses',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'ponytail',
     clothingType: 'varsity',
@@ -522,8 +525,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#e11d48',
     hairColor: '#451a03',
     skinColor: '#fcd34d',
-    hatType: 'cap',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'textured_crop',
     clothingType: 'hoodie',
@@ -546,8 +549,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#8b5cf6',
     hairColor: '#7c2d12',
     skinColor: '#fef3c7',
-    hatType: 'crown',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
@@ -570,7 +573,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#2563eb',
     hairColor: '#0f172a',
     skinColor: '#fde68a',
-    hatType: 'headphones',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'kpop_curtain',
@@ -594,8 +597,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#059669',
     hairColor: '#1c1917',
     skinColor: '#fcd34d',
-    hatType: 'cap',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'fluffy_swept',
     clothingType: 'varsity',
@@ -618,8 +621,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#ea580c',
     hairColor: '#1c1917',
     skinColor: '#fdba74',
-    hatType: 'headphones',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'spiky',
     clothingType: 'varsity',
@@ -642,8 +645,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#ec4899',
     hairColor: '#3f2e21',
     skinColor: '#fef08a',
-    hatType: 'grad',
-    accessoryType: 'glasses',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twin_buns',
     clothingType: 'skirt_outfit',
@@ -667,7 +670,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairColor: '#1c1917',
     skinColor: '#fde68a',
     hatType: 'none',
-    accessoryType: 'glasses',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'classic',
     clothingType: 'royal_suit',
@@ -690,8 +693,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#0284c7',
     hairColor: '#0f172a',
     skinColor: '#fcd34d',
-    hatType: 'headphones',
-    accessoryType: 'cyber_visor',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'fluffy_swept',
     clothingType: 'cyber_jacket',
@@ -714,7 +717,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#d97706',
     hairColor: '#451a03',
     skinColor: '#fef08a',
-    hatType: 'crown',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'textured_crop',
@@ -738,8 +741,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#4f46e5',
     hairColor: '#1c1917',
     skinColor: '#fcd34d',
-    hatType: 'cap',
-    accessoryType: 'shades',
+    hatType: 'none',
+    accessoryType: 'none',
     gender: 'boy',
     hairStyle: 'spiky',
     clothingType: 'hoodie',
@@ -763,7 +766,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairColor: '#451a03',
     skinColor: '#fef3c7',
     hatType: 'none',
-    accessoryType: 'glasses',
+    accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'twintails',
     clothingType: 'skirt_outfit',
@@ -786,14 +789,14 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     shirtColor: '#10b981',
     hairColor: '#dc2626',
     skinColor: '#fcd34d',
-    hatType: 'crown',
+    hatType: 'none',
     accessoryType: 'none',
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
     beltType: 'gold_belt',
-    targetBuildingId: 'reading', // EraSHOP building
-    motto: 'Welcome to EraSHOP! I am Candy — spend your 💵 Era Dollars on Bikes, Skateboards, Belts & Outfits!',
+    targetBuildingId: 'reading', // ERA SHOP building
+    motto: 'Welcome to ERA SHOP! I am Candy — spend your Era Dollars on Accessories, Bags, Bikes, and Pets!',
     defaultScores: { reading: 8.0, listening: 8.5, writing: 7.5, speaking: 8.0 },
     isRealStudent: true
   }
@@ -866,8 +869,8 @@ export function buildUniqueRosterFromFirestore(
   ];
   const extraHairColors = ['#1c1917', '#451a03', '#7c2d12', '#991b1b', '#b45309'];
   const extraSkinColors = ['#fde68a', '#fcd34d', '#fef08a', '#fdba74'];
-  const extraHats: Array<'cap' | 'grad' | 'crown' | 'headphones' | 'none'> = ['cap', 'grad', 'headphones', 'crown', 'none'];
-  const extraAccessories: Array<'glasses' | 'shades' | 'none'> = ['glasses', 'shades', 'none'];
+  const extraHats: Array<'none'> = ['none'];
+  const extraAccessories: Array<'none'> = ['none'];
   const extraBuildings = ['dashboard', 'practice_tests', 'homework', 'speaking', 'reading', 'listening', 'class_ielts'];
   const extraSpecialties = [
     'Academic Reading & Vocabulary',
@@ -947,11 +950,18 @@ export function buildUniqueRosterFromFirestore(
     seenNames.add(nickname.toLowerCase());
 
     if (existing) {
+      const ownedList: string[] = Array.isArray(customLook?.ownedShopItems)
+        ? customLook.ownedShopItems
+        : Array.isArray(u.ownedShopItems)
+        ? u.ownedShopItems
+        : [];
+      const hasOwnedShopGear = ownedList.length > 0;
       const shirtColor = customLook?.shirtColor || existing.shirtColor;
       const hairColor = customLook?.hairColor || existing.hairColor;
       const skinColor = customLook?.skinColor || existing.skinColor;
-      const hatType = customLook?.hatType || existing.hatType;
-      const accessoryType = customLook?.accessoryType || existing.accessoryType;
+      const hatType = hasOwnedShopGear && customLook?.hatType ? customLook.hatType : 'none';
+      const accessoryType = hasOwnedShopGear && customLook?.accessoryType ? customLook.accessoryType : 'none';
+      const bagType = hasOwnedShopGear && customLook?.bagType ? customLook.bagType : 'none';
       const isCandyChar = nickname.toLowerCase() === 'candy' || existing.id === 'ielts2-candy';
       rosterList.push({
         ...existing,
@@ -961,7 +971,7 @@ export function buildUniqueRosterFromFirestore(
         name: customLook?.name || nickname,
         fullName: displayFullName,
         cohort,
-        roleTitle: isCandyChar ? 'EraSHOP Manager & IELTS 2 Captain' : existing.roleTitle.replace(/^IELTS [12]/, cohort),
+        roleTitle: isCandyChar ? 'ERA SHOP Manager & IELTS 2 Captain' : existing.roleTitle.replace(/^IELTS [12]/, cohort),
         targetBuildingId: isCandyChar ? 'reading' : existing.targetBuildingId,
         motto: u.motto || existing.motto,
         shirtColor,
@@ -969,21 +979,29 @@ export function buildUniqueRosterFromFirestore(
         skinColor,
         hatType,
         accessoryType,
+        bagType,
         gender: customLook?.gender || existing.gender || inferStudentGender(nickname, displayFullName),
         hairStyle: customLook?.hairStyle || existing.hairStyle || (isCandyChar ? 'long' : undefined),
         bodyType: customLook?.bodyType || existing.bodyType || 'regular',
         clothingType: customLook?.clothingType || existing.clothingType || (isCandyChar ? 'skirt_outfit' : 'varsity'),
         pantsColor: customLook?.pantsColor || existing.pantsColor || '#1e293b',
-        beltType: customLook?.beltType || existing.beltType || (isCandyChar ? 'gold_belt' : 'none'),
-        vehicleType: customLook?.vehicleType || existing.vehicleType || 'none',
+        beltType: hasOwnedShopGear && customLook?.beltType ? customLook.beltType : 'none',
+        vehicleType: hasOwnedShopGear && customLook?.vehicleType ? customLook.vehicleType : 'none',
         isRealStudent: true
       });
     } else {
+      const ownedList: string[] = Array.isArray(customLook?.ownedShopItems)
+        ? customLook.ownedShopItems
+        : Array.isArray(u.ownedShopItems)
+        ? u.ownedShopItems
+        : [];
+      const hasOwnedShopGear = ownedList.length > 0;
       const shirtColor = customLook?.shirtColor || extraShirtColors[extraIdx % extraShirtColors.length];
       const hairColor = customLook?.hairColor || extraHairColors[extraIdx % extraHairColors.length];
       const skinColor = customLook?.skinColor || extraSkinColors[extraIdx % extraSkinColors.length];
-      const hatType = customLook?.hatType || extraHats[extraIdx % extraHats.length];
-      const accessoryType = customLook?.accessoryType || extraAccessories[extraIdx % extraAccessories.length];
+      const hatType = hasOwnedShopGear && customLook?.hatType ? customLook.hatType : extraHats[0];
+      const accessoryType = hasOwnedShopGear && customLook?.accessoryType ? customLook.accessoryType : extraAccessories[0];
+      const bagType = hasOwnedShopGear && customLook?.bagType ? customLook.bagType : 'none';
       const specialty = extraSpecialties[extraIdx % extraSpecialties.length];
       const isCandyChar = nickname.toLowerCase() === 'candy';
       rosterList.push({
@@ -995,25 +1013,26 @@ export function buildUniqueRosterFromFirestore(
         cohort,
         course: 'IELTS Course',
         roleTitle: isCandyChar
-          ? 'EraSHOP Manager & IELTS 2 Captain'
+          ? 'ERA SHOP Manager & IELTS 2 Captain'
           : `${cohort} ${['Reading Scholar', 'Listening Pro', 'Speaking Star', 'Writing Specialist'][extraIdx % 4]}`,
-        specialty: isCandyChar ? 'EraSHOP Boutique Host & Band 8.0+ Mastery' : specialty,
-        avatarDetails: `${shirtColor} Jacket • ${hatType === 'none' ? 'Natural Hair' : hatType.toUpperCase()} • ${accessoryType === 'none' ? 'Clear View' : accessoryType.toUpperCase()}`,
+        specialty: isCandyChar ? 'ERA SHOP Boutique Host & Band 8.0+ Mastery' : specialty,
+        avatarDetails: `${shirtColor} Uniform • Clean Start`,
         shirtColor,
         hairColor,
         skinColor,
-        hatType: isCandyChar && !customLook?.hatType ? 'crown' : hatType,
+        hatType,
         accessoryType,
+        bagType,
         gender: customLook?.gender || inferStudentGender(nickname, displayFullName),
         hairStyle: customLook?.hairStyle || (isCandyChar ? 'long' : undefined),
         bodyType: customLook?.bodyType || 'regular',
         clothingType: customLook?.clothingType || (isCandyChar ? 'skirt_outfit' : 'varsity'),
         pantsColor: customLook?.pantsColor || '#1e293b',
-        beltType: customLook?.beltType || (isCandyChar ? 'gold_belt' : 'none'),
-        vehicleType: customLook?.vehicleType || 'none',
+        beltType: hasOwnedShopGear && customLook?.beltType ? customLook.beltType : 'none',
+        vehicleType: hasOwnedShopGear && customLook?.vehicleType ? customLook.vehicleType : 'none',
         targetBuildingId: isCandyChar ? 'reading' : extraBuildings[extraIdx % extraBuildings.length],
         motto: isCandyChar
-          ? 'Welcome to EraSHOP! I am Candy — spend your 💵 Era Dollars on Bikes, Skateboards, Belts & Outfits!'
+          ? 'Welcome to ERA SHOP! I am Candy — spend your Era Dollars on Accessories, Bags, Bikes, and Pets!'
           : u.motto || `Hi, I am ${nickname} in ${cohort}! Checking my personalized IELTS dashboard!`,
         defaultScores: {
           reading: 7.5,

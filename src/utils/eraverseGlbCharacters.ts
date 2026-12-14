@@ -12,6 +12,12 @@ export type GlbAnimState =
   | 'dance'
   | 'cheer'
   | 'kick'
+  | 'swing'
+  | 'crouch'
+  | 'jump'
+  | 'fish_hold'
+  | 'fish_cast'
+  | 'fish_reel'
   | 'save';
 
 export interface GlbAvatarInputOpts {
@@ -33,9 +39,13 @@ export interface GlbAvatarInputOpts {
   hatStyle?: string;
   accessoryType?: string;
   glassesStyle?: string;
+  bagType?: string;
+  backGear?: string;
   vehicleType?: string;
   rideStyle?: string;
   bodyType?: string;
+  /** When false (default for unowned NPCs), strips all shop accessories so characters wear clean uniforms only. */
+  allowShopGear?: boolean;
 }
 
 export interface UniqueGlbCharacterStyle {
@@ -49,9 +59,35 @@ export interface UniqueGlbCharacterStyle {
   bottomHex: string;
   shoeHex: string;
   accentHex: string;
-  eyewear: 'none' | 'round_glasses' | 'rect_glasses' | 'aviator_shades' | 'sport_shades' | 'cyber_visor';
-  headwear: 'none' | 'cap' | 'crown' | 'grad' | 'headphones' | 'bow' | 'headband' | 'beanie' | 'cat_ears' | 'halo';
-  backGear: 'none' | 'backpack' | 'scarf' | 'medal' | 'wings';
+  eyewear:
+    | 'none'
+    | 'round_glasses'
+    | 'rect_glasses'
+    | 'aviator_shades'
+    | 'sport_shades'
+    | 'star_shades'
+    | 'cyber_visor';
+  headwear:
+    | 'none'
+    | 'cap'
+    | 'crown'
+    | 'grad'
+    | 'headphones'
+    | 'bow'
+    | 'headband'
+    | 'beanie'
+    | 'beret'
+    | 'cat_ears'
+    | 'halo';
+  backGear:
+    | 'none'
+    | 'backpack'
+    | 'daypack'
+    | 'explorer_pack'
+    | 'tech_pack'
+    | 'scarf'
+    | 'medal'
+    | 'wings';
   blushStrength: number;
   heightScale: number;
   widthScale: number;
@@ -62,6 +98,7 @@ export interface GlbAvatarController {
   container: THREE.Group;
   isLoaded: () => boolean;
   setAnimState: (state: GlbAnimState, forceRestart?: boolean, moveSpeed?: number) => void;
+  getRightHandBone: () => THREE.Object3D | null;
   update: (dt: number) => void;
   dispose: () => void;
 }
@@ -387,48 +424,58 @@ export function resolveUniqueGlbCharacterStyle(opts: GlbAvatarInputOpts): Unique
   const bottomHex = opts.bottomColor || opts.pantsColor || BOTTOM_PALETTE[(h3 >>> 1) % BOTTOM_PALETTE.length];
   const shoeHex = opts.shoeColor || SHOE_PALETTE[(h3 >>> 4) % SHOE_PALETTE.length];
 
-  const rawAcc = String(opts.accessoryType || opts.glassesStyle || '').toLowerCase();
+  // Clean-by-default rule: ZERO random or free accessories on any character.
+  // Eyewear, headwear, and backpacks/back gear render ONLY when explicitly purchased & equipped from ERA SHOP!
+  const allowGear = opts.allowShopGear !== false;
+
+  const rawAcc = allowGear ? String(opts.accessoryType || opts.glassesStyle || '').toLowerCase().trim() : '';
   let eyewear: UniqueGlbCharacterStyle['eyewear'] = 'none';
-  if (rawAcc.includes('visor')) eyewear = 'cyber_visor';
-  else if (rawAcc.includes('shade') || rawAcc.includes('sunglass')) {
-    eyewear = h2 % 2 === 0 ? 'aviator_shades' : 'sport_shades';
-  } else if (rawAcc.includes('glass') || rawAcc.includes('round') || rawAcc.includes('rect')) {
-    eyewear = h2 % 2 === 0 ? 'round_glasses' : 'rect_glasses';
-  } else if (!rawAcc || rawAcc === 'none') {
-    const roll = (h2 >>> 6) % 8;
-    if (roll === 0) eyewear = 'round_glasses';
-    else if (roll === 1) eyewear = 'rect_glasses';
-    else if (roll === 2) eyewear = 'aviator_shades';
-    else eyewear = 'none';
+  if (rawAcc && rawAcc !== 'none') {
+    if (rawAcc.includes('visor')) eyewear = 'cyber_visor';
+    else if (rawAcc.includes('star')) eyewear = 'star_shades';
+    else if (rawAcc.includes('sport')) eyewear = 'sport_shades';
+    else if (rawAcc.includes('shade') || rawAcc.includes('sunglass') || rawAcc.includes('aviator')) {
+      eyewear = 'aviator_shades';
+    } else if (rawAcc.includes('rect')) {
+      eyewear = 'rect_glasses';
+    } else if (rawAcc.includes('glass') || rawAcc.includes('round')) {
+      eyewear = 'round_glasses';
+    }
   }
 
-  const rawHat = String(opts.hatStyle || opts.hatType || '').toLowerCase();
+  const rawHat = allowGear ? String(opts.hatStyle || opts.hatType || '').toLowerCase().trim() : '';
   let headwear: UniqueGlbCharacterStyle['headwear'] = 'none';
-  if (rawHat.includes('crown')) headwear = 'crown';
-  else if (rawHat.includes('grad')) headwear = 'grad';
-  else if (rawHat.includes('headphone')) headwear = 'headphones';
-  else if (rawHat.includes('cap')) headwear = 'cap';
-  else if (rawHat.includes('halo')) headwear = 'halo';
-  else if (rawHat.includes('beanie')) headwear = 'beanie';
-  else if (rawHat.includes('bow') || rawHat.includes('ribbon')) headwear = 'bow';
-  else if (rawHat.includes('cat')) headwear = 'cat_ears';
-  else {
-    const girlHeadwear: UniqueGlbCharacterStyle['headwear'][] = [
-      'bow', 'headband', 'none', 'headphones', 'none', 'cat_ears', 'none', 'bow', 'headband'
-    ];
-    const boyHeadwear: UniqueGlbCharacterStyle['headwear'][] = [
-      'cap', 'none', 'headphones', 'none', 'beanie', 'none', 'none', 'cap'
-    ];
-    const list = gender === 'girl' ? girlHeadwear : boyHeadwear;
-    headwear = list[(h3 >>> 5) % list.length];
+  if (rawHat && rawHat !== 'none') {
+    if (rawHat.includes('crown')) headwear = 'crown';
+    else if (rawHat.includes('grad')) headwear = 'grad';
+    else if (rawHat.includes('headphone')) headwear = 'headphones';
+    else if (rawHat.includes('cap')) headwear = 'cap';
+    else if (rawHat.includes('halo')) headwear = 'halo';
+    else if (rawHat.includes('beanie')) headwear = 'beanie';
+    else if (rawHat.includes('beret')) headwear = 'beret';
+    else if (rawHat.includes('bow') || rawHat.includes('ribbon')) headwear = 'bow';
+    else if (rawHat.includes('headband')) headwear = 'headband';
+    else if (rawHat.includes('cat')) headwear = 'cat_ears';
   }
 
+  const rawBag = allowGear ? String(opts.bagType || opts.backGear || '').toLowerCase().trim() : '';
   let backGear: UniqueGlbCharacterStyle['backGear'] = 'none';
-  if (rawAcc.includes('wing')) {
-    backGear = 'wings';
-  } else {
-    const gearPool: UniqueGlbCharacterStyle['backGear'][] = ['backpack', 'none', 'scarf', 'medal', 'none', 'backpack'];
-    backGear = gearPool[(h3 >>> 8) % gearPool.length];
+  if (allowGear) {
+    if (rawBag === 'tech_pack' || rawAcc.includes('tech_pack')) {
+      backGear = 'tech_pack';
+    } else if (rawBag === 'explorer_pack' || rawAcc.includes('explorer_pack')) {
+      backGear = 'explorer_pack';
+    } else if (rawBag === 'daypack' || rawAcc.includes('daypack')) {
+      backGear = 'daypack';
+    } else if (rawBag.includes('backpack') || rawBag.includes('bag') || rawAcc.includes('backpack')) {
+      backGear = 'backpack';
+    } else if (rawAcc.includes('wing') || rawBag.includes('wing')) {
+      backGear = 'wings';
+    } else if (rawAcc.includes('scarf') || rawBag.includes('scarf')) {
+      backGear = 'scarf';
+    } else if (rawAcc.includes('medal') || rawBag.includes('medal')) {
+      backGear = 'medal';
+    }
   }
 
   const blushStrength = gender === 'girl' ? 0.12 : 0.0;
@@ -504,7 +551,7 @@ interface CachedGlbTemplate {
   id: BaseGlbModelId;
   scene: THREE.Group;
   animations: THREE.AnimationClip[];
-  retargetedClips: Partial<Record<'idle' | 'walk' | 'run' | 'sit' | 'wave' | 'dance' | 'kick', THREE.AnimationClip>>;
+  retargetedClips: Partial<Record<GlbAnimState, THREE.AnimationClip>>;
   sourcePixels: Uint8ClampedArray | null;
   cleanMasks: CleanModelMasks | null;
   baseScale: number;
@@ -821,9 +868,12 @@ function buildCleanMasksFromMesh(
       if (cz > 0.042 && cy >= 0.715 && cy <= 0.878 && absX <= 0.098) {
         return { zone: ZONE_FACE_PROTECTED, cy };
       }
-      // Side ears -> strictly pristine!
-      if (isMike && absX >= 0.078 && cy >= 0.758 && cy <= 0.856 && cz >= -0.028 && cz <= 0.056) {
+      // Side ears (front AND back!) -> route front to strict skin-only, back-of-ear to strict warm-skin-guarded hair edge!
+      if (isMike && absX >= 0.074 && cy >= 0.745 && cy <= 0.865 && cz >= -0.036 && cz <= 0.078) {
         return { zone: ZONE_SKIN_ONLY, cy };
+      }
+      if (isMike && absX >= 0.074 && cy >= 0.745 && cy <= 0.865 && cz >= -0.116 && cz < -0.036) {
+        return { zone: ZONE_HAIR_EDGE, cy };
       }
       if (cy >= 0.895 || cz <= -0.012 || cy < 0.715) {
         return { zone: ZONE_HAIR_CROWN, cy };
@@ -831,9 +881,9 @@ function buildCleanMasksFromMesh(
       return { zone: ZONE_HAIR_EDGE, cy };
     }
 
-    // 4. Neck bone (includes shirt collar & Mike's tie knot — skin still strictly protected!)
+    // 4. Neck bone: bare skin under chin (cy >= 0.678) is 100% protected so zero green/red tie specks ever touch the neck!
     if (bn.includes('neck')) {
-      return { zone: ZONE_TOP, cy };
+      return { zone: cy >= 0.678 ? ZONE_SKIN_ONLY : ZONE_TOP, cy };
     }
 
     // 5. Upper arms: short sleeve near torso + bare upper arm past sleeve cuff
@@ -951,15 +1001,22 @@ function buildCleanMasksFromMesh(
         w = zone === ZONE_HAIR_CROWN ? Math.max(hueHair, satHair) : hueHair * satHair;
         if (zone === ZONE_HAIR_EDGE && skinW > 0.40 && hDeg < 34.5) blockHair[i] = 1;
       } else {
-        if (zone === ZONE_HAIR_EDGE) {
-          // Strict warm skin protection along bangs/forehead edge so zero dots ever touch forehead!
-          const skinGuard = skinW * smoothstep(0.36, 0.50, v);
-          w = (1 - skinGuard) * (1 - smoothstep(0.56, 0.68, v));
-          if (skinW > 0.38 && v > 0.46) blockHair[i] = 1;
+        // Mike & Annie have neutral dark charcoal/black hair — ANY warm peach/tan shadowed skin (back of ears, hairline, neck) is 100% blocked!
+        const isWarmShadowedSkin =
+          hDeg >= 6 && hDeg <= 54 && r > g && g >= b && r - b >= 12 && sHsv >= 0.18 && v >= 0.18;
+        if (isWarmShadowedSkin) {
+          blockHair[i] = 1;
+          w = 0;
+        } else if (zone === ZONE_HAIR_EDGE) {
+          // Strict warm skin protection along bangs/forehead & behind-ear edge so zero dots ever touch forehead or ears!
+          const skinGuard = skinW * smoothstep(0.24, 0.42, v);
+          w = (1 - skinGuard) * (1 - smoothstep(0.54, 0.66, v));
+          if (skinW > 0.30 && v > 0.32) blockHair[i] = 1;
         } else {
-          // Crown/back hair: 100% hair including specular highlights; only exclude unmistakable bright skin
-          const skinGuard = skinW * smoothstep(0.56, 0.70, v);
+          // Crown/back hair: 100% hair including specular highlights; protect any shadowed warm skin
+          const skinGuard = skinW * smoothstep(0.42, 0.60, v);
           w = 1 - skinGuard;
+          if (skinW > 0.42 && v > 0.36) blockHair[i] = 1;
         }
       }
       hairMask[i] = Math.round(THREE.MathUtils.clamp(w, 0, 1) * 255);
@@ -976,16 +1033,18 @@ function buildCleanMasksFromMesh(
       }
     } else if (zone === ZONE_TOP) {
       blockBottom[i] = 1;
-      // Crisp white academy shirt & bare neck/arm skin stay 100% blocked from accent bleed!
+      // Crisp white academy shirt & bare/shadowed neck/arm skin stay 100% blocked from accent bleed!
       const isWhiteShirt = sHsv < 0.18 && v > 0.66;
-      if (isWhiteShirt || skinW > 0.35) {
+      const isWarmSkin =
+        hDeg >= 6 && hDeg <= 50 && r > g && g >= b && r - b >= 13 && sHsv >= 0.18 && v >= 0.20;
+      if (isWhiteShirt || isWarmSkin || skinW > 0.30) {
         blockAccent[i] = 1;
       } else {
         const satAccent =
           smoothstep(0.24, 0.36, sHsv) *
           (1 - smoothstep(0.84, 0.94, v) * (1 - smoothstep(0.32, 0.48, sHsv)));
         const darkNavyTie = b > r + 14 && v < 0.62 && sHsv > 0.18 ? smoothstep(0.16, 0.26, sHsv) : 0;
-        const w = Math.max(satAccent, darkNavyTie) * (1 - smoothstep(0.16, 0.32, skinW));
+        const w = Math.max(satAccent, darkNavyTie) * (1 - smoothstep(0.14, 0.28, skinW));
         accentMask[i] = Math.round(THREE.MathUtils.clamp(w, 0, 1) * 255);
       }
     } else if (zone === ZONE_WAIST) {
@@ -1022,8 +1081,9 @@ function buildCleanMasksFromMesh(
       }
     } else if (zone === ZONE_ANKLE_SHOE) {
       if (isMike) {
-        // Separate Mike's blue trouser cuffs (y=0.06..0.084) cleanly into bottomMask — ZERO brown cuff rings!
-        const isTrouserCuff = hDeg >= 190 && hDeg <= 270 && sHsv >= 0.22 && v < 0.56;
+        // Separate Mike's blue trouser cuffs (cy >= 0.056) cleanly into bottomMask — ZERO brown cuff rings & ZERO blue specks on shoe tongues!
+        const cy = cyGrid[i];
+        const isTrouserCuff = cy >= 0.056 && hDeg >= 190 && hDeg <= 270 && sHsv >= 0.24 && v < 0.56;
         if (isTrouserCuff) {
           bottomMask[i] = 255;
           blockShoe[i] = 1;
@@ -1421,24 +1481,64 @@ function retargetClipWorldSpace(
 }
 
 // ============================================================================
-// 4B. PHYSICALLY-CALIBRATED WORLD-SPACE NATURAL LOCOMOTION & IDLE CLIPS
-// Eliminates stiff frozen statues, hand-through-skirt clipping, mincing walks,
-// loop-seam snaps, and leg-marching during standing waves across all 3 models!
+// 4B. PHYSICALLY-CALIBRATED WORLD-SPACE NATURAL LOCOMOTION & ACTION CLIPS
+// Eliminates stiff statues, hand-through-skirt clipping, mincing walks,
+// loop-seam snaps, leg-marching during waves, AND per-frame foot-sole dipping!
 // ============================================================================
 function buildNaturalLocomotionClips(
   sceneRoot: THREE.Group,
   clips: THREE.AnimationClip[],
-  id: BaseGlbModelId
-): Partial<Record<'idle' | 'walk' | 'run' | 'wave', THREE.AnimationClip>> {
-  const result: Partial<Record<'idle' | 'walk' | 'run' | 'wave', THREE.AnimationClip>> = {};
+  id: BaseGlbModelId,
+  baseScale: number,
+  baseOffset: THREE.Vector3
+): Partial<Record<GlbAnimState, THREE.AnimationClip>> {
+  const result: Partial<Record<GlbAnimState, THREE.AnimationClip>> = {};
   if (!clips.length) return result;
 
-  // Clone scene graph temporarily to sample exact standing-pose bone transforms without mutating cached template
+  // Clone scene graph temporarily to sample exact standing-pose bone transforms & shoe-sole vertices
   const tempRoot = SkeletonUtils.clone(sceneRoot);
   const boneMap = new Map<string, THREE.Object3D>();
+  let soleSkinnedMesh: THREE.SkinnedMesh | null = null;
   tempRoot.traverse((obj) => {
     if (obj.name) boneMap.set(obj.name, obj);
+    if (!soleSkinnedMesh && (obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      soleSkinnedMesh = obj as THREE.SkinnedMesh;
+    }
   });
+
+  // Pre-collect ~160 lowest shoe-sole vertex indices ONCE so every grounded keyframe clamps minSoleY >= +0.002!
+  const soleVertIndices: number[] = [];
+  if (soleSkinnedMesh) {
+    tempRoot.updateMatrixWorld(true);
+    const sm = soleSkinnedMesh as THREE.SkinnedMesh;
+    const posAttr = sm.geometry.attributes.position as THREE.BufferAttribute;
+    const tmpV = new THREE.Vector3();
+    for (let i = 0; i < posAttr.count; i += 3) {
+      tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(sm.matrixWorld);
+      const ny = tmpV.y * baseScale + baseOffset.y;
+      if (ny <= 0.055) {
+        soleVertIndices.push(i);
+      }
+    }
+  }
+  const tmpSoleV = new THREE.Vector3();
+  const measureMinSoleY = (): number => {
+    if (!soleSkinnedMesh || soleVertIndices.length === 0) return 0.002;
+    tempRoot.updateMatrixWorld(true);
+    const sm = soleSkinnedMesh as THREE.SkinnedMesh;
+    sm.skeleton.update();
+    const posAttr = sm.geometry.attributes.position as THREE.BufferAttribute;
+    let minY = Infinity;
+    for (let k = 0; k < soleVertIndices.length; k++) {
+      const vi = soleVertIndices[k];
+      tmpSoleV.fromBufferAttribute(posAttr, vi);
+      sm.applyBoneTransform(vi, tmpSoleV);
+      tmpSoleV.applyMatrix4(sm.matrixWorld);
+      const ny = tmpSoleV.y * baseScale + baseOffset.y;
+      if (ny < minY) minY = ny;
+    }
+    return minY;
+  };
 
   const applyClipFrame0ToMap = (clip: THREE.AnimationClip | undefined, filter?: (bone: string) => boolean) => {
     if (!clip) return;
@@ -1497,12 +1597,17 @@ function buildNaturalLocomotionClips(
     return `mixamorig:${shortName}`;
   };
   const hipsBoneName = resolveBoneName('Hips');
+  const hipsNode = boneMap.get(hipsBoneName) || null;
 
   const isGirl = id !== 'mike';
   // Girls need generous outward arm clearance so hands/wrists never clip into flared plaid skirts!
-  const idleArmOut = isGirl ? 0.21 : 0.095;
-  const walkArmOut = isGirl ? 0.22 : 0.11;
-  const runArmOut = isGirl ? 0.175 : 0.11;
+  const idleArmOut = isGirl ? 0.21 : 0.10;
+  const walkArmOut = isGirl ? 0.22 : 0.115;
+  const runArmOut = isGirl ? 0.175 : 0.115;
+  // Subtle base-pose symmetry alignment (centers Mia's narrow right foot & levels Mike's slight afraid shoulder tilt)
+  const miaRFootOut = id === 'mia' ? -0.055 : 0;
+  const mikeLShoulderFix = id === 'mike' ? 0.05 : 0;
+  const mikeLArmFixX = id === 'mike' ? -0.04 : 0;
 
   const euler = new THREE.Euler();
   const rWorld = new THREE.Quaternion();
@@ -1517,8 +1622,11 @@ function buildNaturalLocomotionClips(
       tNorm: number,
       setDelta: (shortName: string, rx: number, ry: number, rz: number) => void,
       setHipsOffset: (dx: number, dy: number, dz: number) => void
-    ) => void
+    ) => void,
+    options?: { periodic?: boolean; clampGround?: boolean }
   ): THREE.AnimationClip => {
+    const isPeriodic = options?.periodic !== false;
+    const clampGround = options?.clampGround !== false;
     const times: number[] = [];
     for (let s = 0; s <= numSamples; s++) {
       times.push((s / numSamples) * duration);
@@ -1572,8 +1680,8 @@ function buildNaturalLocomotionClips(
     };
 
     for (let s = 0; s <= numSamples; s++) {
-      // Exact periodic closure: sample numSamples uses exact phase 0 so loop seam is 0.000 degrees!
-      const tNorm = s === numSamples ? 0 : s / numSamples;
+      // Exact periodic closure for looping clips so loop seam is 0.000 degrees!
+      const tNorm = isPeriodic && s === numSamples ? 0 : s / numSamples;
       frameDeltas.clear();
       hipDx = 0;
       hipDy = 0;
@@ -1592,6 +1700,10 @@ function buildNaturalLocomotionClips(
           qFinal.copy(sp.localQ);
         }
 
+        // Apply to tempRoot bone so we can measure exact skinned shoe-sole height!
+        const node = boneMap.get(bn);
+        if (node) node.quaternion.copy(qFinal);
+
         const prev = prevQuats.get(bn);
         if (prev && prev.dot(qFinal) < 0) {
           qFinal.x = -qFinal.x;
@@ -1609,8 +1721,21 @@ function buildNaturalLocomotionClips(
 
       if (hipsPosData) {
         const hp = standPose.get(hipsBoneName)!.localP;
+        let finalHipY = hp.y + hipDy;
+        if (hipsNode) {
+          hipsNode.position.set(hp.x + hipDx, finalHipY, hp.z + hipDz);
+          if (clampGround) {
+            const minSoleY = measureMinSoleY();
+            // Clamp so lowest shoe sole vertex NEVER dips below y = +0.002 (zero pavement dipping!)
+            if (minSoleY < 0.002) {
+              const lift = (0.002 - minSoleY) / Math.max(baseScale, 1e-4);
+              finalHipY += lift;
+              hipsNode.position.y = finalHipY;
+            }
+          }
+        }
         hipsPosData[s * 3] = hp.x + hipDx;
-        hipsPosData[s * 3 + 1] = hp.y + hipDy;
+        hipsPosData[s * 3 + 1] = finalHipY;
         hipsPosData[s * 3 + 2] = hp.z + hipDz;
       }
     }
@@ -1637,7 +1762,7 @@ function buildNaturalLocomotionClips(
     return new THREE.AnimationClip(clipName, duration, tracks);
   };
 
-  // 1. IDLE: Warm relaxed breathing, gentle weight shift, skirt-clearing arms, soft natural head scan
+  // 1. IDLE: Warm relaxed breathing, gentle weight shift, balanced shoulders, skirt-clearing arms, natural head scan
   result.idle = buildPeriodicClip(`${id}_natural_idle`, 3.6, 24, (t, setD, setHip) => {
     const p1 = t * Math.PI * 2;
     const p2 = t * Math.PI * 4;
@@ -1648,42 +1773,44 @@ function buildNaturalLocomotionClips(
     setD('Spine1', -0.01 + breath * 0.018, -sway * 0.018, sway * 0.012);
     setD('Spine2', breath * 0.015, 0, 0);
     setD('Head', -0.01 + Math.sin(p1 + 0.5) * 0.024, Math.sin(p1) * 0.085, Math.cos(p1) * 0.022);
-    setD('LeftArm', 0.02 + sway * 0.025, 0, idleArmOut + breath * 0.014);
-    setD('LeftForeArm', -0.14 - breath * 0.02, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftArm', 0.02 + mikeLArmFixX + sway * 0.025, 0, idleArmOut + breath * 0.014);
+    setD('LeftForeArm', -0.17 - breath * 0.02, 0, 0);
     setD('RightArm', 0.02 - sway * 0.025, 0, -idleArmOut - breath * 0.014);
-    setD('RightForeArm', -0.14 - breath * 0.02, 0, 0);
-    setD('LeftUpLeg', 0, 0, 0.018 + sway * 0.01);
-    setD('RightUpLeg', 0, 0, -0.018 + sway * 0.01);
+    setD('RightForeArm', -0.17 - breath * 0.02, 0, 0);
+    setD('LeftUpLeg', 0, 0, 0.022 + sway * 0.008);
+    setD('RightUpLeg', 0, 0, -0.022 + miaRFootOut + sway * 0.008);
   });
 
-  // 2. WALK: Smooth physically-calibrated natural stride (zero stiff arms, zero mincing heel-kick, zero skirt clip)
+  // 2. WALK: Smooth physically-calibrated natural stride (ZERO shoe dipping, ZERO stiff arms, ZERO skirt clip)
   result.walk = buildPeriodicClip(`${id}_natural_walk`, 1.0, 28, (t, setD, setHip) => {
     const p = t * Math.PI * 2;
     const s = Math.sin(p);
     const c = Math.cos(p);
-    const lHipX = -s * 0.42;
-    const rHipX = s * 0.42;
+    const lHipX = -s * 0.40;
+    const rHipX = s * 0.40;
     // Knee bends cleanly during swing recovery (c > 0 for left, c < 0 for right) and absorbs landing softly
-    const lKneeX = Math.max(0, c) * 0.58 + Math.max(0, -s) * 0.14 + 0.05;
-    const rKneeX = Math.max(0, -c) * 0.58 + Math.max(0, s) * 0.14 + 0.05;
-    const lFootX = -lHipX * 0.36 - lKneeX * 0.22;
-    const rFootX = -rHipX * 0.36 - rKneeX * 0.22;
+    const lKneeX = Math.max(0, c) * 0.56 + Math.max(0, -s) * 0.12 + 0.04;
+    const rKneeX = Math.max(0, -c) * 0.56 + Math.max(0, s) * 0.12 + 0.04;
+    const lFootX = -lHipX * 0.34 - lKneeX * 0.20;
+    const rFootX = -rHipX * 0.34 - rKneeX * 0.20;
 
     // Opposite natural arm swing cleared comfortably away from hips & plaid skirt
-    const lArmX = s * 0.34;
+    const lArmX = s * 0.34 + mikeLArmFixX;
     const rArmX = -s * 0.34;
-    const lForeX = -0.18 - Math.max(0, -s) * 0.28;
-    const rForeX = -0.18 - Math.max(0, s) * 0.28;
+    const lForeX = -0.20 - Math.max(0, -s) * 0.28;
+    const rForeX = -0.20 - Math.max(0, s) * 0.28;
 
-    setHip(0, -0.011 + Math.abs(c) * 0.016, 0);
-    setD('Hips', 0.03, s * 0.068, -s * 0.024);
-    setD('Spine', 0.02, -s * 0.04, 0);
-    setD('Spine1', 0.025, -s * 0.072, s * 0.018);
-    setD('Head', -0.025, s * 0.03, 0);
-    setD('LeftUpLeg', lHipX, 0, 0.018);
+    setHip(0, 0.004 + Math.abs(c) * 0.014, 0);
+    setD('Hips', 0.025, s * 0.064, -s * 0.022);
+    setD('Spine', 0.018, -s * 0.038, 0);
+    setD('Spine1', 0.022, -s * 0.068, s * 0.016);
+    setD('Head', -0.022, s * 0.028, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftUpLeg', lHipX, 0, 0.022);
     setD('LeftLeg', lKneeX, 0, 0);
     setD('LeftFoot', lFootX, 0, 0);
-    setD('RightUpLeg', rHipX, 0, -0.018);
+    setD('RightUpLeg', rHipX, 0, -0.022 + miaRFootOut);
     setD('RightLeg', rKneeX, 0, 0);
     setD('RightFoot', rFootX, 0, 0);
     setD('LeftArm', lArmX, 0, walkArmOut);
@@ -1697,27 +1824,28 @@ function buildNaturalLocomotionClips(
     const p = t * Math.PI * 2;
     const s = Math.sin(p);
     const c = Math.cos(p);
-    const lHipX = -s * 0.68 - 0.06;
-    const rHipX = s * 0.68 - 0.06;
-    const lKneeX = Math.max(0, c) * 0.96 + Math.max(0, -s) * 0.34 + 0.14;
-    const rKneeX = Math.max(0, -c) * 0.96 + Math.max(0, s) * 0.34 + 0.14;
-    const lFootX = -lHipX * 0.32 - lKneeX * 0.24;
-    const rFootX = -rHipX * 0.32 - rKneeX * 0.24;
+    const lHipX = -s * 0.66 - 0.05;
+    const rHipX = s * 0.66 - 0.05;
+    const lKneeX = Math.max(0, c) * 0.94 + Math.max(0, -s) * 0.32 + 0.12;
+    const rKneeX = Math.max(0, -c) * 0.94 + Math.max(0, s) * 0.32 + 0.12;
+    const lFootX = -lHipX * 0.30 - lKneeX * 0.22;
+    const rFootX = -rHipX * 0.30 - rKneeX * 0.22;
 
-    const lArmX = s * 0.60 - 0.08;
-    const rArmX = -s * 0.60 - 0.08;
+    const lArmX = s * 0.58 - 0.08 + mikeLArmFixX;
+    const rArmX = -s * 0.58 - 0.08;
     const lForeX = -0.78 - Math.max(0, -s) * 0.34;
     const rForeX = -0.78 - Math.max(0, s) * 0.34;
 
-    setHip(0, -0.032 + Math.abs(c) * 0.034, 0);
-    setD('Hips', 0.10, s * 0.10, -s * 0.034);
-    setD('Spine', 0.06, -s * 0.06, 0);
-    setD('Spine1', 0.08, -s * 0.11, s * 0.025);
-    setD('Head', -0.14, s * 0.04, 0);
-    setD('LeftUpLeg', lHipX, 0, 0.02);
+    setHip(0, -0.012 + Math.abs(c) * 0.032, 0);
+    setD('Hips', 0.09, s * 0.095, -s * 0.032);
+    setD('Spine', 0.055, -s * 0.055, 0);
+    setD('Spine1', 0.075, -s * 0.10, s * 0.022);
+    setD('Head', -0.13, s * 0.038, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftUpLeg', lHipX, 0, 0.022);
     setD('LeftLeg', lKneeX, 0, 0);
     setD('LeftFoot', lFootX, 0, 0);
-    setD('RightUpLeg', rHipX, 0, -0.02);
+    setD('RightUpLeg', rHipX, 0, -0.022 + miaRFootOut);
     setD('RightLeg', rKneeX, 0, 0);
     setD('RightFoot', rFootX, 0, 0);
     setD('LeftArm', lArmX, 0, runArmOut);
@@ -1735,14 +1863,228 @@ function buildNaturalLocomotionClips(
     setD('Hips', 0, -0.04 + bodySway * 0.03, 0);
     setD('Spine1', -0.02, 0.04, 0.04 + bodySway * 0.025);
     setD('Head', -0.04, 0.05, 0.07 + bodySway * 0.03);
-    // Left arm rests naturally clear of skirt
-    setD('LeftArm', 0.03, 0, idleArmOut + 0.04);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftArm', 0.03 + mikeLArmFixX, 0, idleArmOut + 0.04);
     setD('LeftForeArm', -0.18, 0, 0);
+    setD('LeftUpLeg', 0, 0, 0.022);
+    setD('RightUpLeg', 0, 0, -0.022 + miaRFootOut);
     // Right arm raised warmly out & up with friendly side-to-side wrist/forearm wave (stays clear of head/hair)
     setD('RightShoulder', 0, 0, -0.16);
     setD('RightArm', -0.32, 0.10, -1.92 + waveOsc * 0.14);
     setD('RightForeArm', -0.20, 0, -0.26 + waveOsc * 0.30);
     setD('RightHand', 0, 0, waveOsc * 0.16);
+  });
+
+  // 5. CHEER: Joyful symmetric raised-arms celebration bounce (planted feet, works cleanly on all 3 models!)
+  result.cheer = buildPeriodicClip(`${id}_joyful_cheer`, 1.15, 24, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const pump = Math.sin(p * 2);
+    const sway = Math.sin(p);
+    const kneeBounce = Math.max(0, -pump) * 0.18;
+    setHip(sway * 0.006, 0.012 + pump * 0.014, 0);
+    setD('Hips', 0.02, sway * 0.04, -sway * 0.02);
+    setD('Spine1', -0.07 - pump * 0.03, -sway * 0.03, sway * 0.03);
+    setD('Head', -0.08 - pump * 0.04, sway * 0.06, sway * 0.04);
+    setD('LeftUpLeg', -kneeBounce * 0.55, 0, 0.04);
+    setD('LeftLeg', kneeBounce, 0, 0);
+    setD('LeftFoot', -kneeBounce * 0.45, 0, 0);
+    setD('RightUpLeg', -kneeBounce * 0.55, 0, -0.04 + miaRFootOut);
+    setD('RightLeg', kneeBounce, 0, 0);
+    setD('RightFoot', -kneeBounce * 0.45, 0, 0);
+    setD('LeftShoulder', 0, 0, 0.16 + mikeLShoulderFix);
+    setD('LeftArm', -0.28 + pump * 0.10, -0.10, 1.98 + pump * 0.16);
+    setD('LeftForeArm', -0.26 + pump * 0.14, 0, 0.10);
+    setD('RightShoulder', 0, 0, -0.16);
+    setD('RightArm', -0.28 + pump * 0.10, 0.10, -1.98 - pump * 0.16);
+    setD('RightForeArm', -0.26 + pump * 0.14, 0, -0.10);
+  });
+
+  // 6. KICK: Crisp 0.48s athletic soccer kick (planted left foot, fast right-leg follow-through & recovery)
+  result.kick = buildPeriodicClip(
+    `${id}_athletic_kick`,
+    0.48,
+    18,
+    (t, setD, setHip) => {
+      // Smooth windup (0..0.28) -> fast strike (0.28..0.62) -> balanced recovery (0.62..1.0)
+      const windup = t < 0.30 ? Math.sin((t / 0.30) * Math.PI) : 0;
+      const strike = t >= 0.22 && t <= 0.85 ? Math.sin(((t - 0.22) / 0.63) * Math.PI) : 0;
+      const rLegSwing = windup * 0.46 - strike * 1.12;
+      const rKnee = windup * 0.72 + strike * 0.14;
+      setHip(0, 0.008 + strike * 0.008, 0);
+      setD('Hips', -strike * 0.08, windup * 0.14 - strike * 0.20, strike * 0.06);
+      setD('Spine1', -strike * 0.06, -windup * 0.12 + strike * 0.20, -strike * 0.05);
+      setD('Head', strike * 0.06, 0, 0);
+      setD('LeftUpLeg', strike * 0.06, 0, 0.04);
+      setD('LeftLeg', 0.08 + strike * 0.08, 0, 0);
+      setD('LeftFoot', -0.10 - strike * 0.06, 0, 0);
+      setD('RightUpLeg', rLegSwing, 0, -0.05 + miaRFootOut);
+      setD('RightLeg', rKnee, 0, 0);
+      setD('RightFoot', strike * 0.22 - windup * 0.15, 0, 0);
+      setD('LeftArm', -strike * 0.56 + windup * 0.22 + mikeLArmFixX, 0, idleArmOut + 0.22 * strike);
+      setD('LeftForeArm', -0.22 - strike * 0.30, 0, 0);
+      setD('RightArm', strike * 0.46 - windup * 0.24, 0, -idleArmOut - 0.16 * strike);
+      setD('RightForeArm', -0.22 - strike * 0.24, 0, 0);
+    },
+    { periodic: false, clampGround: true }
+  );
+
+  // 7. SWING: Crisp 0.48s athletic forehand swing (torso coil -> dynamic right-arm follow-through)
+  result.swing = buildPeriodicClip(
+    `${id}_athletic_swing`,
+    0.48,
+    18,
+    (t, setD, setHip) => {
+      const coil = t < 0.32 ? Math.sin((t / 0.32) * Math.PI) : 0;
+      const follow = t >= 0.22 && t <= 0.88 ? Math.sin(((t - 0.22) / 0.66) * Math.PI) : 0;
+      const twist = -coil * 0.36 + follow * 0.34;
+      setHip(0, 0.008, 0);
+      setD('Hips', 0.05, twist * 0.72, 0);
+      setD('Spine1', 0.04, twist, 0);
+      setD('Head', -0.04, -twist * 0.85, 0);
+      setD('LeftUpLeg', -0.08, 0, 0.06);
+      setD('LeftLeg', 0.16, 0, 0);
+      setD('LeftFoot', -0.08, 0, 0);
+      setD('RightUpLeg', -0.08, 0, -0.06 + miaRFootOut);
+      setD('RightLeg', 0.16, 0, 0);
+      setD('RightFoot', -0.08, 0, 0);
+      setD('RightShoulder', 0, follow * 0.18 - coil * 0.15, -0.14);
+      setD('RightArm', coil * 0.35 - follow * 1.18, follow * 0.36 - coil * 0.28, -idleArmOut - 0.64 * (coil + follow));
+      setD('RightForeArm', -0.24 - follow * 0.36, 0, 0);
+      setD('LeftArm', follow * 0.28 - coil * 0.25 + mikeLArmFixX, 0, idleArmOut + 0.16);
+      setD('LeftForeArm', -0.32 - follow * 0.24, 0, 0);
+    },
+    { periodic: false, clampGround: true }
+  );
+
+  // 8. CROUCH: Grounded natural crouch (bent knees, flat planted shoes, balanced arms, subtle breathing)
+  result.crouch = buildPeriodicClip(`${id}_grounded_crouch`, 2.4, 20, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const breath = Math.sin(p);
+    setHip(0, -0.074 + breath * 0.004, 0);
+    setD('Hips', 0.20, 0, 0);
+    setD('Spine', 0.10, 0, 0);
+    setD('Spine1', 0.10 + breath * 0.015, 0, 0);
+    setD('Head', -0.28 - breath * 0.015, Math.sin(p * 0.5) * 0.04, 0);
+    setD('LeftUpLeg', -0.84, 0, 0.075);
+    setD('LeftLeg', 1.38, 0, 0);
+    setD('LeftFoot', -0.52, 0, 0);
+    setD('RightUpLeg', -0.84, 0, -0.075 + miaRFootOut);
+    setD('RightLeg', 1.38, 0, 0);
+    setD('RightFoot', -0.52, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftArm', -0.20 + mikeLArmFixX, 0, idleArmOut + 0.08);
+    setD('LeftForeArm', -0.64, 0, 0);
+    setD('RightArm', -0.20, 0, -idleArmOut - 0.08);
+    setD('RightForeArm', -0.64, 0, 0);
+  });
+
+  // 9. JUMP: Athletic mid-air pose (knees lightly tucked, arms lifted for natural balance)
+  result.jump = buildPeriodicClip(
+    `${id}_athletic_jump`,
+    1.2,
+    16,
+    (t, setD, setHip) => {
+      const p = t * Math.PI * 2;
+      const flutter = Math.sin(p) * 0.05;
+      setHip(0, 0.025, 0);
+      setD('Hips', 0.06, 0, 0);
+      setD('Spine1', -0.06, 0, 0);
+      setD('Head', 0.04, 0, 0);
+      setD('LeftUpLeg', -0.52 + flutter, 0, 0.06);
+      setD('LeftLeg', 0.84 + flutter, 0, 0);
+      setD('LeftFoot', 0.26, 0, 0);
+      setD('RightUpLeg', -0.34 - flutter, 0, -0.06 + miaRFootOut);
+      setD('RightLeg', 0.64 - flutter, 0, 0);
+      setD('RightFoot', 0.24, 0, 0);
+      if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+      setD('LeftArm', -0.44 + flutter, 0, 0.62);
+      setD('LeftForeArm', -0.62, 0, 0);
+      setD('RightArm', -0.44 - flutter, 0, -0.62);
+      setD('RightForeArm', -0.62, 0, 0);
+    },
+    { periodic: true, clampGround: false }
+  );
+
+  // 10. FISH_HOLD: Natural angler stance holding fishing rod steadily in right hand
+  result.fish_hold = buildPeriodicClip(`${id}_fish_hold`, 3.0, 20, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const breath = Math.sin(p);
+    const sway = Math.sin(p * 0.5);
+    setHip(sway * 0.004, breath * 0.003, 0);
+    setD('Hips', 0.02, -0.06 + sway * 0.02, 0);
+    setD('Spine1', 0.03 + breath * 0.014, 0.04, 0);
+    setD('Head', 0.05 + breath * 0.012, 0.02 + sway * 0.03, 0);
+    setD('LeftUpLeg', -0.04, 0, 0.05);
+    setD('LeftLeg', 0.08, 0, 0);
+    setD('LeftFoot', -0.04, 0, 0);
+    setD('RightUpLeg', 0.04, 0, -0.05 + miaRFootOut);
+    setD('RightLeg', 0.06, 0, 0);
+    setD('RightFoot', -0.06, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    // Right arm lifted forward gripping the cork fishing rod handle squarely in front of the hip/chest
+    setD('RightShoulder', 0, 0.08, -0.06);
+    setD('RightArm', -0.58 + breath * 0.025, 0.14, -0.14);
+    setD('RightForeArm', -0.66 - breath * 0.02, -0.14, 0.05);
+    setD('RightHand', 0.10, 0, 0);
+    // Left arm poised gently near the reel
+    setD('LeftArm', -0.30 + mikeLArmFixX, -0.14, idleArmOut + 0.05);
+    setD('LeftForeArm', -0.58 + breath * 0.02, 0.12, 0);
+  });
+
+  // 11. FISH_CAST: Crisp 0.52s overhead fishing pole whip cast -> forward hold
+  result.fish_cast = buildPeriodicClip(
+    `${id}_fish_cast`,
+    0.52,
+    18,
+    (t, setD, setHip) => {
+      // 0..0.34 draw rod up & back -> 0.34..0.76 whip forward -> 0.76..1.0 settle into hold
+      const back = t < 0.38 ? Math.sin((t / 0.38) * Math.PI) : 0;
+      const whip = t >= 0.28 ? Math.sin(Math.min(1, (t - 0.28) / 0.52) * Math.PI) : 0;
+      const settle = THREE.MathUtils.smoothstep(t, 0.55, 1.0);
+      setHip(0, 0.008 + back * 0.006, 0);
+      setD('Hips', 0.02 + whip * 0.06, -back * 0.20 + whip * 0.14 - settle * 0.06, 0);
+      setD('Spine1', -back * 0.10 + whip * 0.12 + settle * 0.03, -back * 0.18 + whip * 0.16, 0);
+      setD('Head', back * 0.06 - whip * 0.04 + settle * 0.05, back * 0.10 - whip * 0.06, 0);
+      setD('LeftUpLeg', -0.08, 0, 0.05);
+      setD('LeftLeg', 0.14, 0, 0);
+      setD('LeftFoot', -0.06, 0, 0);
+      setD('RightUpLeg', 0.08, 0, -0.05 + miaRFootOut);
+      setD('RightLeg', 0.12, 0, 0);
+      setD('RightFoot', -0.10, 0, 0);
+      if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+      setD('RightShoulder', 0, 0.10 - back * 0.12, -0.10 - back * 0.14);
+      setD('RightArm', -0.58 - back * 1.48 - whip * 0.34, 0.14, -0.14 - back * 0.18);
+      setD('RightForeArm', -0.66 - back * 0.32 + whip * 0.26, -0.14, 0.05);
+      setD('RightHand', 0.10 + whip * 0.18, 0, 0);
+      setD('LeftArm', -0.26 + back * 0.20 + mikeLArmFixX, -0.12, idleArmOut + 0.08);
+      setD('LeftForeArm', -0.52, 0.10, 0);
+    },
+    { periodic: false, clampGround: true }
+  );
+
+  // 12. FISH_REEL: Dynamic rod-pulling & cranking animation when a fish bites or is being reeled in
+  result.fish_reel = buildPeriodicClip(`${id}_fish_reel`, 0.72, 20, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const crank = Math.sin(p);
+    const crankC = Math.cos(p);
+    const tug = Math.sin(p * 2);
+    setHip(0, 0.004, -0.006);
+    setD('Hips', -0.04, -0.08, 0);
+    setD('Spine1', -0.09 + tug * 0.025, 0.06, 0);
+    setD('Head', 0.08, 0.04, 0);
+    setD('LeftUpLeg', -0.12, 0, 0.06);
+    setD('LeftLeg', 0.22, 0, 0);
+    setD('LeftFoot', -0.10, 0, 0);
+    setD('RightUpLeg', 0.06, 0, -0.06 + miaRFootOut);
+    setD('RightLeg', 0.14, 0, 0);
+    setD('RightFoot', -0.12, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('RightShoulder', 0, 0.10, -0.12);
+    setD('RightArm', -1.06 + tug * 0.10, 0.12, -0.16);
+    setD('RightForeArm', -0.58 - tug * 0.08, -0.12, 0.05);
+    setD('RightHand', 0.14 + tug * 0.06, 0, 0);
+    setD('LeftArm', -0.54 + crank * 0.10 + mikeLArmFixX, -0.22, idleArmOut - 0.02 + crankC * 0.06);
+    setD('LeftForeArm', -0.82 + crankC * 0.22, 0.18, 0);
   });
 
   return result;
@@ -1880,11 +2222,8 @@ async function loadBaseGlbTemplate(id: BaseGlbModelId): Promise<CachedGlbTemplat
 
   try {
     if (!tpl.retargetedClips.walk) {
-      const natural = buildNaturalLocomotionClips(tpl.scene, tpl.animations, id);
-      if (natural.idle) tpl.retargetedClips.idle = natural.idle;
-      if (natural.walk) tpl.retargetedClips.walk = natural.walk;
-      if (natural.run) tpl.retargetedClips.run = natural.run;
-      if (natural.wave) tpl.retargetedClips.wave = natural.wave;
+      const natural = buildNaturalLocomotionClips(tpl.scene, tpl.animations, id, tpl.baseScale, tpl.baseOffset);
+      Object.assign(tpl.retargetedClips, natural);
     }
     if (id === 'mike' && donor && !tpl.retargetedClips.dance) {
       const annieDance = pickClip(donor.animations, ['dance_03']);
@@ -1966,10 +2305,16 @@ const sharedAccGeo = {
   headband: new THREE.TorusGeometry(0.114, 0.010, 8, 20, Math.PI * 1.12),
   beanieDome: new THREE.SphereGeometry(0.126, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
   beaniePom: new THREE.SphereGeometry(0.028, 10, 8),
+  beretDisc: new THREE.CylinderGeometry(0.132, 0.105, 0.045, 16),
+  beretStem: new THREE.CylinderGeometry(0.008, 0.008, 0.024, 8),
   catEar: new THREE.ConeGeometry(0.030, 0.062, 6),
   halo: new THREE.TorusGeometry(0.095, 0.009, 8, 24),
   backpackBody: new THREE.CapsuleGeometry(0.072, 0.09, 6, 12),
   backpackPocket: new THREE.CapsuleGeometry(0.045, 0.04, 5, 10),
+  packStrap: new THREE.BoxGeometry(0.020, 0.14, 0.014),
+  packBuckle: new THREE.BoxGeometry(0.018, 0.014, 0.014),
+  packTechBar: new THREE.BoxGeometry(0.11, 0.012, 0.012),
+  packBottle: new THREE.CylinderGeometry(0.016, 0.016, 0.065, 10),
   scarfRing: new THREE.TorusGeometry(0.068, 0.019, 8, 18),
   scarfTail: new THREE.CapsuleGeometry(0.018, 0.09, 5, 8),
   medalRibbon: new THREE.BoxGeometry(0.018, 0.075, 0.006),
@@ -2002,10 +2347,18 @@ function attachBoneAccessories(
   let spineBone: THREE.Object3D | null = null;
   clonedRoot.traverse((obj) => {
     const n = obj.name.toLowerCase();
-    if (!headBone && (n === 'mixamorig:head' || n.endsWith(':head') || n === 'head')) {
+    if (!headBone && (n === 'mixamorighead' || n === 'mixamorig:head' || n.endsWith(':head') || n === 'head')) {
       headBone = obj;
     }
-    if (!spineBone && (n === 'mixamorig:spine2' || n.endsWith(':spine2') || n === 'spine2' || n.endsWith(':spine1'))) {
+    if (
+      !spineBone &&
+      (n === 'mixamorigspine2' ||
+        n === 'mixamorig:spine2' ||
+        n.endsWith(':spine2') ||
+        n === 'spine2' ||
+        n === 'mixamorigspine1' ||
+        n.endsWith(':spine1'))
+    ) {
       spineBone = obj;
     }
   });
@@ -2039,13 +2392,17 @@ function attachBoneAccessories(
       const frameColor =
         style.eyewear === 'aviator_shades'
           ? '#d97706'
+          : style.eyewear === 'star_shades'
+          ? '#ec4899'
           : style.eyewear === 'cyber_visor'
           ? style.accentHex
           : '#27272a';
-      const frameMat = makeMat(frameColor, 1, 0.45, 0.35);
+      const frameMat = makeMat(frameColor, 1, 0.42, 0.38);
       const lensMat =
         style.eyewear === 'aviator_shades' || style.eyewear === 'sport_shades'
-          ? makeMat('#0f172a', 0.80, 0.25, 0.2)
+          ? makeMat('#0f172a', 0.82, 0.25, 0.2)
+          : style.eyewear === 'star_shades'
+          ? makeMat('#db2777', 0.72, 0.22, 0.25)
           : style.eyewear === 'cyber_visor'
           ? makeMat('#38bdf8', 0.65, 0.25, 0.2)
           : makeMat('#e0f2fe', 0.26, 0.2, 0.1);
@@ -2161,6 +2518,17 @@ function attachBoneAccessories(
           hatGroup.add(inner);
         });
         mountToBone(headBone, hatGroup, 0, tpl.headTopY - 0.022, 0.008);
+      } else if (style.headwear === 'beret') {
+        const beretMat = makeMat('#be185d', 1, 0.75, 0.04);
+        const disc = new THREE.Mesh(sharedAccGeo.beretDisc, beretMat);
+        disc.rotation.z = -0.22;
+        disc.rotation.x = -0.10;
+        hatGroup.add(disc);
+        const stem = new THREE.Mesh(sharedAccGeo.beretStem, beretMat);
+        stem.position.set(-0.01, 0.03, 0);
+        stem.rotation.z = -0.22;
+        hatGroup.add(stem);
+        mountToBone(headBone, hatGroup, -0.015, tpl.headTopY + 0.002, -0.008);
       } else if (style.headwear === 'halo') {
         const ring = new THREE.Mesh(sharedAccGeo.halo, goldMat);
         ring.rotation.x = Math.PI / 2;
@@ -2177,14 +2545,65 @@ function attachBoneAccessories(
     const goldMat = makeMat('#eab308', 1, 0.35, 0.45);
     const wingMat = makeMat('#f8fafc', 0.94, 0.65, 0.05);
 
-    if (style.backGear === 'backpack') {
-      const body = new THREE.Mesh(sharedAccGeo.backpackBody, packMat);
-      body.scale.set(1.18, 1.0, 0.65);
+    if (
+      style.backGear === 'backpack' ||
+      style.backGear === 'daypack' ||
+      style.backGear === 'explorer_pack' ||
+      style.backGear === 'tech_pack'
+    ) {
+      const isDay = style.backGear === 'daypack';
+      const isExp = style.backGear === 'explorer_pack';
+      const isTech = style.backGear === 'tech_pack';
+
+      const bodyColor = isDay ? '#d97706' : isExp ? '#0f766e' : isTech ? '#0f172a' : style.bottomHex;
+      const pocketColor = isDay ? '#fef3c7' : isExp ? '#f59e0b' : isTech ? '#06b6d4' : style.accentHex;
+      const trimColor = isTech ? '#38bdf8' : isExp ? '#78350f' : '#92400e';
+
+      const customBodyMat = makeMat(bodyColor, 1, isTech ? 0.35 : 0.78, isTech ? 0.25 : 0.04);
+      const customPocketMat = makeMat(pocketColor, 1, isTech ? 0.32 : 0.74, isTech ? 0.28 : 0.05);
+      const trimMat = makeMat(trimColor, 1, 0.45, isTech ? 0.4 : 0.15);
+
+      const body = new THREE.Mesh(sharedAccGeo.backpackBody, customBodyMat);
+      body.scale.set(isTech ? 1.24 : 1.18, isExp ? 1.12 : 1.0, isTech ? 0.62 : 0.68);
       gearGroup.add(body);
-      const pocket = new THREE.Mesh(sharedAccGeo.backpackPocket, accentMat);
-      pocket.scale.set(1.15, 0.9, 0.6);
-      pocket.position.set(0, -0.042, -0.045);
+
+      const pocket = new THREE.Mesh(sharedAccGeo.backpackPocket, customPocketMat);
+      pocket.scale.set(1.15, 0.92, 0.62);
+      pocket.position.set(0, -0.042, -0.048);
       gearGroup.add(pocket);
+
+      // Shoulder straps wrapping cleanly over the collarbones
+      [-0.068, 0.068].forEach((sx) => {
+        const strap = new THREE.Mesh(sharedAccGeo.packStrap, trimMat);
+        strap.position.set(sx, 0.015, 0.048);
+        gearGroup.add(strap);
+      });
+
+      if (isExp) {
+        // Explorer twin buckles & side water bottle
+        [-0.036, 0.036].forEach((bx) => {
+          const buckle = new THREE.Mesh(sharedAccGeo.packBuckle, goldMat);
+          buckle.position.set(bx, 0.01, -0.058);
+          gearGroup.add(buckle);
+        });
+        const bottle = new THREE.Mesh(sharedAccGeo.packBottle, makeMat('#38bdf8', 0.92, 0.25, 0.1));
+        bottle.position.set(0.095, -0.02, -0.01);
+        gearGroup.add(bottle);
+      } else if (isTech) {
+        // Scholar Tech Pack glowing cyan strip
+        const ledMat = new THREE.MeshStandardMaterial({
+          color: '#38bdf8',
+          emissive: '#06b6d4',
+          emissiveIntensity: 0.95,
+          roughness: 0.2,
+          metalness: 0.3
+        });
+        createdMats.push(ledMat);
+        const bar = new THREE.Mesh(sharedAccGeo.packTechBar, ledMat);
+        bar.position.set(0, 0.042, -0.052);
+        gearGroup.add(bar);
+      }
+
       mountToBone(spineBone, gearGroup, 0, tpl.chestY - 0.015, tpl.backZ - 0.025);
     } else if (style.backGear === 'scarf') {
       const ring = new THREE.Mesh(sharedAccGeo.scarfRing, accentMat);
@@ -2250,6 +2669,7 @@ export function createCustomizedGlbAvatar(
   const ownedMaterials: THREE.Material[] = [];
 
   let breathTime = (hashString(style.key) % 100) * 0.06;
+  let rightHandBone: THREE.Object3D | null = null;
   let breathBones: {
     spine1: THREE.Object3D | null;
     head: THREE.Object3D | null;
@@ -2266,8 +2686,9 @@ export function createCustomizedGlbAvatar(
         const ref = speed !== undefined && speed > 1.0 ? speed / 12.2 : 1.0;
         return THREE.MathUtils.clamp(ref, 0.85, 1.38);
       }
-      if (state === 'kick' || state === 'save') return 1.15;
-      if (state === 'wave') return 1.0;
+      if (state === 'kick' || state === 'swing' || state === 'save' || state === 'fish_cast') return 1.05;
+      if (state === 'fish_reel') return 1.15;
+      if (state === 'wave' || state === 'cheer' || state === 'crouch' || state === 'jump' || state === 'fish_hold') return 1.0;
       return 0.95;
     };
 
@@ -2289,7 +2710,8 @@ export function createCustomizedGlbAvatar(
       return;
     }
 
-    const isOneShot = nextState === 'kick' || nextState === 'save';
+    const isOneShot =
+      nextState === 'kick' || nextState === 'swing' || nextState === 'save' || nextState === 'fish_cast';
     nextAction.enabled = true;
     nextAction.reset();
 
@@ -2305,7 +2727,7 @@ export function createCustomizedGlbAvatar(
       nextAction.setEffectiveWeight(1.0);
     }
 
-    const fadeDur = isOneShot ? 0.08 : 0.24;
+    const fadeDur = isOneShot ? 0.08 : 0.22;
     if (activeAction && activeAction !== nextAction) {
       nextAction.play();
       activeAction.crossFadeTo(nextAction, fadeDur, false);
@@ -2379,12 +2801,15 @@ export function createCustomizedGlbAvatar(
 
       let spine1: THREE.Object3D | null = null;
       let head: THREE.Object3D | null = null;
+      let rHand: THREE.Object3D | null = null;
       cloned.traverse((obj) => {
         const n = obj.name.toLowerCase();
-        if (!spine1 && (n.endsWith(':spine1') || n === 'spine1')) spine1 = obj;
-        if (!head && (n.endsWith(':head') || n === 'head')) head = obj;
+        if (!spine1 && (n === 'mixamorigspine1' || n.endsWith(':spine1') || n === 'spine1')) spine1 = obj;
+        if (!head && (n === 'mixamorighead' || n.endsWith(':head') || n === 'head')) head = obj;
+        if (!rHand && (n === 'mixamorigrighthand' || n.endsWith(':righthand') || n === 'righthand')) rHand = obj;
       });
       breathBones = { spine1, head };
+      rightHandBone = rHand;
 
       const clips = tpl.animations;
       if (clips.length > 0) {
@@ -2393,6 +2818,14 @@ export function createCustomizedGlbAvatar(
         const naturalWalk = tpl.retargetedClips.walk ? mixer.clipAction(tpl.retargetedClips.walk) : null;
         const naturalRun = tpl.retargetedClips.run ? mixer.clipAction(tpl.retargetedClips.run) : null;
         const naturalWave = tpl.retargetedClips.wave ? mixer.clipAction(tpl.retargetedClips.wave) : null;
+        const naturalCheer = tpl.retargetedClips.cheer ? mixer.clipAction(tpl.retargetedClips.cheer) : null;
+        const naturalKick = tpl.retargetedClips.kick ? mixer.clipAction(tpl.retargetedClips.kick) : null;
+        const naturalSwing = tpl.retargetedClips.swing ? mixer.clipAction(tpl.retargetedClips.swing) : null;
+        const naturalCrouch = tpl.retargetedClips.crouch ? mixer.clipAction(tpl.retargetedClips.crouch) : null;
+        const naturalJump = tpl.retargetedClips.jump ? mixer.clipAction(tpl.retargetedClips.jump) : null;
+        const naturalFishHold = tpl.retargetedClips.fish_hold ? mixer.clipAction(tpl.retargetedClips.fish_hold) : null;
+        const naturalFishCast = tpl.retargetedClips.fish_cast ? mixer.clipAction(tpl.retargetedClips.fish_cast) : null;
+        const naturalFishReel = tpl.retargetedClips.fish_reel ? mixer.clipAction(tpl.retargetedClips.fish_reel) : null;
 
         if (style.baseModel === 'mia') {
           const agreeClip = pickClip(clips, ['agree'])!;
@@ -2402,9 +2835,15 @@ export function createCustomizedGlbAvatar(
           actions.run = naturalRun || mixer.clipAction(pickClip(clips, ['run', 'walk'])!);
           actions.sit = mixer.clipAction(createPoseFromFrameZero(sitClip, 'mia_calm_sit'));
           actions.wave = naturalWave || mixer.clipAction(pickClip(clips, ['greet', 'heart_pose'])!);
-          actions.dance = mixer.clipAction(pickClip(clips, ['dance_01', 'dance_03'])!);
-          actions.cheer = mixer.clipAction(pickClip(clips, ['heart_pose', 'dance_03'])!);
-          actions.kick = mixer.clipAction(pickClip(clips, ['box_02', 'box_03'])!);
+          actions.dance = mixer.clipAction(pickClip(clips, ['dance_03', 'dance_01'])!);
+          actions.cheer = naturalCheer || mixer.clipAction(pickClip(clips, ['heart_pose', 'dance_03'])!);
+          actions.kick = naturalKick || mixer.clipAction(pickClip(clips, ['box_02', 'box_03'])!);
+          actions.swing = naturalSwing || actions.kick;
+          actions.crouch = naturalCrouch || actions.idle;
+          actions.jump = naturalJump || actions.idle;
+          actions.fish_hold = naturalFishHold || actions.idle;
+          actions.fish_cast = naturalFishCast || actions.fish_hold;
+          actions.fish_reel = naturalFishReel || actions.fish_hold;
           actions.save = mixer.clipAction(pickClip(clips, ['box_03', 'agree'])!);
         } else if (style.baseModel === 'mike') {
           const calmBaseClip = pickClip(clips, ['afraid', 'clap'])!;
@@ -2417,8 +2856,14 @@ export function createCustomizedGlbAvatar(
           actions.sit = mixer.clipAction(createPoseFromFrameZero(sitClip, 'mike_calm_sit'));
           actions.wave = naturalWave || mixer.clipAction(clapClip);
           actions.dance = mixer.clipAction(tpl.retargetedClips.dance || clapClip);
-          actions.cheer = mixer.clipAction(clapClip);
-          actions.kick = mixer.clipAction(pickClip(clips, ['front_kick_01', 'front_kick_02'])!);
+          actions.cheer = naturalCheer || mixer.clipAction(clapClip);
+          actions.kick = naturalKick || mixer.clipAction(pickClip(clips, ['front_kick_01', 'front_kick_02'])!);
+          actions.swing = naturalSwing || actions.kick;
+          actions.crouch = naturalCrouch || actions.idle;
+          actions.jump = naturalJump || actions.idle;
+          actions.fish_hold = naturalFishHold || actions.idle;
+          actions.fish_cast = naturalFishCast || actions.fish_hold;
+          actions.fish_reel = naturalFishReel || actions.fish_hold;
           actions.save = mixer.clipAction(pickClip(clips, ['football_save', 'front_kick_02'])!);
         } else {
           const calmBaseClip = pickClip(clips, ['fold_arms', 'greet'])!;
@@ -2430,8 +2875,14 @@ export function createCustomizedGlbAvatar(
           actions.sit = tpl.retargetedClips.sit ? mixer.clipAction(tpl.retargetedClips.sit) : actions.idle;
           actions.wave = naturalWave || mixer.clipAction(pickClip(clips, ['greet', 'walk'])!);
           actions.dance = mixer.clipAction(pickClip(clips, ['dance_03', 'greet'])!);
-          actions.cheer = mixer.clipAction(pickClip(clips, ['laugh', 'greet'])!);
-          actions.kick = mixer.clipAction(pickClip(clips, ['front_kick_02', 'greet'])!);
+          actions.cheer = naturalCheer || mixer.clipAction(pickClip(clips, ['laugh', 'greet'])!);
+          actions.kick = naturalKick || mixer.clipAction(pickClip(clips, ['front_kick_02', 'greet'])!);
+          actions.swing = naturalSwing || actions.kick;
+          actions.crouch = naturalCrouch || actions.idle;
+          actions.jump = naturalJump || actions.idle;
+          actions.fish_hold = naturalFishHold || actions.idle;
+          actions.fish_cast = naturalFishCast || actions.fish_hold;
+          actions.fish_reel = naturalFishReel || actions.fish_hold;
           actions.save = mixer.clipAction(pickClip(clips, ['football_save', 'greet'])!);
         }
 
@@ -2450,6 +2901,7 @@ export function createCustomizedGlbAvatar(
     container,
     isLoaded: () => loaded,
     setAnimState: playState,
+    getRightHandBone: () => rightHandBone,
     update: (dt: number) => {
       const clampedDt = Math.min(dt, 0.10);
       breathTime += clampedDt;

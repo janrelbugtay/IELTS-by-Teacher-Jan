@@ -35,6 +35,10 @@ import {
   type FootballStarActor
 } from '../utils/eraverseFootballArena';
 import {
+  createCatchShowcaseRig,
+  createOceanWildlifeSystem
+} from '../utils/eraverseFishingWildlife3D';
+import {
   Headphones,
   BookOpen,
   PenTool,
@@ -90,6 +94,7 @@ import {
   EraGalleryModal,
   EraGamesModal,
   EraShopItem,
+  resolveActiveCampusPerks,
   ERA_GALLERY_PHOTOS
 } from '../components/EraShopGalleryGamesModals';
 import {
@@ -204,6 +209,9 @@ import {
   pickTenTownShopVocabWords
 } from '../utils/eraverseTownShops3D';
 import { EraVerseMegaStadiumModal } from '../components/EraVerseMegaStadiumModal';
+import { sanitizeEquippedGearByOwnership } from '../data/eraShopCatalog';
+
+const isVocabHuntShop = (id: string) => isEraTownShopBuilding(id) && id !== 'reading';
 
 // ============================================================================
 // PROCEDURAL WEB AUDIO ENGINE + ROOM SONG SYNTHESIZER
@@ -260,7 +268,7 @@ const ROOM_SONGS: Record<string, RoomSongSpec> = {
     bassNotes: [261.63, 293.66, 311.13, 349.23, 261.63, 293.66, 311.13, 261.63]
   },
   reading: {
-    name: "Candy's ERA Clothing Store Pop",
+    name: "Candy's ERA SHOP Pop",
     tempoMs: 340,
     wave: 'sine',
     notes: [523.25, 587.33, 659.25, 523.25, 783.99, 659.25, 587.33, 523.25, 440.0, 523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25],
@@ -745,7 +753,7 @@ interface WallBoardSpec {
     | 'open_eragames'
     | 'open_faculty_hq';
   skillOrTab?: 'Listening' | 'Reading' | 'Writing' | 'Speaking';
-  shopCategory?: 'all' | 'vehicles' | 'clothes' | 'belts' | 'accessories' | 'customizer';
+  shopCategory?: 'all' | 'vehicles' | 'clothes' | 'belts' | 'accessories' | 'bags' | 'pets' | 'customizer';
   galleryTab?: 'all' | 'photos' | 'videos';
   route?: string;
   dashboardType?: 'personal' | 'class' | 'listening' | 'reading' | 'writing' | 'speaking';
@@ -841,8 +849,8 @@ const BUILDINGS: BuildingZone[] = [
   },
   {
     id: 'reading',
-    name: 'ERA Clothing Store',
-    shortSign: 'ERA CLOTHING',
+    name: 'ERA SHOP',
+    shortSign: 'ERA SHOP',
     x: 44,
     z: 30,
     w: 17,
@@ -2078,7 +2086,9 @@ export function EraVerse() {
   const [speakingModalTest, setSpeakingModalTest] = useState<{ id: number | string; title: string } | null>(null);
   const [candidateName, setCandidateName] = useState<string>(user?.displayName || 'Student');
   const [eraShopInitialTab, setEraShopInitialTab] = useState<'shop' | 'customizer'>('shop');
-  const [eraShopInitialCat, setEraShopInitialCat] = useState<'all' | 'vehicles' | 'clothes' | 'belts' | 'accessories'>('all');
+  const [eraShopInitialCat, setEraShopInitialCat] = useState<
+    'all' | 'accessories' | 'bags' | 'vehicles' | 'pets' | 'clothes' | 'belts' | 'fish_bags'
+  >('all');
   const [eraGalleryInitialTab, setEraGalleryInitialTab] = useState<'all' | 'photos' | 'videos'>('all');
   const [showFacultyModal, setShowFacultyModal] = useState<boolean>(false);
   const [selectedFacultyEmployee, setSelectedFacultyEmployee] = useState<FacultyEmployeeProfile | null>(null);
@@ -2255,40 +2265,49 @@ export function EraVerse() {
     skinColor: string;
     hatType: 'none' | 'cap' | 'grad' | 'crown' | 'headphones' | 'halo' | string;
     accessoryType: 'none' | 'glasses' | 'shades' | 'cyber_visor' | 'wings' | string;
+    bagType?: string;
     gender?: 'boy' | 'girl' | string;
     hairStyle?: 'classic' | 'spiky' | 'long' | 'ponytail' | 'twintails' | string;
     bodyType?: 'regular' | 'slim' | 'athletic' | 'tall' | string;
     clothingType?: 'varsity' | 'hoodie' | 'streetwear' | 'royal_suit' | 'skirt_outfit' | 'cyber_jacket' | string;
     pantsColor?: string;
     beltType?: 'none' | 'leather_belt' | 'gold_belt' | 'cyber_belt' | 'star_belt' | string;
-    vehicleType?: 'none' | 'skateboard' | 'bike' | string;
+    vehicleType?: 'none' | 'skateboard' | 'scooter' | 'bike' | 'pro_bike' | string;
     [key: string]: any;
   }>(() => {
     const initialMatch = findCharacterForAuthUser(user, isAdmin, DEFAULT_IELTS_CHARACTERS as any, []);
     if (initialMatch) {
-      return {
-        id: initialMatch.id,
-        realUserId: user?.uid || initialMatch.realUserId,
-        email: user?.email || initialMatch.email,
-        name: initialMatch.name,
-        fullName: initialMatch.fullName,
-        cohort: initialMatch.cohort,
-        roleTitle: initialMatch.roleTitle,
-        specialty: initialMatch.specialty,
-        avatarDetails: initialMatch.avatarDetails,
-        shirtColor: initialMatch.shirtColor,
-        hairColor: initialMatch.hairColor,
-        skinColor: initialMatch.skinColor,
-        hatType: initialMatch.hatType,
-        accessoryType: initialMatch.accessoryType,
-        gender: initialMatch.gender || 'boy',
-        hairStyle: initialMatch.hairStyle || 'classic',
-        bodyType: initialMatch.bodyType || 'regular',
-        clothingType: initialMatch.clothingType || 'varsity',
-        pantsColor: initialMatch.pantsColor || '#1e293b',
-        beltType: initialMatch.beltType || 'none',
-        vehicleType: initialMatch.vehicleType || 'none'
-      };
+      return sanitizeEquippedGearByOwnership(
+        {
+          id: initialMatch.id,
+          realUserId: user?.uid || initialMatch.realUserId,
+          email: user?.email || initialMatch.email,
+          name: initialMatch.name,
+          fullName: initialMatch.fullName,
+          cohort: initialMatch.cohort,
+          roleTitle: initialMatch.roleTitle,
+          specialty: initialMatch.specialty,
+          avatarDetails: initialMatch.avatarDetails,
+          shirtColor: initialMatch.shirtColor,
+          hairColor: initialMatch.hairColor,
+          skinColor: initialMatch.skinColor,
+          hatType: 'none',
+          hatStyle: 'none',
+          accessoryType: 'none',
+          glassesStyle: 'None',
+          bagType: 'none',
+          gender: initialMatch.gender || 'boy',
+          hairStyle: initialMatch.hairStyle || 'classic',
+          bodyType: initialMatch.bodyType || 'regular',
+          clothingType: initialMatch.clothingType || 'varsity',
+          pantsColor: initialMatch.pantsColor || '#1e293b',
+          beltType: initialMatch.beltType || 'none',
+          vehicleType: 'none',
+          rideStyle: 'none',
+          accessories: []
+        },
+        []
+      );
     }
     const firstPreset = REAL_IELTS_STUDENT_PROFILES[0];
     return {
@@ -2304,15 +2323,20 @@ export function EraVerse() {
       shirtColor: firstPreset.shirtColor,
       hairColor: firstPreset.hairColor,
       skinColor: firstPreset.skinColor,
-      hatType: firstPreset.hatType,
-      accessoryType: firstPreset.accessoryType,
+      hatType: 'none',
+      hatStyle: 'none',
+      accessoryType: 'none',
+      glassesStyle: 'None',
+      bagType: 'none',
       gender: 'girl',
       hairStyle: 'long',
       bodyType: 'regular',
       clothingType: 'varsity',
       pantsColor: '#1e293b',
       beltType: 'none',
-      vehicleType: 'none'
+      vehicleType: 'none',
+      rideStyle: 'none',
+      accessories: []
     };
   });
 
@@ -2378,25 +2402,29 @@ export function EraVerse() {
       profileToSave.name?.toLowerCase().trim() === 'teacher jan';
     const effectiveGems = isJanProfile ? INFINITE_ADMIN_BALANCE : Math.max(0, Number(nextGems) || 0);
 
-    const avatarPayload = {
-      ...profileToSave,
-      name: profileToSave.name,
-      cohort: profileToSave.cohort,
-      shirtColor: profileToSave.topColor || profileToSave.shirtColor,
-      hairColor: profileToSave.hairColor,
-      skinColor: profileToSave.skinTone || profileToSave.skinColor,
-      hatType: profileToSave.hatStyle || profileToSave.hatType,
-      accessoryType: profileToSave.accessoryType,
-      gender: profileToSave.gender || 'boy',
-      hairStyle: profileToSave.hairStyle || 'classic',
-      bodyType: profileToSave.bodyType || 'regular',
-      clothingType: profileToSave.clothingType || 'varsity',
-      pantsColor: profileToSave.bottomColor || profileToSave.pantsColor || '#1e293b',
-      beltType: profileToSave.beltStyle || profileToSave.beltType || 'none',
-      vehicleType: profileToSave.vehicleType || 'none',
-      ownedShopItems: nextOwned,
-      updatedAt: Date.now()
-    };
+    const avatarPayload = sanitizeEquippedGearByOwnership(
+      {
+        ...profileToSave,
+        name: profileToSave.name,
+        cohort: profileToSave.cohort,
+        shirtColor: profileToSave.topColor || profileToSave.shirtColor,
+        hairColor: profileToSave.hairColor,
+        skinColor: profileToSave.skinTone || profileToSave.skinColor,
+        hatType: profileToSave.hatStyle || profileToSave.hatType || 'none',
+        accessoryType: profileToSave.accessoryType || 'none',
+        bagType: profileToSave.bagType || 'none',
+        gender: profileToSave.gender || 'boy',
+        hairStyle: profileToSave.hairStyle || 'classic',
+        bodyType: profileToSave.bodyType || 'regular',
+        clothingType: profileToSave.clothingType || 'varsity',
+        pantsColor: profileToSave.bottomColor || profileToSave.pantsColor || '#1e293b',
+        beltType: profileToSave.beltStyle || profileToSave.beltType || 'none',
+        vehicleType: profileToSave.vehicleType || 'none',
+        ownedShopItems: nextOwned,
+        updatedAt: Date.now()
+      },
+      nextOwned
+    );
 
     try {
       if (targetUid) {
@@ -2429,14 +2457,33 @@ export function EraVerse() {
     }
   };
 
+  const activeCampusPerks = useMemo(
+    () => resolveActiveCampusPerks(playerProfile, ownedShopItems, lifeProfile.equippedPet),
+    [playerProfile, ownedShopItems, lifeProfile.equippedPet]
+  );
+  const activeCampusPerksRef = useRef(activeCampusPerks);
+  activeCampusPerksRef.current = activeCampusPerks;
+
   // Atomic Firestore + local mirror currency updater for rewards, sales, quizzes, rides, and purchases
   const awardPlayerCurrency = (
     dollarsDelta: number,
     gemsDelta = 0,
     xpDelta = 0,
-    meta?: { source?: string; reason?: string; itemIdToOwn?: string }
+    meta?: { source?: string; reason?: string; itemIdToOwn?: string; skipPerkBonus?: boolean }
   ) => {
-    const cleanDelta = Math.round(Number(dollarsDelta) || 0);
+    const rawDollarDelta = Math.round(Number(dollarsDelta) || 0);
+    const perks = activeCampusPerksRef.current;
+    const boostedDollarDelta =
+      rawDollarDelta > 0 && !meta?.skipPerkBonus && perks.dollarBonusPct > 0
+        ? Math.max(rawDollarDelta + 1, Math.round(rawDollarDelta * (1 + perks.dollarBonusPct / 100)))
+        : rawDollarDelta;
+    const rawXpDelta = Math.round(Number(xpDelta) || 0);
+    const boostedXpDelta =
+      rawXpDelta > 0 && !meta?.skipPerkBonus && perks.xpBonusPct > 0
+        ? Math.max(rawXpDelta + 1, Math.round(rawXpDelta * (1 + perks.xpBonusPct / 100)))
+        : rawXpDelta;
+
+    const cleanDelta = boostedDollarDelta;
     const isJan = isSuperAdminTeacherJanRef.current;
     const rawPrev = eraDollarsRef.current;
     const prevDollars = rawPrev >= 90000000 ? 250 : Math.max(0, rawPrev);
@@ -2447,8 +2494,8 @@ export function EraVerse() {
     eraGemsRef.current = nextGems;
     setEraDollars(nextDollars);
     setEraGems(nextGems);
-    if (xpDelta !== 0) {
-      setXp((prev) => Math.max(0, prev + xpDelta));
+    if (boostedXpDelta !== 0) {
+      setXp((prev) => Math.max(0, prev + boostedXpDelta));
     }
     if (cleanDelta !== 0) {
       triggerWalletDeltaPopup(cleanDelta);
@@ -2466,7 +2513,7 @@ export function EraVerse() {
       type: cleanDelta < 0 ? 'spend' : 'earn',
       amount: Math.abs(cleanDelta),
       gemsDelta,
-      xpDelta,
+      xpDelta: boostedXpDelta,
       source,
       reason,
       actorName: playerProfile.name || 'Student',
@@ -2529,26 +2576,35 @@ export function EraVerse() {
       );
       return;
     }
+    const perks = activeCampusPerksRef.current;
+    const totalBonusPct = perks.fishSellBonusPct + perks.dollarBonusPct;
+    const payout =
+      totalBonusPct > 0
+        ? Math.max(item.price + 1, Math.round(item.price * (1 + totalBonusPct / 100)))
+        : item.price;
     soundEngine.playGoalCheer();
-    awardPlayerCurrency(item.price, 0, item.xpReward || 10, {
+    awardPlayerCurrency(payout, 0, item.xpReward || 10, {
       source: 'Era Fish Market',
-      reason: `Sold ${item.name}`
+      reason: `Sold ${item.name}`,
+      skipPerkBonus: true
     });
     gameActionsRef.current?.showSpeechBubbleOnActor(
       '__player__',
       playerProfile.name,
-      `Sold ${item.emoji} ${item.name} for +$${item.price} 💵!`
+      `Sold ${item.emoji} ${item.name} for +$${payout} 💵!`
     );
     showToast(
-      `Sold ${item.emoji} ${item.name} (+$${item.price} 💵)!`,
-      `Added +$${item.price} Era Dollars to your wallet!`,
+      `Sold ${item.emoji} ${item.name} (+$${payout} 💵)!`,
+      totalBonusPct > 0
+        ? `Includes +${totalBonusPct}% companion & bag bonus!`
+        : `Added +$${payout} Era Dollars to your wallet!`,
       '#10B981'
     );
   };
 
   const sellAllFishFromBasket = () => {
     if (caughtFishBasket.length === 0) return;
-    const totalDollars = caughtFishBasket.reduce(
+    const baseDollars = caughtFishBasket.reduce(
       (sum, f) => sum + (f.isTrash ? 0 : Math.max(0, f.price)),
       0
     );
@@ -2559,15 +2615,22 @@ export function EraVerse() {
     const fishCount = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0).length;
     updateFishBasketStorage([]);
     setActiveCatchCard(null);
-    if (totalDollars <= 0) {
+    if (baseDollars <= 0) {
       soundEngine.playUiClick();
       showToast('Cleared Trash ($0)', 'Ride a boat at the Island Port for rare fish!', '#64748B');
       return;
     }
+    const perks = activeCampusPerksRef.current;
+    const totalBonusPct = perks.fishSellBonusPct + perks.dollarBonusPct;
+    const totalDollars =
+      totalBonusPct > 0
+        ? Math.max(baseDollars + 1, Math.round(baseDollars * (1 + totalBonusPct / 100)))
+        : baseDollars;
     soundEngine.playGoalCheer();
     awardPlayerCurrency(totalDollars, 0, totalXp, {
       source: 'Era Fish Market',
-      reason: `Sold ${fishCount} caught fish`
+      reason: `Sold ${fishCount} caught fish`,
+      skipPerkBonus: true
     });
     gameActionsRef.current?.showSpeechBubbleOnActor(
       '__player__',
@@ -2576,7 +2639,9 @@ export function EraVerse() {
     );
     showToast(
       `Sold ${fishCount} Fish for +$${totalDollars} 💵 Era Dollars!`,
-      `Added +$${totalDollars} Era Dollars & +${totalXp} XP to your wallet!`,
+      totalBonusPct > 0
+        ? `Includes +${totalBonusPct}% companion & bag bonus (+${totalXp} XP)!`
+        : `Added +$${totalDollars} Era Dollars & +${totalXp} XP to your wallet!`,
       '#10B981'
     );
   };
@@ -3174,7 +3239,9 @@ export function EraVerse() {
       if (isAdmin && prev.id !== matched.id && prev.realUserId && prev.realUserId !== effectiveAuthUser.uid) {
         return prev;
       }
-      const next = {
+      const savedOwnedItems = Array.isArray(customLook?.ownedShopItems) ? customLook.ownedShopItems : [];
+      const mergedOwned = Array.from(new Set([...savedOwnedItems, ...ownedShopItems]));
+      const rawNext = {
         ...prev,
         ...(customLook || {}),
         id: matched.id,
@@ -3189,16 +3256,21 @@ export function EraVerse() {
         shirtColor: customLook?.topColor || customLook?.shirtColor || matched.shirtColor,
         hairColor: customLook?.hairColor || matched.hairColor,
         skinColor: customLook?.skinTone || customLook?.skinColor || matched.skinColor,
-        hatType: customLook?.hatStyle || customLook?.hatType || matched.hatType,
-        accessoryType: customLook?.accessoryType || matched.accessoryType,
+        hatType: customLook?.hatStyle || customLook?.hatType || 'none',
+        hatStyle: customLook?.hatStyle || customLook?.hatType || 'none',
+        accessoryType: customLook?.accessoryType || 'none',
+        glassesStyle: customLook?.glassesStyle || 'None',
+        bagType: customLook?.bagType || 'none',
         gender: customLook?.gender || matched.gender || defaultGender,
         hairStyle: customLook?.hairStyle || matched.hairStyle || (defaultGender === 'girl' ? 'twin_buns' : 'fluffy_swept'),
         bodyType: customLook?.bodyType || matched.bodyType || 'regular',
         clothingType: customLook?.clothingType || matched.clothingType || 'varsity',
         pantsColor: customLook?.bottomColor || customLook?.pantsColor || matched.pantsColor || '#1e293b',
         beltType: customLook?.beltStyle || customLook?.beltType || matched.beltType || 'none',
-        vehicleType: customLook?.vehicleType || matched.vehicleType || 'none'
+        vehicleType: customLook?.vehicleType || 'none',
+        rideStyle: customLook?.rideStyle || customLook?.vehicleType || 'none'
       };
+      const next = sanitizeEquippedGearByOwnership(rawNext, mergedOwned);
       const sameCore =
         prev.id === next.id &&
         prev.name === next.name &&
@@ -3207,7 +3279,10 @@ export function EraVerse() {
         prev.hairColor === next.hairColor &&
         prev.skinColor === next.skinColor &&
         prev.hatType === next.hatType &&
+        (prev as any).hatStyle === (next as any).hatStyle &&
         prev.accessoryType === next.accessoryType &&
+        (prev as any).glassesStyle === (next as any).glassesStyle &&
+        prev.bagType === next.bagType &&
         prev.gender === next.gender &&
         prev.hairStyle === next.hairStyle &&
         prev.bodyType === next.bodyType &&
@@ -3226,7 +3301,7 @@ export function EraVerse() {
     if (matched.cohort === 'IELTS 1' || matched.cohort === 'IELTS 2') {
       setCohortFilter(matched.cohort);
     }
-  }, [user?.uid, user?.email, isAdmin, ieltsCharacters, firestoreUsers]);
+  }, [user?.uid, user?.email, isAdmin, ieltsCharacters, firestoreUsers, ownedShopItems]);
 
   // Exact leaderboard sorting comparator matching HomeLeaderboardDashboard.tsx
   const sortLeaderboardStudents = (a: any, b: any) => {
@@ -3325,6 +3400,7 @@ export function EraVerse() {
         skinColor: playerProfile.skinColor,
         hatType: playerProfile.hatType,
         accessoryType: playerProfile.accessoryType,
+        bagType: playerProfile.bagType,
         gender: playerProfile.gender,
         hairStyle: playerProfile.hairStyle,
         bodyType: playerProfile.bodyType,
@@ -3661,6 +3737,8 @@ export function EraVerse() {
         hairColor: initialProf.hairColor,
         hairStyle: initialProf.hairStyle,
         accessory: initialProf.accessory,
+        hatType: (initialProf as any).hatType,
+        bagType: (initialProf as any).bagType,
         bodyType: initialProf.bodyType,
         clothingType: initialProf.clothingType,
         pantsColor: initialProf.pantsColor,
@@ -3837,11 +3915,37 @@ export function EraVerse() {
       metalness: 0.08
     });
 
-    // Central Plaza
-    const plazaDisc = new THREE.Mesh(new THREE.CylinderGeometry(20, 20.5, 0.18, 64), plazaMat);
-    plazaDisc.position.set(0, 0.09, 0);
+    // Central Plaza (sleek 0.03m flush paver slab so character shoes never sink into the pavement)
+    const plazaDisc = new THREE.Mesh(new THREE.CylinderGeometry(20, 20.5, 0.03, 64), plazaMat);
+    plazaDisc.position.set(0, 0.015, 0);
     plazaDisc.receiveShadow = true;
     scene.add(plazaDisc);
+
+    // Exact outdoor pavement/sidewalk/boardwalk surface elevation so player & NPC shoes always rest cleanly ON TOP
+    const getOutdoorSurfaceY = (x: number, z: number): number => {
+      if (x * x + z * z <= 20.6 * 20.6) return 0.03;
+      // North Avenue elevated sidewalks (top 0.20) & roadways (top 0.16)
+      if (x >= -146 && x <= 112 && z <= -62.6 && z >= -123) {
+        if (
+          (z >= -122.4 && z <= -116.4) ||
+          (z >= -106.8 && z <= -101.6) ||
+          (z >= -86.0 && z <= -80.2) ||
+          (z >= -68.8 && z <= -62.8)
+        ) {
+          return 0.20;
+        }
+        if ((z > -116.4 && z < -106.8) || (z > -80.2 && z < -68.8)) {
+          return 0.16;
+        }
+      }
+      // East wooden coastal boardwalk (top 0.23)
+      if (x >= 111.0 && x <= 117.0 && z >= -60 && z <= 92) return 0.23;
+      // Campus promenades (West/East main promenade, South beach promenade, Football south connector)
+      if (Math.abs(z) <= 3.3 && x >= -155 && x <= 111.2) return 0.025;
+      if (Math.abs(x - 14) <= 2.9 && z >= 13.5 && z <= 88.5) return 0.025;
+      if (Math.abs(z - 51) <= 2.7 && x >= 77 && x <= 111.2) return 0.025;
+      return 0;
+    };
 
     // Central Fountain Monument + Holographic Projected Class Leaderboard Screen (replaces the yellow ball)
     const monumentGroup = new THREE.Group();
@@ -4041,8 +4145,8 @@ export function EraVerse() {
     const westPromEnd = -19.5;
     const westPromLen = westPromEnd - westPromStart;
     westPromenadeGroup.position.set((westPromStart + westPromEnd) / 2, 0, 0);
-    const westPromBed = new THREE.Mesh(new THREE.BoxGeometry(westPromLen, 0.12, 6.4), plazaMat);
-    westPromBed.position.y = 0.06;
+    const westPromBed = new THREE.Mesh(new THREE.BoxGeometry(westPromLen, 0.025, 6.4), plazaMat);
+    westPromBed.position.y = 0.0125;
     westPromBed.receiveShadow = true;
     westPromenadeGroup.add(westPromBed);
 
@@ -4056,8 +4160,8 @@ export function EraVerse() {
         const gapRight = gx + 2.49;
         if (gapLeft > cursorX + 0.2) {
           const segLen = gapLeft - cursorX;
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.24, 0.32), curbMatShared);
-          curb.position.set(cursorX + segLen / 2, 0.12, cz);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.14, 0.32), curbMatShared);
+          curb.position.set(cursorX + segLen / 2, 0.07, cz);
           curb.receiveShadow = true;
           scene.add(curb);
         }
@@ -4065,8 +4169,8 @@ export function EraVerse() {
       });
       if (curbMaxX > cursorX + 0.2) {
         const segLen = curbMaxX - cursorX;
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.24, 0.32), curbMatShared);
-        curb.position.set(cursorX + segLen / 2, 0.12, cz);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.14, 0.32), curbMatShared);
+        curb.position.set(cursorX + segLen / 2, 0.07, cz);
         curb.receiveShadow = true;
         scene.add(curb);
       }
@@ -4081,15 +4185,15 @@ export function EraVerse() {
     const eastPromEnd = 64;
     const eastPromLen = eastPromEnd - eastPromStart;
     eastPromenadeGroup.position.set((eastPromStart + eastPromEnd) / 2, 0, 0);
-    const eastPromBed = new THREE.Mesh(new THREE.BoxGeometry(eastPromLen, 0.12, 6.4), plazaMat);
-    eastPromBed.position.y = 0.06;
+    const eastPromBed = new THREE.Mesh(new THREE.BoxGeometry(eastPromLen, 0.025, 6.4), plazaMat);
+    eastPromBed.position.y = 0.0125;
     eastPromBed.receiveShadow = true;
     eastPromenadeGroup.add(eastPromBed);
     const eastCurbStart = 19.87;
     const eastCurbLen = eastPromEnd - eastCurbStart;
     [-3.36, 3.36].forEach((cz) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(eastCurbLen, 0.24, 0.32), curbMatShared);
-      curb.position.set((eastCurbStart + eastPromEnd) / 2 - (eastPromStart + eastPromEnd) / 2, 0.12, cz);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(eastCurbLen, 0.14, 0.32), curbMatShared);
+      curb.position.set((eastCurbStart + eastPromEnd) / 2 - (eastPromStart + eastPromEnd) / 2, 0.07, cz);
       curb.receiveShadow = true;
       eastPromenadeGroup.add(curb);
     });
@@ -4102,8 +4206,8 @@ export function EraVerse() {
         const northSidewalkZ = b.z < -110 ? -119.3 : -83.1;
         const apronLen = Math.max(2.0, Math.abs(northSidewalkZ - b.doorZ));
         roadGroup.position.set(b.doorX, 0, (b.doorZ + northSidewalkZ) / 2);
-        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, apronLen + 1.0), plazaMat);
-        roadBed.position.y = 0.07;
+        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.025, apronLen + 1.0), plazaMat);
+        roadBed.position.y = 0.0125;
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
       } else if (b.id.startsWith('class_') || b.id === 'faculty_hq') {
@@ -4113,8 +4217,8 @@ export function EraVerse() {
         const bedStartZ = 3.2;
         const branchLen = Math.max(1, absDoorZ - bedStartZ);
         roadGroup.position.set(b.doorX, 0, dirZ * (bedStartZ + branchLen / 2));
-        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.12, branchLen), plazaMat);
-        roadBed.position.y = 0.06;
+        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.025, branchLen), plazaMat);
+        roadBed.position.y = 0.0125;
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
 
@@ -4122,8 +4226,8 @@ export function EraVerse() {
         const curbLen = Math.max(1, absDoorZ - curbStartZ);
         const curbOffsetZ = dirZ * (curbStartZ + curbLen / 2) - dirZ * (bedStartZ + branchLen / 2);
         [-2.65, 2.65].forEach((cx) => {
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, curbLen), curbMatShared);
-          curb.position.set(cx, 0.12, curbOffsetZ);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, curbLen), curbMatShared);
+          curb.position.set(cx, 0.07, curbOffsetZ);
           curb.receiveShadow = true;
           roadGroup.add(curb);
         });
@@ -4135,8 +4239,8 @@ export function EraVerse() {
 
         const bedStartR = 19.4;
         const bedLen = Math.max(1, dist - bedStartR);
-        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.12, bedLen), plazaMat);
-        roadBed.position.set(0, 0.06, bedStartR + bedLen / 2);
+        const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.025, bedLen), plazaMat);
+        roadBed.position.set(0, 0.0125, bedStartR + bedLen / 2);
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
 
@@ -4144,8 +4248,8 @@ export function EraVerse() {
           // For EraSHOP ('reading'), the south-west curb (cx = -2.75) meets the South Beach promenade east curb at r = 20.685
           const curbStartR = b.id === 'reading' && cx < 0 ? 20.685 : 19.96;
           const curbLen = Math.max(1, dist - curbStartR);
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, curbLen), curbMatShared);
-          curb.position.set(cx, 0.12, curbStartR + curbLen / 2);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, curbLen), curbMatShared);
+          curb.position.set(cx, 0.07, curbStartR + curbLen / 2);
           curb.receiveShadow = true;
           roadGroup.add(curb);
         });
@@ -4165,13 +4269,13 @@ export function EraVerse() {
         const backWalkLen = Math.max(2.0, Math.abs(backDoorWorldZ - targetSidewalkZ));
         const backWalkGroup = new THREE.Group();
         backWalkGroup.position.set(b.x, 0, (backDoorWorldZ + targetSidewalkZ) / 2);
-        const backBed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.13, backWalkLen + 0.8), plazaMat);
-        backBed.position.y = 0.065;
+        const backBed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.025, backWalkLen + 0.8), plazaMat);
+        backBed.position.y = 0.0125;
         backBed.receiveShadow = true;
         backWalkGroup.add(backBed);
         [-2.45, 2.45].forEach((cx) => {
-          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, backWalkLen), curbMatShared);
-          curb.position.set(cx, 0.11, 0);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, backWalkLen), curbMatShared);
+          curb.position.set(cx, 0.07, 0);
           curb.receiveShadow = true;
           backWalkGroup.add(curb);
         });
@@ -4450,7 +4554,35 @@ export function EraVerse() {
       foyerChandelier.rotation.x = Math.PI / 2;
       foyerChandelier.position.set(0, foyerH - 0.42, 0.1);
 
-      if (isEraTownShopBuilding(b.id)) {
+      if (b.id === 'reading') {
+        // Boutique ERA SHOP Foyer Preview (Gold Arch + Mini Display Pedestal showcasing Bike, Bag & Shades!)
+        const boutiqueArch = new THREE.Mesh(
+          new THREE.BoxGeometry(3.6, 3.4, 0.22),
+          new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.45 })
+        );
+        boutiqueArch.position.set(0, 1.85, -foyerD / 2 + 0.22);
+        boutiqueArch.userData = { buildingId: b.id };
+        const foyerPedestal = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.15, 1.3, 0.65, 20),
+          new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.3, metalness: 0.25 })
+        );
+        foyerPedestal.position.set(0, 0.34, -foyerD / 2 + 0.85);
+        foyerPedestal.userData = { buildingId: b.id };
+        const foyerTrim = new THREE.Mesh(
+          new THREE.TorusGeometry(1.18, 0.06, 10, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        foyerTrim.rotation.x = Math.PI / 2;
+        foyerTrim.position.set(0, 0.68, -foyerD / 2 + 0.85);
+        const foyerShowBoard = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.1, 1.4),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        foyerShowBoard.position.set(0, 2.7, -foyerD / 2 + 0.35);
+        foyerShowBoard.userData = { buildingId: b.id };
+        clickableBuildingMeshes.push(boutiqueArch, foyerPedestal, foyerShowBoard);
+        foyerGroup.add(boutiqueArch, foyerPedestal, foyerTrim, foyerShowBoard);
+      } else if (isEraTownShopBuilding(b.id)) {
         // Warm 3D Shop Shelf Wall & Staff Welcome Counter visible through the sliding glass doors!
         const foyerShelfCase = new THREE.Mesh(
           new THREE.BoxGeometry(3.8, 3.6, 0.28),
@@ -5352,31 +5484,38 @@ export function EraVerse() {
 
     const tennisSpectators: THREE.Group[] = [];
 
-    // Helper for procedural 3D Tennis Racket (Grip, Throat, Hoop, and String Bed)
+    // Helper for procedural 3D Tennis Racket (Grip centered at local origin for GLB palm bone alignment)
     const createTennisRacketMesh = (accentColor = '#10b981') => {
       const racket = new THREE.Group();
-      const handleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.44, 12), handleMat);
-      handle.position.y = -0.22;
+      racket.rotation.order = 'YXZ';
+
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.34, 12), handleMat);
+      handle.position.y = 0.0;
       racket.add(handle);
 
+      const gripTapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+      const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.033, 0.22, 12), gripTapeMat);
+      gripWrap.position.y = -0.02;
+      racket.add(gripWrap);
+
       const buttcapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
-      const buttcap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 12), buttcapMat);
-      buttcap.position.y = -0.44;
+      const buttcap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.04, 12), buttcapMat);
+      buttcap.position.y = -0.18;
       racket.add(buttcap);
 
-      const frameMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35, metalness: 0.45 });
-      const throatL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), frameMat);
-      throatL.position.set(-0.04, 0.06, 0);
+      const frameMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.32, metalness: 0.45 });
+      const throatL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), frameMat);
+      throatL.position.set(-0.04, 0.25, 0);
       throatL.rotation.z = -0.25;
-      const throatR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), frameMat);
-      throatR.position.set(0.04, 0.06, 0);
+      const throatR = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), frameMat);
+      throatR.position.set(0.04, 0.25, 0);
       throatR.rotation.z = 0.25;
       racket.add(throatL, throatR);
 
       const headRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 12, 28), frameMat);
       headRim.scale.set(0.85, 1.25, 1);
-      headRim.position.y = 0.32;
+      headRim.position.y = 0.52;
       racket.add(headRim);
 
       const stringCanvas = document.createElement('canvas');
@@ -5401,10 +5540,10 @@ export function EraVerse() {
         side: THREE.DoubleSide
       });
       const stringBed = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.44), stringMat);
-      stringBed.position.y = 0.32;
+      stringBed.position.y = 0.52;
       racket.add(stringBed);
 
-      racket.scale.set(1.15, 1.15, 1.15);
+      racket.scale.set(1.06, 1.06, 1.06);
       return racket;
     };
 
@@ -5831,16 +5970,35 @@ export function EraVerse() {
     );
     tennisSeam.rotation.x = Math.PI / 4;
     pickleBallMesh.add(tennisSeam);
-    pickleBallMesh.position.set(TENNIS_CENTER.x, 1.2, TENNIS_CENTER.z - 5);
+    pickleBallMesh.position.set(TENNIS_CENTER.x, 1.5, TENNIS_CENTER.z - 8.5);
     scene.add(pickleBallMesh);
+
+    const pickleBallShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    });
+    const pickleBallShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.3, 18),
+      pickleBallShadowMat
+    );
+    pickleBallShadow.rotation.x = -Math.PI / 2;
+    pickleBallShadow.position.set(TENNIS_CENTER.x, 0.095, TENNIS_CENTER.z - 8.5);
+    scene.add(pickleBallShadow);
 
     const pickleBallState = {
       x: TENNIS_CENTER.x,
-      y: 1.2,
-      z: TENNIS_CENTER.z - 5,
-      vx: 2.0,
+      y: 1.5,
+      z: TENNIS_CENTER.z - 8.5,
+      vx: 1.2,
+      vy: 4.5,
       vz: 9.8,
-      phase: 0
+      phase: 0,
+      bouncesOnSide: 0,
+      lastHitter: 'coach' as 'coach' | 'player' | 'npc',
+      serveTimer: 0,
+      rallyCount: 0
     };
 
     // Register Sports Park Grandstand & Perimeter Wall Colliders so characters never pass through obstacles
@@ -7401,8 +7559,8 @@ export function EraVerse() {
       const southPromStartZ = 13.5;
       const southPromEndZ = 88.5;
       const southPromLen = southPromEndZ - southPromStartZ;
-      const southPromBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, southPromLen), plazaMat);
-      southPromBed.position.set(14, 0.06, (southPromStartZ + southPromEndZ) / 2);
+      const southPromBed = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.025, southPromLen), plazaMat);
+      southPromBed.position.set(14, 0.0125, (southPromStartZ + southPromEndZ) / 2);
       southPromBed.receiveShadow = true;
       beachGroup.add(southPromBed);
       // West curb meets Central Plaza perimeter at (11.05, 16.85); East curb meets EraSHOP road curb at (16.95, 12.17)
@@ -7411,8 +7569,8 @@ export function EraVerse() {
         { cx: 2.95, startZ: 12.17 }
       ].forEach(({ cx, startZ }) => {
         const cLen = southPromEndZ - startZ;
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, cLen), curbMatShared);
-        curb.position.set(14 + cx, 0.11, (startZ + southPromEndZ) / 2);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, cLen), curbMatShared);
+        curb.position.set(14 + cx, 0.07, (startZ + southPromEndZ) / 2);
         beachGroup.add(curb);
       });
 
@@ -8769,13 +8927,13 @@ export function EraVerse() {
       // 1. Extend East Sports Promenade Walkway Patch past Tennis & Football up to the East Beach Boardwalk edge (X = 64 to 111.1, Z = 0)
       const eastPatchLen = 47.1;
       const eastPatchCenter = 64 + eastPatchLen / 2;
-      const eastPatchBed = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.14, 6.4), plazaMat);
-      eastPatchBed.position.set(eastPatchCenter, 0.07, 0);
+      const eastPatchBed = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.025, 6.4), plazaMat);
+      eastPatchBed.position.set(eastPatchCenter, 0.0125, 0);
       eastPatchBed.receiveShadow = true;
       eastGroup.add(eastPatchBed);
       [-3.36, 3.36].forEach((cz) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.24, 0.32), curbMatShared);
-        curb.position.set(eastPatchCenter, 0.12, cz);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(eastPatchLen, 0.14, 0.32), curbMatShared);
+        curb.position.set(eastPatchCenter, 0.07, cz);
         curb.receiveShadow = true;
         eastGroup.add(curb);
       });
@@ -8783,13 +8941,13 @@ export function EraVerse() {
       // South-East Football Club Side Connector Patch (Z = 51, X = 77 to 111.1) stopping cleanly at the East Beach Boardwalk edge
       const fbSouthLen = 34.1;
       const fbSouthCenter = 77 + fbSouthLen / 2;
-      const fbSouthPatch = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.14, 5.2), plazaMat);
-      fbSouthPatch.position.set(fbSouthCenter, 0.07, 51);
+      const fbSouthPatch = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.025, 5.2), plazaMat);
+      fbSouthPatch.position.set(fbSouthCenter, 0.0125, 51);
       fbSouthPatch.receiveShadow = true;
       eastGroup.add(fbSouthPatch);
       [-2.75, 2.75].forEach((cz) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.24, 0.28), curbMatShared);
-        curb.position.set(fbSouthCenter, 0.12, 51 + cz);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(fbSouthLen, 0.14, 0.28), curbMatShared);
+        curb.position.set(fbSouthCenter, 0.07, 51 + cz);
         eastGroup.add(curb);
       });
 
@@ -9548,6 +9706,8 @@ export function EraVerse() {
           hatStyle: opts.hatStyle,
           accessoryType: opts.accessoryType,
           glassesStyle: opts.glassesStyle,
+          bagType: opts.bagType,
+          allowShopGear: Boolean(opts.hideNameplate || opts.allowShopGear),
           vehicleType: opts.vehicleType,
           rideStyle: opts.rideStyle,
           bodyType: opts.bodyType
@@ -9590,23 +9750,22 @@ export function EraVerse() {
     // ============================================================================
     const createPlayerFishingPoleMesh = () => {
       const poleGroup = new THREE.Group();
-      // Position in character's right hand extending forward
-      poleGroup.position.set(0, -0.54, 0.14);
-      poleGroup.rotation.set(Math.PI / 2.2, 0, 0);
+      // Cork handle centered right at (0, 0, 0) so syncing to GLB rightHandBone puts the grip squarely inside the palm!
+      poleGroup.rotation.order = 'YXZ';
 
       const corkMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 });
       const goldReelMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.45 });
       const rodCarbonMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.25 });
       const rodAccentMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3 });
 
-      // Cork Grip Handle
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.44, 10), corkMat);
-      grip.position.set(0, 0.1, 0);
+      // Cork Grip Handle (held directly in right palm around y = 0)
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.46, 10), corkMat);
+      grip.position.set(0, 0.04, 0);
       poleGroup.add(grip);
 
       // Spinning Reel + Crank Handle
       const reelPivot = new THREE.Group();
-      reelPivot.position.set(0.04, 0.28, 0.06);
+      reelPivot.position.set(0.04, 0.24, 0.06);
       const reelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), goldReelMat);
       reelBody.rotation.z = Math.PI / 2;
       reelPivot.add(reelBody);
@@ -9617,20 +9776,20 @@ export function EraVerse() {
 
       // Lower Tapered Fishing Rod Shaft
       const shaftLower = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.95, 10), rodCarbonMat);
-      shaftLower.position.set(0, 0.78, 0);
+      shaftLower.position.set(0, 0.74, 0);
       poleGroup.add(shaftLower);
 
       const shaftBand = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.022, 0.14, 10), rodAccentMat);
-      shaftBand.position.set(0, 0.45, 0);
+      shaftBand.position.set(0, 0.41, 0);
       poleGroup.add(shaftBand);
 
       const lowerRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 12), goldReelMat);
-      lowerRing.position.set(0, 0.85, 0.022);
+      lowerRing.position.set(0, 0.81, 0.022);
       poleGroup.add(lowerRing);
 
       // Flexible Upper Rod Shaft Pivot (bends dynamically when a fish or trash pulls on the line!)
       const upperPivot = new THREE.Group();
-      upperPivot.position.set(0, 1.25, 0);
+      upperPivot.position.set(0, 1.21, 0);
       poleGroup.add(upperPivot);
 
       const shaftUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.018, 0.96, 10), rodCarbonMat);
@@ -9653,8 +9812,16 @@ export function EraVerse() {
       return { group: poleGroup, rodTip, upperPivot, reelPivot };
     };
 
-    let playerFishingPole = createPlayerFishingPoleMesh();
-    playerRig.rightArm.add(playerFishingPole.group);
+    const playerFishingPole = createPlayerFishingPoleMesh();
+    scene.add(playerFishingPole.group);
+    const playerTennisRacket = createTennisRacketMesh('#0284c7');
+    playerTennisRacket.visible = false;
+    scene.add(playerTennisRacket);
+    const _handGripWorldPos = new THREE.Vector3();
+
+    // Living Ocean Marine Life: Schooling & Leaping Fish + Uncatchable 3D Sharks, Dolphins & Whales
+    const oceanWildlife = createOceanWildlifeSystem();
+    scene.add(oceanWildlife.group);
 
     // 3D World Fishing Line (13-point catenary curve), Bobber, Splash Droplets, Fish & Trash
     const fishingWorldGroup = new THREE.Group();
@@ -9768,101 +9935,10 @@ export function EraVerse() {
     }
     fishingWorldGroup.add(splashBurstGroup);
 
-    // 3D Detailed Leaping Fish Mesh (Body, Belly Stripe, Dorsal Fin, Pectoral Fins, Tail & Eyes)
-    const leapingFish3D = new THREE.Group();
-    const leapingFishMat = new THREE.MeshStandardMaterial({
-      color: 0xf97316,
-      emissive: 0xf97316,
-      emissiveIntensity: 0.25,
-      roughness: 0.22
-    });
-    const leapingFishFinMat = new THREE.MeshStandardMaterial({
-      color: 0xfef08a,
-      emissive: 0xfacc15,
-      emissiveIntensity: 0.18,
-      roughness: 0.3
-    });
-    const lfBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.72, 10, 14), leapingFishMat);
-    lfBody.rotation.x = Math.PI / 2;
-    lfBody.scale.set(0.75, 1.0, 1.25);
-    leapingFish3D.add(lfBody);
-
-    const lfBelly = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.21, 0.58, 8, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.35 })
-    );
-    lfBelly.rotation.x = Math.PI / 2;
-    lfBelly.position.set(0, -0.06, 0.02);
-    lfBelly.scale.set(0.68, 0.85, 1.15);
-    leapingFish3D.add(lfBelly);
-
-    const lfDorsal = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 4), leapingFishFinMat);
-    lfDorsal.position.set(0, 0.28, -0.05);
-    lfDorsal.rotation.x = -0.35;
-    lfDorsal.scale.set(0.35, 1, 1.2);
-    leapingFish3D.add(lfDorsal);
-
-    [-1, 1].forEach((side) => {
-      const pectFin = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 4), leapingFishFinMat);
-      pectFin.position.set(side * 0.22, -0.02, 0.14);
-      pectFin.rotation.z = side * -1.1;
-      pectFin.rotation.x = -0.3;
-      pectFin.scale.set(0.35, 1, 1);
-      leapingFish3D.add(pectFin);
-    });
-
-    const lfTail = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.48, 4), leapingFishFinMat);
-    lfTail.rotation.x = -Math.PI / 2;
-    lfTail.scale.set(0.42, 1.05, 1.2);
-    lfTail.position.z = -0.65;
-    leapingFish3D.add(lfTail);
-
-    const lfEyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const lfPupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-    [-0.145, 0.145].forEach((ex) => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), lfEyeMat);
-      eye.position.set(ex, 0.08, 0.38);
-      leapingFish3D.add(eye);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), lfPupilMat);
-      pupil.position.set(ex * 1.12, 0.08, 0.42);
-      leapingFish3D.add(pupil);
-    });
-    leapingFish3D.visible = false;
-    fishingWorldGroup.add(leapingFish3D);
-
-    // 3D Ocean Trash Mesh ($0 Value: Old Muddy Boot / Rusty Can + Tangled Green Seaweed Strands)
-    const leapingTrash3D = new THREE.Group();
-    const trashBootMat = new THREE.MeshStandardMaterial({
-      color: 0x78350f,
-      roughness: 0.85,
-      metalness: 0.15
-    });
-    const trashSoleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
-    const trashSeaweedMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
-
-    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.52, 10), trashBootMat);
-    bootShaft.position.set(0, 0.18, -0.06);
-    bootShaft.rotation.x = -0.15;
-    leapingTrash3D.add(bootShaft);
-
-    const bootFoot = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.34, 8, 10), trashBootMat);
-    bootFoot.rotation.x = Math.PI / 2;
-    bootFoot.position.set(0, -0.06, 0.08);
-    leapingTrash3D.add(bootFoot);
-
-    const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.64), trashSoleMat);
-    bootSole.position.set(0, -0.2, 0.08);
-    leapingTrash3D.add(bootSole);
-
-    // Dripping Seaweed strands wrapped around the trash
-    [-0.16, 0.16].forEach((sx, idx) => {
-      const weed = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.015, 0.55, 6), trashSeaweedMat);
-      weed.position.set(sx, -0.05, idx === 0 ? 0.12 : -0.1);
-      weed.rotation.z = sx * 1.2;
-      leapingTrash3D.add(weed);
-    });
-    leapingTrash3D.visible = false;
-    fishingWorldGroup.add(leapingTrash3D);
+    // Exact Species-Matched 3D Fish & Trash Catch Showcase Rig + Clean Name & Price Label Underneath
+    const catchShowcaseRig = createCatchShowcaseRig();
+    catchShowcaseRig.group.visible = false;
+    fishingWorldGroup.add(catchShowcaseRig.group);
 
     const fishingSimState = {
       phase: 'idle' as 'idle' | 'casting' | 'bobbing' | 'bite_ready' | 'reeling_in',
@@ -9907,17 +9983,19 @@ export function EraVerse() {
       shirtColor: '#059669',
       hairColor: '#1c1917',
       skinColor: '#fcd34d',
-      hatType: 'cap',
-      accessoryType: 'shades',
+      hatType: 'none',
+      accessoryType: 'none',
       name: 'Coach Leo (Tennis Pro)',
       cohort: 'IELTS 2'
     });
     pickleOpponentRig.root.position.set(TENNIS_CENTER.x, 0, TENNIS_CENTER.z - 9.5);
     const coachRacket = createTennisRacketMesh('#10b981');
-    coachRacket.position.set(0.2, -0.42, 0.22);
-    coachRacket.rotation.set(-Math.PI / 2, 0, 0.25);
-    pickleOpponentRig.rightArm.add(coachRacket);
+    coachRacket.visible = false;
+    scene.add(coachRacket);
     scene.add(pickleOpponentRig.root);
+    let coachSwingTimer = 0;
+    let coachPrevX = TENNIS_CENTER.x;
+    const _npcRacketHandPos = new THREE.Vector3();
 
     // Football AI Goalkeeper on North Goal of Football Field
     const footballKeeperRig = buildCharacterAvatar({
@@ -10041,6 +10119,7 @@ export function EraVerse() {
         if (!wantedIds.has(npcActors[i].profile.id)) {
           npcActors[i].rig.glb.dispose();
           createdGlbAvatars.delete(npcActors[i].rig.glb);
+          npcGroup.remove(npcActors[i].racketMesh);
           npcGroup.remove(npcActors[i].rig.root);
           npcActors.splice(i, 1);
         }
@@ -10085,14 +10164,12 @@ export function EraVerse() {
         hitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
         rig.root.add(hitbox);
 
-        // Attach a 3D tennis racket to right hand (shown whenever playing tennis)
+        // 3D tennis racket synced directly to GLB right hand bone whenever playing tennis
         const racketMesh = createTennisRacketMesh(
           prof.cohort === 'IELTS 2' ? '#10b981' : '#38bdf8'
         );
-        racketMesh.position.set(0, -0.58, 0.14);
-        racketMesh.rotation.set(Math.PI / 2.3, 0, 0);
         racketMesh.visible = false;
-        rig.rightArm.add(racketMesh);
+        npcGroup.add(racketMesh);
 
         const isTeacherJan = prof.id === TEACHER_JAN_PROFILE.id || prof.cohort.includes('TEACHER');
         const lowerName = prof.name.toLowerCase();
@@ -11791,17 +11868,19 @@ export function EraVerse() {
       // ========================================================================
       // SPECIALIZED 3D INTERIOR FURNISHINGS FOR ERASHOP, ERA GALLERY & ERAGAMES
       // ========================================================================
-      if (false && building.id === 'reading') {
-        // EraSHOP Boutique Counter + Player "Candy" Assigned as Shopkeeper inside the Shop!
+      if (building.id === 'reading') {
+        // ====================================================================
+        // ERA SHOP 5-DEPARTMENT BOUTIQUE SHOWROOM (Accessories, Bags, Bikes, Pets & Boy/Girl Style)
+        // ====================================================================
         const counterGroup = new THREE.Group();
-        counterGroup.position.set(0, 0, -roomD / 2 + 5.8);
+        counterGroup.position.set(0, 0, -roomD / 2 + 5.6);
 
         const deskBase = new THREE.Mesh(
           new THREE.BoxGeometry(7.2, 1.35, 1.8),
           new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.25, metalness: 0.35 })
         );
         deskBase.position.y = 0.68;
-        deskBase.userData = { isCandyShop: true };
+        deskBase.userData = { isCandyShop: true, shopCategory: 'all' };
         counterGroup.add(deskBase);
         clickableBoardMeshes.push(deskBase);
 
@@ -11810,239 +11889,390 @@ export function EraVerse() {
           new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.15, metalness: 0.4 })
         );
         deskTop.position.y = 1.42;
-        deskTop.userData = { isCandyShop: true };
+        deskTop.userData = { isCandyShop: true, shopCategory: 'all' };
         counterGroup.add(deskTop);
         clickableBoardMeshes.push(deskTop);
 
-        // Candy NPC Character stationed behind the EraSHOP Counter
+        // Candy Host (Clean uniform — zero unowned gear)
         const candyRig = buildCharacterAvatar({
-          shirtColor: '#f43f5e',
-          hairColor: '#991b1b',
-          skinColor: '#fef08a',
-          hatType: 'crown',
-          accessoryType: 'glasses',
-          name: 'Candy • EraSHOP Host',
-          cohort: 'IELTS 2',
+          shirtColor: '#db2777',
+          hairColor: '#1e293b',
+          skinColor: '#fde68a',
+          hatType: 'none',
+          accessoryType: 'none',
+          name: 'Candy • ERA SHOP Host',
+          cohort: 'ERA SHOP',
           gender: 'girl',
-          hairStyle: 'twintails',
+          hairStyle: 'ponytail',
           clothingType: 'skirt_outfit',
-          beltType: 'star_belt'
+          beltType: 'none'
         });
         candyRig.root.position.set(0, 0, -1.55);
         const candyWelcomeBubble = createSpeechBubbleSprite(
-          'Candy (EraSHOP)',
-          'Welcome to EraSHOP! Spend your Era Dollars on Bikes, Skateboards, Belts, Clothes & Boy/Girl Styles!',
+          'Candy (ERA SHOP)',
+          'Welcome to ERA SHOP! Click Accessories, Bags, Bikes, Pets, or the Boy/Girl Style Mirror!',
           false
         );
-        candyWelcomeBubble.userData = { isCandyShop: true };
+        candyWelcomeBubble.userData = { isCandyShop: true, shopCategory: 'all' };
         clickableBoardMeshes.push(candyWelcomeBubble);
         candyRig.root.add(candyWelcomeBubble);
         counterGroup.add(candyRig.root);
         interiorGroup.add(counterGroup);
-        addInteriorCollider(-3.9, 3.9, -roomD / 2 + 4.7, -roomD / 2 + 6.9);
-        addInteriorPerson(0, -roomD / 2 + 4.25, 0.85);
+        addInteriorCollider(-3.9, 3.9, -roomD / 2 + 4.5, -roomD / 2 + 6.7);
+        addInteriorPerson(0, -roomD / 2 + 4.05, 0.85);
 
-        // 3D Display Pedestals showcasing a 3D Bike (Left) and 3D Skateboard (Right) with Price Tags
-        const createShopPedestal = (px: number, pz: number, itemType: 'bike' | 'skateboard') => {
+        // 1. LEFT FLOOR: BIKES & STREET RIDES STAGE (Pure 3D Vehicles — no mannequin clutter)
+        let firstBikePedestalMesh: THREE.Mesh = deskBase;
+        const createBikeShowroomPedestal = (
+          px: number,
+          pz: number,
+          rideKind: 'gold_bike' | 'cruiser_bike' | 'skateboard',
+          accentHex: number
+        ) => {
           const pGroup = new THREE.Group();
           pGroup.position.set(px, 0, pz);
           const base = new THREE.Mesh(
-            new THREE.CylinderGeometry(2.1, 2.3, 0.55, 28),
-            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.7 })
+            new THREE.CylinderGeometry(1.75, 1.95, 0.45, 24),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.65 })
           );
-          base.position.y = 0.28;
-          base.userData = { isCandyShop: true };
+          base.position.y = 0.22;
+          base.userData = { isCandyShop: true, shopCategory: 'vehicles' };
           clickableBoardMeshes.push(base);
+          if (rideKind === 'gold_bike') firstBikePedestalMesh = base;
           pGroup.add(base);
 
           const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(2.15, 0.08, 12, 32),
-            new THREE.MeshBasicMaterial({ color: itemType === 'bike' ? 0x06b6d4 : 0xec4899 })
+            new THREE.TorusGeometry(1.8, 0.07, 10, 28),
+            new THREE.MeshBasicMaterial({ color: accentHex })
           );
           ring.rotation.x = Math.PI / 2;
-          ring.position.y = 0.56;
+          ring.position.y = 0.46;
           pGroup.add(ring);
 
-          if (itemType === 'bike') {
-            const bikeShowcase = buildCharacterAvatar({
-              shirtColor: '#06b6d4',
-              hairColor: '#0f172a',
-              skinColor: '#fcd34d',
-              hatType: 'headphones',
-              accessoryType: 'cyber_visor',
-              name: 'Turbo Bike • $22 💵',
-              cohort: 'ERASHOP',
-              gender: 'boy',
-              clothingType: 'cyber_jacket',
-              beltType: 'cyber_belt',
-              vehicleType: 'bike'
+          if (rideKind === 'skateboard') {
+            const deckMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3 });
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 1.35), deckMat);
+            deck.position.set(0, 0.72, 0);
+            deck.rotation.y = 0.35;
+            deck.userData = { isCandyShop: true, shopCategory: 'vehicles' };
+            clickableBoardMeshes.push(deck);
+            pGroup.add(deck);
+            [-0.4, 0.4].forEach((wz) => {
+              const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 8), wheelMat);
+              axle.rotation.z = Math.PI / 2;
+              axle.position.set(0, 0.56, wz);
+              pGroup.add(axle);
             });
-            bikeShowcase.root.position.y = 0.56;
-            bikeShowcase.root.rotation.y = 0.45;
-            pGroup.add(bikeShowcase.root);
           } else {
-            const skateShowcase = buildCharacterAvatar({
-              shirtColor: '#ec4899',
-              hairColor: '#facc15',
-              skinColor: '#fef08a',
-              hatType: 'halo',
-              accessoryType: 'wings',
-              name: 'Skateboard • $12 💵',
-              cohort: 'ERASHOP',
-              gender: 'girl',
-              hairStyle: 'long',
-              clothingType: 'skirt_outfit',
-              beltType: 'gold_belt',
-              vehicleType: 'skateboard'
+            const frameColor = rideKind === 'gold_bike' ? 0xeab308 : 0x10b981;
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.85 });
+            const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.22, metalness: 0.7 });
+            const bikeSculpt = new THREE.Group();
+            bikeSculpt.position.y = 0.48;
+            bikeSculpt.rotation.y = 0.35;
+            bikeSculpt.scale.setScalar(1.85);
+            [-0.36, 0.36].forEach((wx) => {
+              const tire = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.036, 10, 22), tireMat);
+              tire.position.set(wx, 0.21, 0);
+              tire.userData = { isCandyShop: true, shopCategory: 'vehicles' };
+              const rim = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.014, 8, 20), rimMat);
+              rim.position.set(wx, 0.21, 0);
+              clickableBoardMeshes.push(tire);
+              bikeSculpt.add(tire, rim);
             });
-            skateShowcase.root.position.y = 0.56;
-            skateShowcase.root.rotation.y = -0.45;
-            pGroup.add(skateShowcase.root);
+            const bar1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.48, 8), frameMat);
+            bar1.position.set(0.08, 0.33, 0);
+            bar1.rotation.z = 0.85;
+            const bar2 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 8), frameMat);
+            bar2.position.set(0, 0.44, 0);
+            bar2.rotation.z = Math.PI / 2 - 0.08;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), frameMat);
+            post.position.set(-0.18, 0.36, 0);
+            post.rotation.z = 0.22;
+            const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 8), frameMat);
+            fork.position.set(0.28, 0.38, 0);
+            fork.rotation.z = 0.24;
+            const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 8), rimMat);
+            handle.rotation.x = Math.PI / 2;
+            handle.position.set(0.22, 0.58, 0);
+            bar1.userData = { isCandyShop: true, shopCategory: 'vehicles' };
+            clickableBoardMeshes.push(bar1);
+            bikeSculpt.add(bar1, bar2, post, fork, handle);
+            pGroup.add(bikeSculpt);
           }
           interiorGroup.add(pGroup);
         };
+        createBikeShowroomPedestal(-5.8, -0.4, 'gold_bike', 0xfacc15);
+        createBikeShowroomPedestal(-5.8, 4.4, 'cruiser_bike', 0x10b981);
+        addInteriorCollider(-7.7, -3.9, -2.3, 1.5);
+        addInteriorCollider(-7.7, -3.9, 2.5, 6.3);
 
-        createShopPedestal(-6.8, 0.5, 'bike');
-        createShopPedestal(6.8, 0.5, 'skateboard');
+        const bikesZoneSpec: WallBoardSpec = {
+          slot: 'left-wall',
+          category: 'ERA SHOP • RIDES',
+          title: 'Bikes & Street Rides',
+          subtitle: 'Skateboards, Scooters, Cruiser & Gold Aero Bikes (+85% Speed)',
+          badge: 'BROWSE BIKES',
+          accentHex: '#10B981',
+          bgLightHex: '#D1FAE5',
+          actionType: 'open_erashop',
+          shopCategory: 'vehicles'
+        };
+        currentInteriorBoards.push({
+          spec: bikesZoneSpec,
+          x: INTERIOR_ORIGIN.x - 4.0,
+          z: INTERIOR_ORIGIN.z + 2.0,
+          mesh: firstBikePedestalMesh
+        });
 
-        // Additional Showroom Vehicles on Floor: Gold Cruiser Bike & Pro Scooter
-        const createExtraVehiclePedestal = (px: number, pz: number, vKind: 'gold_bike' | 'scooter', label: string, price: string) => {
-          const vGroup = new THREE.Group();
-          vGroup.position.set(px, 0, pz);
-          const base = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.9, 2.1, 0.45, 24),
-            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.6 })
+        // 2. RIGHT FLOOR: COMPANION PETS LOUNGE (Corgi, Cat, Owl & Dragon on Plush Cushions)
+        let firstPetCushionMesh: THREE.Mesh = deskBase;
+        const petShowcaseSpecs: Array<{
+          species: PetSpeciesId;
+          label: string;
+          px: number;
+          pz: number;
+          ringHex: number;
+        }> = [
+          { species: 'corgi', label: 'Milo the Corgi • $12', px: 5.8, pz: -0.4, ringHex: 0xf59e0b },
+          { species: 'cat', label: 'Luna the Cat • $15', px: 5.8, pz: 4.4, ringHex: 0xec4899 }
+        ];
+        petShowcaseSpecs.forEach((ps) => {
+          const petPedGroup = new THREE.Group();
+          petPedGroup.position.set(ps.px, 0, ps.pz);
+
+          const cushionBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.55, 1.75, 0.36, 24),
+            new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.45 })
           );
-          base.position.y = 0.22;
-          base.userData = { isCandyShop: true };
-          clickableBoardMeshes.push(base);
-          vGroup.add(base);
+          cushionBase.position.y = 0.18;
+          cushionBase.userData = { isCandyShop: true, shopCategory: 'pets' };
+          clickableBoardMeshes.push(cushionBase);
+          if (ps.species === 'corgi') firstPetCushionMesh = cushionBase;
 
           const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(1.95, 0.07, 10, 28),
-            new THREE.MeshBasicMaterial({ color: vKind === 'gold_bike' ? 0xfacc15 : 0x10b981 })
+            new THREE.TorusGeometry(1.62, 0.06, 10, 28),
+            new THREE.MeshBasicMaterial({ color: ps.ringHex })
           );
           ring.rotation.x = Math.PI / 2;
-          ring.position.y = 0.45;
-          vGroup.add(ring);
+          ring.position.y = 0.37;
 
-          const rig = buildCharacterAvatar({
-            shirtColor: vKind === 'gold_bike' ? '#f59e0b' : '#10b981',
-            hairColor: '#0f172a',
-            skinColor: '#fef08a',
-            hatType: vKind === 'gold_bike' ? 'crown' : 'headphones',
-            accessoryType: 'glasses',
-            name: `${label} - ${price}`,
-            cohort: 'ERASHOP',
-            gender: 'boy',
-            clothingType: 'cyber_jacket',
-            beltType: 'gold_belt',
-            vehicleType: vKind === 'gold_bike' ? 'bike' : 'skateboard'
+          const petRig = buildCompanionPet3D(ps.species, ps.label);
+          petRig.root.position.set(0, 0.38, 0);
+          petRig.root.rotation.y = -0.45;
+          petRig.root.scale.setScalar(1.45);
+          petRig.root.traverse((ch) => {
+            if ((ch as THREE.Mesh).isMesh) {
+              ch.userData = { isCandyShop: true, shopCategory: 'pets' };
+              clickableBoardMeshes.push(ch);
+            }
           });
-          rig.root.position.y = 0.45;
-          rig.root.rotation.y = px > 0 ? -0.4 : 0.4;
-          vGroup.add(rig.root);
-          interiorGroup.add(vGroup);
-        };
-        createExtraVehiclePedestal(-7.2, 5.2, 'gold_bike', 'Gold Cruiser Bike', '$15 💵');
-        createExtraVehiclePedestal(7.2, 5.2, 'scooter', 'Pro Street Scooter', '$10 💵');
-        addInteriorCollider(-9.1, -4.5, -1.8, 2.8);
-        addInteriorCollider(4.5, 9.1, -1.8, 2.8);
-        addInteriorCollider(-9.3, -5.1, 3.1, 7.3);
-        addInteriorCollider(5.1, 9.3, 3.1, 7.3);
+          petPedGroup.add(cushionBase, ring, petRig.root);
+          interiorGroup.add(petPedGroup);
+        });
+        addInteriorCollider(4.1, 7.5, -2.1, 1.3);
+        addInteriorCollider(4.1, 7.5, 2.7, 6.1);
 
-        // ====================================================================
-        // LEFT WALL: BOUTIQUE CLOTHES RACKS & SIGNATURE OUTFIT MANNEQUINS
-        // ====================================================================
+        const petsZoneSpec: WallBoardSpec = {
+          slot: 'right-front',
+          category: 'ERA SHOP • COMPANIONS',
+          title: 'Companion Pets Lounge',
+          subtitle: 'Adopt Corgi, Cat, Shiba, Owl & Baby Dragon Pets (+XP & Dollars)',
+          badge: 'ADOPT A PET',
+          accentHex: '#EC4899',
+          bgLightHex: '#FCE7F3',
+          actionType: 'open_erashop',
+          shopCategory: 'pets'
+        };
+        currentInteriorBoards.push({
+          spec: petsZoneSpec,
+          x: INTERIOR_ORIGIN.x + 4.0,
+          z: INTERIOR_ORIGIN.z + 2.0,
+          mesh: firstPetCushionMesh
+        });
+
+        // 3. LEFT WALL: WEARABLE BAGS & FISH BAGS SHOWCASE WALL + BOY/GIRL STYLE MIRROR
         const leftWallGroup = new THREE.Group();
         leftWallGroup.position.set(-roomW / 2 + 0.9, 0, 0);
 
-        // Gold boutique clothing rack rail
-        const rackMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, metalness: 0.85 });
-        const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.8, 12), rackMat);
-        leftPost.position.set(0, 1.9, -4.5);
-        const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.8, 12), rackMat);
-        rightPost.position.set(0, 1.9, 4.5);
-        const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 9.2, 12), rackMat);
-        topRail.rotation.x = Math.PI / 2;
-        topRail.position.set(0, 3.65, 0);
-        leftWallGroup.add(leftPost, rightPost, topRail);
-
-        // Boutique wall signboard
-        const boutiqueSign = new THREE.Mesh(
-          new THREE.BoxGeometry(0.15, 0.9, 7.8),
-          new THREE.MeshStandardMaterial({ color: 0x831843, roughness: 0.3 })
+        const bagsBoardSpec: WallBoardSpec = {
+          slot: 'left-front',
+          category: 'ERA SHOP • BACKPACKS',
+          title: 'Bags & Fish Bags',
+          subtitle: '3D Backpacks (+15% XP) & 25/50-Slot Fish Bags',
+          badge: 'SHOP BAGS',
+          accentHex: '#0F766E',
+          bgLightHex: '#CCFBF1',
+          actionType: 'open_erashop',
+          shopCategory: 'bags'
+        };
+        const bagsSignTex = makeBrightInteriorBoardTexture(bagsBoardSpec);
+        const bagsSignMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(6.2, 2.2),
+          new THREE.MeshBasicMaterial({ map: bagsSignTex })
         );
-        boutiqueSign.position.set(0.1, 5.8, 0);
-        leftWallGroup.add(boutiqueSign);
+        bagsSignMesh.rotation.y = Math.PI / 2;
+        bagsSignMesh.position.set(0.08, 5.65, 2.0);
+        bagsSignMesh.userData = { isCandyShop: true, shopCategory: 'bags' };
+        clickableBoardMeshes.push(bagsSignMesh);
+        leftWallGroup.add(bagsSignMesh);
 
-        // Mannequins showcasing signature clothes
-        const outfitsShowcase = [
-          { z: -2.8, name: 'Floral Mandarin Top (Ref #3)', shirt: '#38bdf8', hair: '#1c1917', bottom: '#ffffff', hat: 'halo' },
-          { z: 0.0, name: 'Academy Sailor Blouse', shirt: '#ffffff', hair: '#7c2d12', bottom: '#1e3a8a', hat: 'crown' },
-          { z: 2.8, name: 'Prep Crest Blazer', shirt: '#1e293b', hair: '#0f172a', bottom: '#e2e8f0', hat: 'headphones' }
-        ];
-
-        outfitsShowcase.forEach((outfit) => {
-          const mPlatform = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.9, 1.0, 0.25, 20),
-            new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.4 })
+        // Two display shelves stocked with sculpted 3D backpacks
+        [1.85, 3.25].forEach((shY) => {
+          const bagShelf = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.1, 6.4),
+            new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.45 })
           );
-          mPlatform.position.set(0.2, 0.125, outfit.z);
-          mPlatform.userData = { isCandyShop: true };
-          clickableBoardMeshes.push(mPlatform);
-          leftWallGroup.add(mPlatform);
-
-          const mannequin = buildCharacterAvatar({
-            shirtColor: outfit.shirt,
-            hairColor: outfit.hair,
-            skinColor: '#ffe4e6',
-            hatType: outfit.hat as any,
-            accessoryType: 'glasses',
-            name: outfit.name,
-            cohort: 'OUTFITS',
-            gender: 'girl',
-            clothingType: outfit.shirt === '#38bdf8' ? 'tshirt' : 'skirt_outfit',
-            beltType: 'star_belt'
-          });
-          mannequin.root.position.set(0.2, 0.25, outfit.z);
-          mannequin.root.rotation.y = Math.PI / 2;
-          leftWallGroup.add(mannequin.root);
+          bagShelf.position.set(0.35, shY, 2.0);
+          leftWallGroup.add(bagShelf);
+        });
+        [
+          { z: 0.2, y: 1.9, col: 0xd97706, trim: 0xfef08a },
+          { z: 2.0, y: 1.9, col: 0x0f766e, trim: 0xf59e0b },
+          { z: 3.8, y: 1.9, col: 0x1e293b, trim: 0x06b6d4 },
+          { z: 0.6, y: 3.3, col: 0x0284c7, trim: 0x38bdf8 },
+          { z: 3.2, y: 3.3, col: 0xf59e0b, trim: 0xfef08a }
+        ].forEach((bp) => {
+          const packBody = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.72, 0.62),
+            new THREE.MeshStandardMaterial({ color: bp.col, roughness: 0.4 })
+          );
+          packBody.position.set(0.42, bp.y + 0.36, bp.z);
+          packBody.userData = { isCandyShop: true, shopCategory: 'bags' };
+          const packTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.12, 0.38),
+            new THREE.MeshStandardMaterial({ color: bp.trim, roughness: 0.25, metalness: 0.65 })
+          );
+          packTrim.position.set(0.66, bp.y + 0.38, bp.z);
+          packTrim.userData = { isCandyShop: true, shopCategory: 'bags' };
+          clickableBoardMeshes.push(packBody, packTrim);
+          leftWallGroup.add(packBody, packTrim);
+        });
+        currentInteriorBoards.push({
+          spec: bagsBoardSpec,
+          x: INTERIOR_ORIGIN.x - roomW / 2 + 3.0,
+          z: INTERIOR_ORIGIN.z + 2.0,
+          mesh: bagsSignMesh
         });
 
-        // Full-Length Boutique Mirror with glowing rose frame
+        // Full-Length Boutique Style Mirror + Clean Boy & Girl Style Models at Back-Left Corner
         const mirrorFrame = new THREE.Mesh(
-          new THREE.BoxGeometry(0.12, 4.5, 2.2),
+          new THREE.BoxGeometry(0.14, 4.4, 2.4),
           new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.25, metalness: 0.5 })
         );
-        mirrorFrame.position.set(0.08, 2.35, -5.8);
+        mirrorFrame.position.set(0.12, 2.35, -5.8);
+        mirrorFrame.userData = { isCandyShop: true, shopCategory: 'customizer' };
         const mirrorGlass = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.0, 4.2),
+          new THREE.PlaneGeometry(2.15, 4.1),
           new THREE.MeshStandardMaterial({ color: 0xe0e7ff, roughness: 0.05, metalness: 0.95 })
         );
         mirrorGlass.rotation.y = Math.PI / 2;
-        mirrorGlass.position.set(0.15, 2.35, -5.8);
+        mirrorGlass.position.set(0.21, 2.35, -5.8);
+        mirrorGlass.userData = { isCandyShop: true, shopCategory: 'customizer' };
+        clickableBoardMeshes.push(mirrorFrame, mirrorGlass);
         leftWallGroup.add(mirrorFrame, mirrorGlass);
+
+        const styleSpec: WallBoardSpec = {
+          slot: 'back-left',
+          category: 'ERA SHOP • STYLE',
+          title: 'Boy & Girl Uniform Style',
+          subtitle: 'Switch Boy or Girl Student Model, Hair & Uniform Colors',
+          badge: 'CHOOSE BOY / GIRL',
+          accentHex: '#DB2777',
+          bgLightHex: '#FCE7F3',
+          actionType: 'open_erashop',
+          shopCategory: 'customizer'
+        };
+        const stylePodium = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.24, 3.6),
+          new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.4 })
+        );
+        stylePodium.position.set(1.2, 0.12, -5.8);
+        stylePodium.userData = { isCandyShop: true, shopCategory: 'customizer' };
+        clickableBoardMeshes.push(stylePodium);
+        leftWallGroup.add(stylePodium);
+
+        const boyStyleDemo = buildCharacterAvatar({
+          shirtColor: '#16a34a',
+          hairColor: '#1c1917',
+          skinColor: '#fde68a',
+          hatType: 'none',
+          accessoryType: 'none',
+          name: 'Boy Uniform',
+          cohort: 'STYLE',
+          gender: 'boy',
+          beltType: 'none'
+        });
+        boyStyleDemo.root.position.set(1.2, 0.24, -6.7);
+        boyStyleDemo.root.rotation.y = Math.PI / 2;
+        leftWallGroup.add(boyStyleDemo.root);
+
+        const girlStyleDemo = buildCharacterAvatar({
+          shirtColor: '#db2777',
+          hairColor: '#7c2d12',
+          skinColor: '#fde68a',
+          hatType: 'none',
+          accessoryType: 'none',
+          name: 'Girl Uniform',
+          cohort: 'STYLE',
+          gender: 'girl',
+          clothingType: 'skirt_outfit',
+          beltType: 'none'
+        });
+        girlStyleDemo.root.position.set(1.2, 0.24, -4.9);
+        girlStyleDemo.root.rotation.y = Math.PI / 2;
+        leftWallGroup.add(girlStyleDemo.root);
+
+        currentInteriorBoards.push({
+          spec: styleSpec,
+          x: INTERIOR_ORIGIN.x - roomW / 2 + 3.4,
+          z: INTERIOR_ORIGIN.z - 5.8,
+          mesh: mirrorGlass
+        });
         interiorGroup.add(leftWallGroup);
 
-        // ====================================================================
-        // RIGHT WALL: HEADGEAR, CROWNS, PROPS & ACCESSORIES DISPLAY SHELVES
-        // ====================================================================
+        // 4. RIGHT WALL: EYEWEAR, SHADES, CROWNS & ACCESSORIES SHOWCASE SHELVES
         const rightWallGroup = new THREE.Group();
         rightWallGroup.position.set(roomW / 2 - 0.9, 0, 0);
 
-        // 3 Glowing Glass Wall Shelves
-        const shelfHeights = [1.8, 3.2, 4.6];
-        const shelfLabels = ['Waist Belts & Gear', 'Eyewear & Visors', 'Royal Crowns & Headgear'];
-        shelfHeights.forEach((shY, sIdx) => {
+        const accBoardSpec: WallBoardSpec = {
+          slot: 'right-wall',
+          category: 'ERA SHOP • ACCESSORIES',
+          title: 'Accessories & Shades',
+          subtitle: 'Sunglasses, Glasses, Cyber Visors, Crowns, Halos & Wings',
+          badge: 'SHOP ACCESSORIES',
+          accentHex: '#0284C7',
+          bgLightHex: '#E0F2FE',
+          actionType: 'open_erashop',
+          shopCategory: 'accessories'
+        };
+        const accSignTex = makeBrightInteriorBoardTexture(accBoardSpec);
+        const accSignMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.2, 2.3),
+          new THREE.MeshBasicMaterial({ map: accSignTex })
+        );
+        accSignMesh.rotation.y = -Math.PI / 2;
+        accSignMesh.position.set(-0.08, 6.2, 0);
+        accSignMesh.userData = { isCandyShop: true, shopCategory: 'accessories' };
+        clickableBoardMeshes.push(accSignMesh);
+        rightWallGroup.add(accSignMesh);
+
+        [1.8, 3.2, 4.4].forEach((shY) => {
           const shelfGlass = new THREE.Mesh(
             new THREE.BoxGeometry(0.9, 0.08, 8.5),
-            new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.85 })
+            new THREE.MeshStandardMaterial({
+              color: 0x38bdf8,
+              roughness: 0.1,
+              metalness: 0.8,
+              transparent: true,
+              opacity: 0.85
+            })
           );
           shelfGlass.position.set(-0.2, shY, 0);
           rightWallGroup.add(shelfGlass);
 
-          // Gold wall brackets supporting shelf
           [-3.5, 0, 3.5].forEach((bz) => {
             const bracket = new THREE.Mesh(
               new THREE.BoxGeometry(0.85, 0.35, 0.06),
@@ -12053,15 +12283,15 @@ export function EraVerse() {
           });
         });
 
-        // 3D Headgear & Props showcased on velvet display blocks
         const showcaseItems = [
-          { z: -2.8, y: 4.8, col: 0xfacc15, name: 'Champion Crown', geom: new THREE.CylinderGeometry(0.35, 0.45, 0.4, 6) },
-          { z: 0.0, y: 4.8, col: 0xfffbeb, name: 'Angel Halo', geom: new THREE.TorusGeometry(0.4, 0.06, 12, 24) },
-          { z: 2.8, y: 4.8, col: 0x06b6d4, name: 'Cat Headphones', geom: new THREE.BoxGeometry(0.65, 0.5, 0.45) },
-          { z: -2.0, y: 3.4, col: 0x22d3ee, name: 'Cyber Visor', geom: new THREE.BoxGeometry(0.7, 0.22, 0.3) },
-          { z: 1.5, y: 3.4, col: 0xf59e0b, name: 'Aviator Shades', geom: new THREE.BoxGeometry(0.6, 0.18, 0.25) },
-          { z: -1.5, y: 2.0, col: 0xfacc15, name: 'Gold Championship Belt', geom: new THREE.TorusGeometry(0.5, 0.12, 10, 20) },
-          { z: 1.5, y: 2.0, col: 0x38bdf8, name: 'Sport Cyber Belt', geom: new THREE.TorusGeometry(0.48, 0.1, 10, 20) }
+          { z: -2.8, y: 4.6, col: 0xfacc15, name: 'Champion Crown', geom: new THREE.CylinderGeometry(0.35, 0.45, 0.4, 6) },
+          { z: 0.0, y: 4.6, col: 0xfffbeb, name: 'Angel Halo', geom: new THREE.TorusGeometry(0.4, 0.06, 12, 24) },
+          { z: 2.8, y: 4.6, col: 0x06b6d4, name: 'Cat Headphones', geom: new THREE.BoxGeometry(0.65, 0.5, 0.45) },
+          { z: -2.2, y: 3.4, col: 0x22d3ee, name: 'Cyber Visor', geom: new THREE.BoxGeometry(0.7, 0.22, 0.3) },
+          { z: 0.0, y: 3.4, col: 0xf59e0b, name: 'Aviator Shades', geom: new THREE.BoxGeometry(0.6, 0.18, 0.25) },
+          { z: 2.2, y: 3.4, col: 0xdb2777, name: 'Rose Shades', geom: new THREE.BoxGeometry(0.6, 0.18, 0.25) },
+          { z: -1.5, y: 2.0, col: 0x38bdf8, name: 'Valkyrie Wings', geom: new THREE.BoxGeometry(0.7, 0.45, 0.22) },
+          { z: 1.5, y: 2.0, col: 0xea580c, name: 'Knit Scarf', geom: new THREE.TorusGeometry(0.42, 0.1, 10, 20) }
         ];
 
         showcaseItems.forEach((it) => {
@@ -12070,7 +12300,7 @@ export function EraVerse() {
             new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 })
           );
           ped.position.set(-0.25, it.y - 0.075, it.z);
-          ped.userData = { isCandyShop: true };
+          ped.userData = { isCandyShop: true, shopCategory: 'accessories' };
           clickableBoardMeshes.push(ped);
           rightWallGroup.add(ped);
 
@@ -12079,22 +12309,20 @@ export function EraVerse() {
             new THREE.MeshStandardMaterial({ color: it.col, roughness: 0.2, metalness: 0.85 })
           );
           itemMesh.position.set(-0.25, it.y + 0.15, it.z);
-          if (it.name.includes('Halo') || it.name.includes('Belt')) {
+          if (it.name.includes('Halo') || it.name.includes('Scarf')) {
             itemMesh.rotation.x = Math.PI / 2;
           }
-          itemMesh.userData = { isCandyShop: true };
+          itemMesh.userData = { isCandyShop: true, shopCategory: 'accessories' };
           clickableBoardMeshes.push(itemMesh);
           rightWallGroup.add(itemMesh);
         });
 
-        // Boutique wall signboard for gear
-        const gearSign = new THREE.Mesh(
-          new THREE.BoxGeometry(0.15, 0.9, 7.8),
-          new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.3 })
-        );
-        gearSign.position.set(-0.1, 5.8, 0);
-        rightWallGroup.add(gearSign);
-
+        currentInteriorBoards.push({
+          spec: accBoardSpec,
+          x: INTERIOR_ORIGIN.x + roomW / 2 - 3.0,
+          z: INTERIOR_ORIGIN.z,
+          mesh: accSignMesh
+        });
         interiorGroup.add(rightWallGroup);
       } else if (building.id === 'listening') {
         // Era Gallery: Museum Exhibition Hall with Central Sculpture, Brass Stanchions & Cushioned Viewing Benches
@@ -14553,7 +14781,7 @@ export function EraVerse() {
             staffRig: claraRig,
             createSpeechBubbleSprite
           });
-        } else if (isEraTownShopBuilding(building.id)) {
+        } else if (isVocabHuntShop(building.id)) {
           const shopCfg = getEraTownShopConfig(building.id)!;
           const shopStaffRig = buildCharacterAvatar({
             shirtColor: shopCfg.staff.shirtColor,
@@ -14832,8 +15060,14 @@ export function EraVerse() {
         lastDetectedSportsZone = null;
         setInSportsZone('none');
       }
-      if (isEraTownShopBuilding(b.id)) {
+      if (isVocabHuntShop(b.id)) {
         startNewBookshopVocabSession(true, b.id);
+      } else if (b.id === 'reading') {
+        showToast(
+          'Welcome to ERA SHOP! 🛍️',
+          'Browse Accessories, Bags, Bikes, Pets & Boy/Girl Styles — click any display or walk up to Candy!',
+          '#DB2777'
+        );
       } else if (b.id === 'dashboard') {
         showToast(
           `Welcome to ${dashboardDataRef.current.myStats.name}'s Dashboard Hall!`,
@@ -15000,9 +15234,7 @@ export function EraVerse() {
         if (playerRig.headGroup && oldHeadRot) {
           playerRig.headGroup.rotation.copy(oldHeadRot);
         }
-        playerFishingPole = createPlayerFishingPoleMesh();
         playerFishingPole.group.visible = wasPoleVisible;
-        playerRig.rightArm.add(playerFishingPole.group);
         scene.add(playerRig.root);
         if (activeInteriorBuilding?.id === 'dashboard') {
           buildInteriorRoom(activeInteriorBuilding, true);
@@ -15385,18 +15617,43 @@ export function EraVerse() {
         showToast('Match Reset! ⚽', 'You & Messi GOAT vs Ronaldo — kickoff at center!', '#16A34A');
       },
       triggerHit: () => {
-        playerState.hitTimer = 0.42;
+        playerState.hitTimer = 0.45;
         if (!activeInteriorBuilding) {
           const distTennis = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
-          if (lastDetectedSportsZone !== 'football' && distTennis < 6.8) {
+          if (
+            lastDetectedSportsZone !== 'football' &&
+            distTennis < 6.4 &&
+            pickleBallState.y < 3.6 &&
+            pickleBallState.serveTimer <= 0
+          ) {
             soundEngine.playTennisHit(true);
-            pickleBallState.vz = -Math.abs(pickleBallState.vz) * 1.15 - 2.5;
-            pickleBallState.vx = (Math.random() - 0.5) * 7.5;
-            pickleBallState.phase = 0.35;
+            const aimSteer =
+              (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
+              (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+            const targetAimX =
+              TENNIS_CENTER.x +
+              (aimSteer !== 0 ? aimSteer * 4.6 : (playerState.x - TENNIS_CENTER.x) * -0.65);
+            const dxToTarget = targetAimX - pickleBallState.x;
+            const vzReturn = -12.6 - Math.random() * 1.4;
+            const flightTime = Math.max(0.85, Math.abs((TENNIS_CENTER.z - 9.0 - pickleBallState.z) / vzReturn));
+            pickleBallState.vx = THREE.MathUtils.clamp(dxToTarget / flightTime, -7.2, 7.2);
+            pickleBallState.vz = vzReturn;
+            pickleBallState.vy = pickleBallState.y < 1.1 ? 5.3 : 4.7;
+            pickleBallState.bouncesOnSide = 0;
+            pickleBallState.lastHitter = 'player';
+            pickleBallState.rallyCount += 1;
             setPickleballScore((s) => s + 1);
             setXp((x) => x + 30);
-            showToast('Tennis Ace Return! 🎾 +30 XP', 'Crushed the forehand winner past the net!', '#10B981');
-            tennisScoreCooldown = 1.0;
+            showToast(
+              pickleBallState.rallyCount >= 3
+                ? `Rally x${pickleBallState.rallyCount}! 🎾 +30 XP`
+                : 'Tennis Forehand Winner! 🎾 +30 XP',
+              aimSteer !== 0
+                ? `Placed ${aimSteer < 0 ? 'cross-court left' : 'down-the-line right'}!`
+                : 'Crisp forehand return over the net!',
+              '#10B981'
+            );
+            tennisScoreCooldown = 0.85;
           } else {
             // Lofted Chip / Lob Pass on the Football Pitch (beats a rushing goalkeeper!)
             const distSoccer = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
@@ -15721,14 +15978,9 @@ export function EraVerse() {
         fishingSimState.celebrateTimer = 0;
         fishingSimState.splashTimer = 0;
 
-        if (fishingSimState.hookedFish.isTrash) {
-          trashBootMat.color.setHex(fishingSimState.hookedFish.hexColor);
-        } else {
-          leapingFishMat.color.setHex(fishingSimState.hookedFish.hexColor);
-          leapingFishMat.emissive.setHex(fishingSimState.hookedFish.hexColor);
-        }
-        leapingFish3D.visible = false;
-        leapingTrash3D.visible = false;
+        catchShowcaseRig.setSpecies(fishingSimState.hookedFish);
+        catchShowcaseRig.setLabelVisible(false);
+        catchShowcaseRig.group.visible = false;
         biteAlertSprite.visible = false;
         bobber3D.visible = true;
         fishingLine3D.visible = true;
@@ -15745,9 +15997,11 @@ export function EraVerse() {
         fishingSimState.timer = 0;
         fishingSimState.splashTimer = 0.55;
         biteAlertSprite.visible = false;
-        const isTrashCatch = Boolean(fishingSimState.hookedFish?.isTrash);
-        leapingFish3D.visible = !isTrashCatch;
-        leapingTrash3D.visible = isTrashCatch;
+        if (fishingSimState.hookedFish) {
+          catchShowcaseRig.setSpecies(fishingSimState.hookedFish);
+        }
+        catchShowcaseRig.setLabelVisible(false);
+        catchShowcaseRig.group.visible = true;
         setFishingPhase('reeling_in');
       },
       buyBoatTicket: (islandId: IslandId) => {
@@ -16582,16 +16836,17 @@ export function EraVerse() {
               setSelectedFacultyEmployee(hitData.employeeProfile);
               setShowFacultyModal(true);
             } else if (hitData.isCandyShop) {
+              const targetShopCat = hitData.shopCategory || 'all';
               handleBoardActionRef.current({
                 slot: 'back-center',
                 category: "CANDY'S BOUTIQUE COUNTER",
-                title: 'EraSHOP Store & Gear',
-                subtitle: 'Buy Vehicles, Belts, Outfits & Customize Character',
-                badge: 'OPEN ERASHOP',
+                title: 'ERA SHOP Store & Gear',
+                subtitle: 'Accessories, Bags, Bikes, Pets & Boy/Girl Styles',
+                badge: 'OPEN ERA SHOP',
                 accentHex: '#DB2777',
                 bgLightHex: '#FCE7F3',
                 actionType: 'open_erashop',
-                shopCategory: 'all'
+                shopCategory: targetShopCat
               });
             } else if (hitData.isEraGames) {
               handleBoardActionRef.current({
@@ -17113,20 +17368,31 @@ export function EraVerse() {
 
       const rawVehicle = sharedBikeColorRef.current ? 'bike' : playerVehicleRef.current;
       const effectiveVehicle = canUseVehicleAccessoryHere ? rawVehicle : 'none';
+      const isBikeLike =
+        effectiveVehicle === 'bike' ||
+        effectiveVehicle === 'pro_bike' ||
+        effectiveVehicle === 'cruiser_bike' ||
+        effectiveVehicle === 'gold_bike';
       const onGreenBikeLane =
         !activeInteriorBuilding &&
-        effectiveVehicle === 'bike' &&
+        isBikeLike &&
         playerState.z > -71.0 &&
         playerState.z < -67.4 &&
         playerState.x > -148 &&
         playerState.x < 46;
       const vehicleBoost =
-        effectiveVehicle === 'bike'
+        effectiveVehicle === 'pro_bike' || effectiveVehicle === 'gold_bike'
           ? onGreenBikeLane
-            ? 1.72
-            : 1.55
+            ? 1.98
+            : 1.85
+          : effectiveVehicle === 'bike' || effectiveVehicle === 'cruiser_bike'
+          ? onGreenBikeLane
+            ? 1.78
+            : 1.65
+          : effectiveVehicle === 'scooter'
+          ? 1.55
           : effectiveVehicle === 'skateboard'
-          ? 1.35
+          ? 1.45
           : 1.0;
       const isSprintingNow = playerState.sprinting || mobileAutoSprint;
       const baseSpeed = (playerState.isCrouching ? 5.6 : isSprintingNow ? 16.4 : 10.2) * vehicleBoost;
@@ -17570,10 +17836,28 @@ export function EraVerse() {
       }
 
       // Drive player's customized Mia / Mike / Annie GLB animation & seat/vehicle vertical alignment
+      const isPlayerAtBeachZone =
+        !activeInteriorBuilding &&
+        boatSim.phase === 'idle' &&
+        (boatSim.currentZone !== 'beach' ||
+          playerState.z > 94 ||
+          (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
+      const isPoleEquipped =
+        isPlayerAtBeachZone || fishingSimState.phase !== 'idle' || fishingSimState.celebrateTimer > 0;
       const playerOnVehicle = playerRig.vehicleGroup.visible && playerRig.vehicleGroup.children.length > 0;
+      const isAirborneJump = !playerState.isGrounded && !playerState.isSitting && !playerOnVehicle && playerState.vy !== 0;
+
       const playerGlbState: GlbAnimState =
-        playerState.kickTimer > 0 || playerState.hitTimer > 0
+        fishingSimState.phase === 'casting'
+          ? 'fish_cast'
+          : fishingSimState.phase === 'bite_ready' || fishingSimState.phase === 'reeling_in'
+          ? 'fish_reel'
+          : fishingSimState.phase === 'bobbing'
+          ? 'fish_hold'
+          : playerState.kickTimer > 0
           ? 'kick'
+          : playerState.hitTimer > 0
+          ? 'swing'
           : playerState.isSitting
           ? 'sit'
           : playerState.emoteType === 'dance'
@@ -17582,12 +17866,18 @@ export function EraVerse() {
           ? 'cheer'
           : playerState.emoteType === 'wave' || playerState.emoteType === 'highfive' || playerState.waveTimer > 0
           ? 'wave'
+          : isAirborneJump
+          ? 'jump'
+          : playerState.crouchLerp > 0.35
+          ? 'crouch'
           : playerOnVehicle
           ? 'idle'
           : playerState.sprinting && speedNow > 11.5
           ? 'run'
           : speedNow > 0.45
           ? 'walk'
+          : isPoleEquipped
+          ? 'fish_hold'
           : 'idle';
       playerRig.glb.setAnimState(playerGlbState, false, speedNow);
       playerRig.glb.container.position.y = playerState.isSitting ? -0.04 : playerOnVehicle ? 0.24 : 0;
@@ -17643,16 +17933,12 @@ export function EraVerse() {
       }
 
       // ============================================================================
-      // 3D FISHING POLE CASTING, CURVED LINE, WATER SPLASH & FISH / TRASH ANIMATION
+      // 3D FISHING POLE GRIPPED IN GLB RIGHT HAND + CURVED LINE, SPLASH & EXACT CATCHES
       // ============================================================================
-      const isPlayerAtBeachZone =
-        !activeInteriorBuilding &&
-        boatSim.phase === 'idle' &&
-        (boatSim.currentZone !== 'beach' ||
-          playerState.z > 94 ||
-          (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
-      playerFishingPole.group.visible =
-        isPlayerAtBeachZone || fishingSimState.phase !== 'idle' || fishingSimState.celebrateTimer > 0;
+      playerFishingPole.group.visible = isPoleEquipped;
+
+      // Update living ocean marine life (schooling fish + uncatchable sharks, dolphins, whales)
+      oceanWildlife.update(elapsed, dt, !activeInteriorBuilding);
 
       // Cancel active cast if player walks far away from casting spot
       if (
@@ -17662,11 +17948,101 @@ export function EraVerse() {
         fishingSimState.phase = 'idle';
         fishingSimState.celebrateTimer = 0;
         fishingWorldGroup.visible = false;
-        leapingFish3D.visible = false;
-        leapingTrash3D.visible = false;
+        catchShowcaseRig.group.visible = false;
+        catchShowcaseRig.setLabelVisible(false);
         biteAlertSprite.visible = false;
         playerFishingPole.upperPivot.rotation.set(0, 0, 0);
         setFishingPhase('idle');
+      }
+
+      // Sync fishing pole cork handle directly into the GLB avatar's actual right hand bone!
+      if (playerFishingPole.group.visible) {
+        playerRig.root.updateMatrixWorld(true);
+        const rHandBone = playerRig.glb.getRightHandBone();
+        const fwdX = Math.sin(playerState.rotY);
+        const fwdZ = Math.cos(playerState.rotY);
+        const rightX = -Math.cos(playerState.rotY);
+        const rightZ = Math.sin(playerState.rotY);
+
+        if (rHandBone) {
+          rHandBone.getWorldPosition(_handGripWorldPos);
+          playerFishingPole.group.position.set(
+            _handGripWorldPos.x + fwdX * 0.05,
+            _handGripWorldPos.y + 0.02,
+            _handGripWorldPos.z + fwdZ * 0.05
+          );
+        } else {
+          playerFishingPole.group.position.set(
+            playerState.x + rightX * 0.34 + fwdX * 0.36,
+            playerState.y + 1.38,
+            playerState.z + rightZ * 0.34 + fwdZ * 0.36
+          );
+        }
+
+        let polePitch = Math.PI * 0.34 + Math.sin(elapsed * 2.2) * 0.025;
+        if (fishingSimState.phase === 'casting') {
+          const ct = Math.min(1, fishingSimState.timer / 0.5);
+          const backArc = ct < 0.36 ? Math.sin((ct / 0.36) * Math.PI) : 0;
+          const whipFwd = ct >= 0.28 ? Math.sin(Math.min(1, (ct - 0.28) / 0.55) * Math.PI) : 0;
+          polePitch = Math.PI * 0.34 - backArc * 1.48 + whipFwd * 0.42;
+        } else if (fishingSimState.phase === 'bobbing') {
+          polePitch = Math.PI * 0.36 + Math.sin(elapsed * 2.6) * 0.03;
+        } else if (fishingSimState.phase === 'bite_ready') {
+          polePitch = Math.PI * 0.28 + Math.sin(elapsed * 20) * 0.07;
+        } else if (fishingSimState.phase === 'reeling_in') {
+          polePitch = Math.PI * 0.20 + Math.sin(elapsed * 12) * 0.04;
+        } else if (speedNow > 0.45) {
+          polePitch = Math.PI * 0.30 + Math.sin(playerState.walkCycle) * 0.06;
+        }
+        playerFishingPole.group.rotation.set(polePitch, playerState.rotY, -0.05, 'YXZ');
+      }
+
+      // Sync Player 3D Tennis Racket directly into GLB right hand bone when on/near Era Tennis Court
+      const nearPlayerTennisZone =
+        !activeInteriorBuilding &&
+        !isPoleEquipped &&
+        (lastDetectedSportsZone === 'tennis' ||
+          (Math.abs(playerState.x - TENNIS_CENTER.x) < 16 &&
+            Math.abs(playerState.z - TENNIS_CENTER.z) < 18));
+      playerTennisRacket.visible = nearPlayerTennisZone;
+      if (activeInteriorBuilding) {
+        coachRacket.visible = false;
+        pickleBallShadow.visible = false;
+      }
+      if (playerTennisRacket.visible) {
+        playerRig.root.updateMatrixWorld(true);
+        const rHandBone = playerRig.glb.getRightHandBone();
+        const fwdX = Math.sin(playerState.rotY);
+        const fwdZ = Math.cos(playerState.rotY);
+        const rightX = -Math.cos(playerState.rotY);
+        const rightZ = Math.sin(playerState.rotY);
+
+        if (rHandBone) {
+          rHandBone.getWorldPosition(_handGripWorldPos);
+          playerTennisRacket.position.set(
+            _handGripWorldPos.x + fwdX * 0.04,
+            _handGripWorldPos.y + 0.02,
+            _handGripWorldPos.z + fwdZ * 0.04
+          );
+        } else {
+          playerTennisRacket.position.set(
+            playerState.x + rightX * 0.32 + fwdX * 0.32,
+            playerState.y + 1.25,
+            playerState.z + rightZ * 0.32 + fwdZ * 0.32
+          );
+        }
+
+        let racketPitch = Math.PI * 0.34 + (speedNow > 0.45 ? Math.sin(playerState.walkCycle) * 0.08 : 0);
+        let racketYaw = playerState.rotY + 0.22;
+        let racketRoll = -0.24;
+        if (playerState.hitTimer > 0) {
+          const swingT = 1 - Math.max(0, playerState.hitTimer) / 0.45;
+          const arc = Math.sin(swingT * Math.PI);
+          racketPitch = Math.PI * 0.34 + arc * 0.48;
+          racketYaw = playerState.rotY - 0.65 + swingT * 1.55;
+          racketRoll = -0.55 + swingT * 0.9;
+        }
+        playerTennisRacket.rotation.set(racketPitch, racketYaw, racketRoll, 'YXZ');
       }
 
       // Animate 3D Splash Water Droplets whenever splashTimer > 0
@@ -17694,6 +18070,7 @@ export function EraVerse() {
       }
 
       // 3D Trophy Showcase Hold after catching a Fish ($1-$100) or Trash ($0)
+      // Displays ONLY the exact matching 3D model with its Name + Price cleanly underneath (NO black box, NO overlay card!)
       if (fishingSimState.phase === 'idle' && fishingSimState.celebrateTimer > 0) {
         fishingSimState.celebrateTimer = Math.max(0, fishingSimState.celebrateTimer - dt);
         fishingWorldGroup.visible = true;
@@ -17701,35 +18078,38 @@ export function EraVerse() {
         fishingLine3D.visible = false;
         const celebrated = fishingSimState.celebratedCatch;
         const isTrashItem = Boolean(celebrated?.isTrash);
-        const showcaseMesh = isTrashItem ? leapingTrash3D : leapingFish3D;
-        leapingFish3D.visible = !isTrashItem;
-        leapingTrash3D.visible = isTrashItem;
-
-        // Emphasize bigger/rarer catches with larger 3D trophy scale & lively tail wag
-        const trophyScale = isTrashItem
-          ? 1.35
-          : (celebrated?.price ?? 1) >= 50
-          ? 2.35
-          : (celebrated?.price ?? 1) >= 15
-          ? 2.0
-          : (celebrated?.price ?? 1) >= 5
-          ? 1.78
-          : 1.58;
-
-        const frontX = playerState.x + Math.sin(playerState.rotY) * 1.35;
-        const frontZ = playerState.z + Math.cos(playerState.rotY) * 1.35;
-        showcaseMesh.position.set(frontX, playerState.y + 2.35 + Math.sin(elapsed * 5.8) * 0.14, frontZ);
-        showcaseMesh.rotation.set(0, elapsed * 3.4, isTrashItem ? 0.25 : Math.sin(elapsed * 12) * 0.14);
-        showcaseMesh.scale.setScalar(trophyScale);
-        if (!isTrashItem) {
-          lfTail.rotation.y = Math.sin(elapsed * 22) * 0.44;
+        if (celebrated) {
+          catchShowcaseRig.setSpecies(celebrated);
         }
+        catchShowcaseRig.group.visible = true;
+        catchShowcaseRig.setLabelVisible(true);
+
+        const trophyScale = isTrashItem
+          ? 1.45
+          : (celebrated?.price ?? 1) >= 50
+          ? 2.15
+          : (celebrated?.price ?? 1) >= 15
+          ? 1.9
+          : (celebrated?.price ?? 1) >= 5
+          ? 1.72
+          : 1.55;
+
+        const frontX = playerState.x + Math.sin(playerState.rotY) * 1.45;
+        const frontZ = playerState.z + Math.cos(playerState.rotY) * 1.45;
+        catchShowcaseRig.group.position.set(
+          frontX,
+          playerState.y + 2.48 + Math.sin(elapsed * 5.2) * 0.12,
+          frontZ
+        );
+        catchShowcaseRig.modelAnchor.rotation.set(0, elapsed * 2.8, isTrashItem ? 0.14 : Math.sin(elapsed * 10) * 0.12);
+        catchShowcaseRig.modelAnchor.scale.setScalar(trophyScale);
+        catchShowcaseRig.labelSprite.position.set(0, -0.44 * trophyScale - 0.34, 0);
+        catchShowcaseRig.animateModel(elapsed, 1.15);
 
         if (fishingSimState.celebrateTimer <= 0) {
-          leapingFish3D.visible = false;
-          leapingTrash3D.visible = false;
-          leapingFish3D.scale.setScalar(1);
-          leapingTrash3D.scale.setScalar(1);
+          catchShowcaseRig.group.visible = false;
+          catchShowcaseRig.setLabelVisible(false);
+          catchShowcaseRig.modelAnchor.scale.setScalar(1);
           fishingWorldGroup.visible = false;
         }
       }
@@ -17739,15 +18119,12 @@ export function EraVerse() {
         fishingWorldGroup.visible = true;
         bobber3D.visible = true;
         fishingLine3D.visible = true;
-        leapingFish3D.scale.setScalar(1);
-        leapingTrash3D.scale.setScalar(1);
+        catchShowcaseRig.modelAnchor.scale.setScalar(1);
+        catchShowcaseRig.setLabelVisible(false);
         const isTrashHooked = Boolean(fishingSimState.hookedFish?.isTrash);
 
         if (fishingSimState.phase === 'casting') {
-          // Whip right arm & 3D fishing pole forward (0 -> 0.5s)
           const t = Math.min(1, fishingSimState.timer / 0.5);
-          playerRig.rightArm.rotation.x = -1.85 + t * 1.02;
-          playerRig.rightArm.rotation.z = 0;
           playerFishingPole.upperPivot.rotation.x = -Math.sin(t * Math.PI) * 0.28;
 
           const curX = THREE.MathUtils.lerp(fishingSimState.startX, fishingSimState.waterX, t);
@@ -17762,14 +18139,11 @@ export function EraVerse() {
           if (fishingSimState.timer >= 0.5) {
             fishingSimState.phase = 'bobbing';
             fishingSimState.timer = 0;
-            fishingSimState.splashTimer = 0.55; // Trigger splash burst on water impact!
+            fishingSimState.splashTimer = 0.55;
             setFishingPhase('bobbing');
           }
         } else if (fishingSimState.phase === 'bobbing') {
-          // Hold 3D fishing pole steady over the water while bobber floats (0 -> 1.3s)
-          playerRig.rightArm.rotation.x = -0.82 + Math.sin(elapsed * 2.5) * 0.04;
-          playerRig.rightArm.rotation.z = 0;
-          playerFishingPole.upperPivot.rotation.x = 0.04 + Math.sin(elapsed * 3) * 0.02;
+          playerFishingPole.upperPivot.rotation.x = 0.06 + Math.sin(elapsed * 3) * 0.025;
 
           bobber3D.position.set(
             fishingSimState.waterX,
@@ -17785,21 +18159,17 @@ export function EraVerse() {
           bobberRipple2.scale.set(rScale * 1.18, rScale * 1.18, 1);
           bobberRipple3.scale.set(rScale * 1.35, rScale * 1.35, 1);
 
-          // Show shadow/silhouette of fish or drifting trash under the bobber
-          const activeCatchMesh = isTrashHooked ? leapingTrash3D : leapingFish3D;
-          leapingFish3D.visible = !isTrashHooked;
-          leapingTrash3D.visible = isTrashHooked;
+          // Exact hooked fish or trash silhouette circling below bobber
+          catchShowcaseRig.group.visible = true;
           const swimAngle = elapsed * (isTrashHooked ? 1.4 : 3.4);
           const orbitR = isTrashHooked ? 0.35 : 0.9;
-          activeCatchMesh.position.set(
+          catchShowcaseRig.group.position.set(
             fishingSimState.waterX + Math.cos(swimAngle) * orbitR,
             -0.08,
             fishingSimState.waterZ + Math.sin(swimAngle) * orbitR
           );
-          activeCatchMesh.rotation.set(0, -swimAngle, 0);
-          if (!isTrashHooked) {
-            lfTail.rotation.y = Math.sin(elapsed * 18) * 0.35;
-          }
+          catchShowcaseRig.modelAnchor.rotation.set(0, -swimAngle, 0);
+          catchShowcaseRig.animateModel(elapsed, 0.95);
 
           if (fishingSimState.timer >= 1.3) {
             fishingSimState.phase = 'bite_ready';
@@ -17809,9 +18179,7 @@ export function EraVerse() {
             setFishingPhase('bite_ready');
           }
         } else if (fishingSimState.phase === 'bite_ready') {
-          // Hooked! Bobber plunges rapidly, ❗ BITE! sprite pulses, & upper rod bends strongly!
-          playerRig.rightArm.rotation.x = -0.95 + Math.sin(elapsed * 18) * 0.14;
-          playerFishingPole.upperPivot.rotation.x = 0.34 + Math.sin(elapsed * 22) * 0.12;
+          playerFishingPole.upperPivot.rotation.x = 0.36 + Math.sin(elapsed * 22) * 0.12;
           playerFishingPole.reelPivot.rotation.x += dt * 10;
 
           bobber3D.position.set(
@@ -17828,26 +18196,21 @@ export function EraVerse() {
           bobberRipple2.scale.set(splashScale * 1.28, splashScale * 1.28, 1);
           bobberRipple3.scale.set(splashScale * 1.55, splashScale * 1.55, 1);
 
-          // Repeat mini splash bursts while fish/trash thrashes
           if (fishingSimState.splashTimer <= 0.1) {
             fishingSimState.splashTimer = 0.45;
           }
 
-          const activeCatchMesh = isTrashHooked ? leapingTrash3D : leapingFish3D;
-          leapingFish3D.visible = !isTrashHooked;
-          leapingTrash3D.visible = isTrashHooked;
-          activeCatchMesh.position.set(fishingSimState.waterX, -0.02, fishingSimState.waterZ);
-          activeCatchMesh.rotation.y = elapsed * (isTrashHooked ? 4 : 9);
+          catchShowcaseRig.group.visible = true;
+          catchShowcaseRig.group.position.set(fishingSimState.waterX, -0.02, fishingSimState.waterZ);
+          catchShowcaseRig.modelAnchor.rotation.set(0, elapsed * (isTrashHooked ? 4 : 9), 0);
+          catchShowcaseRig.animateModel(elapsed, 1.45);
 
           if (fishingSimState.timer >= 1.35) {
             gameActionsRef.current?.reelInFish();
           }
         } else if (fishingSimState.phase === 'reeling_in') {
-          // Pull fishing pole up, bend rod tip & leap the 3D Fish or 3D Trash out of the water in a high arc!
           const t = Math.min(1, fishingSimState.timer / 0.82);
-          playerRig.rightArm.rotation.x = -1.68;
-          playerRig.rightArm.rotation.z = 0;
-          playerFishingPole.upperPivot.rotation.x = Math.sin((1 - t) * Math.PI) * 0.42;
+          playerFishingPole.upperPivot.rotation.x = Math.sin((1 - t) * Math.PI) * 0.44;
           playerFishingPole.reelPivot.rotation.x += dt * 22;
 
           const catchX = THREE.MathUtils.lerp(fishingSimState.waterX, playerState.x, t);
@@ -17860,32 +18223,28 @@ export function EraVerse() {
           bobberRipple3.visible = false;
           biteAlertSprite.visible = false;
 
-          const activeCatchMesh = isTrashHooked ? leapingTrash3D : leapingFish3D;
-          leapingFish3D.visible = !isTrashHooked;
-          leapingTrash3D.visible = isTrashHooked;
-          activeCatchMesh.position.set(catchX, catchY, catchZ);
+          catchShowcaseRig.group.visible = true;
+          catchShowcaseRig.group.position.set(catchX, catchY, catchZ);
           if (isTrashHooked) {
-            // Trash tumbles end-over-end through the air
-            activeCatchMesh.rotation.set(t * Math.PI * 3.5, playerState.rotY + t * 4, t * 2.5);
+            catchShowcaseRig.modelAnchor.rotation.set(t * Math.PI * 3.5, playerState.rotY + t * 4, t * 2.5);
           } else {
-            // Fish arcs gracefully and wags its tail rapidly
-            activeCatchMesh.rotation.set(
+            catchShowcaseRig.modelAnchor.rotation.set(
               -Math.cos(t * Math.PI) * 0.85,
               playerState.rotY + Math.PI,
               Math.sin(elapsed * 22) * 0.28
             );
-            lfTail.rotation.y = Math.sin(elapsed * 28) * 0.48;
+            catchShowcaseRig.animateModel(elapsed, 1.6);
           }
 
           if (fishingSimState.timer >= 0.82) {
             const caught = fishingSimState.hookedFish || pickRandomCaughtFish(boatSim.currentZone);
             fishingSimState.phase = 'idle';
             fishingSimState.celebratedCatch = caught;
-            fishingSimState.celebrateTimer = 3.2;
+            fishingSimState.celebrateTimer = 3.6;
             playerFishingPole.upperPivot.rotation.set(0, 0, 0);
             setFishingPhase('idle');
             setLastCaughtFish(caught);
-            setActiveCatchCard(caught);
+            setActiveCatchCard(null);
             setCatchHistory((prev) => [caught, ...prev].slice(0, 6));
 
             if (caught.isTrash || caught.price <= 0) {
@@ -17893,12 +18252,6 @@ export function EraVerse() {
               if (caught.xpReward > 0) {
                 setXp((prev) => prev + caught.xpReward);
               }
-              attachSpeechBubble(
-                playerRig.root,
-                playerProfile.name,
-                `${caught.emoji} ${caught.name} ($0 · Auto-Discarded)`,
-                false
-              );
             } else {
               soundEngine.playGoalCheer();
               const currentRealFish = caughtFishBasketRef.current.filter(
@@ -17907,25 +18260,18 @@ export function EraVerse() {
               const nextBasket = [caught, ...currentRealFish].slice(0, maxFishBagCapacityRef.current);
               updateFishBasketStorageRef.current(nextBasket);
               setXp((prev) => prev + caught.xpReward);
-              attachSpeechBubble(
-                playerRig.root,
-                playerProfile.name,
-                `Caught ${caught.name} · +$${caught.price}! (${nextBasket.length}/${maxFishBagCapacityRef.current})`,
-                false
-              );
             }
           }
         }
 
         // Update 13-point Curved Catenary 3D Fishing Line from rodTip to bobber3D
-        playerRig.root.updateMatrixWorld(true);
+        playerFishingPole.group.updateMatrixWorld(true);
         playerFishingPole.rodTip.getWorldPosition(_rodTipWorldPos);
         const posArr = fishingLineGeo.attributes.position.array as Float32Array;
         const endX = bobber3D.position.x;
         const endY = bobber3D.position.y + 0.24;
         const endZ = bobber3D.position.z;
 
-        // Line sag when floating vs taut vibration when biting/reeling
         const sagAmount =
           fishingSimState.phase === 'bobbing'
             ? 0.42 + Math.sin(elapsed * 3) * 0.05
@@ -18580,7 +18926,9 @@ export function EraVerse() {
             ? 72.0
             : isOnMainlandPortDeck
               ? 0.4
-              : 0;
+              : !activeInteriorBuilding && boatSim.currentZone === 'beach'
+                ? getOutdoorSurfaceY(playerState.x, playerState.z)
+                : 0;
 
         if (playerState.isSitting) {
           playerState.y = activeGroundFloorY;
@@ -19607,72 +19955,194 @@ export function EraVerse() {
           }
         }
 
-        // 2. Era Tennis Court Match & Rally Simulation
+        // 2. Era Tennis Court Match & Realistic Parabolic Rally Simulation
         if (tennisScoreCooldown > 0) {
           tennisScoreCooldown -= dt;
         }
-
-        pickleBallState.x += pickleBallState.vx * dt;
-        pickleBallState.z += pickleBallState.vz * dt;
-        pickleBallState.phase += dt * 6.2;
-        pickleBallState.y = 1.05 + Math.abs(Math.sin(pickleBallState.phase)) * 1.55;
-
-        // Clamp tennis ball X within court boundary
-        const maxCourtX = TENNIS_DOUBLES_W / 2 - 0.3;
-        if (pickleBallState.x < TENNIS_CENTER.x - maxCourtX) {
-          pickleBallState.x = TENNIS_CENTER.x - maxCourtX;
-          pickleBallState.vx = Math.abs(pickleBallState.vx);
-        }
-        if (pickleBallState.x > TENNIS_CENTER.x + maxCourtX) {
-          pickleBallState.x = TENNIS_CENTER.x + maxCourtX;
-          pickleBallState.vx = -Math.abs(pickleBallState.vx);
+        if (coachSwingTimer > 0) {
+          coachSwingTimer = Math.max(0, coachSwingTimer - dt);
         }
 
-        // Coach Leo (Tennis Pro) returns ball from North baseline
-        if (pickleBallState.z < TENNIS_CENTER.z - 9.0 && pickleBallState.vz < 0) {
-          pickleBallState.vz = 10.0 + Math.random() * 2.0;
-          pickleBallState.vx = (Math.random() - 0.5) * 5.4;
-          pickleOpponentRig.rightArm.rotation.x = -1.75;
-          if (Math.hypot(playerState.x - TENNIS_CENTER.x, playerState.z - TENNIS_CENTER.z) < 22) {
-            soundEngine.playTennisHit(false);
+        const nearTennisCourt =
+          Math.abs(playerState.x - TENNIS_CENTER.x) < 80 &&
+          Math.abs(playerState.z - TENNIS_CENTER.z) < 80;
+        const playerOnSouthCourtNow =
+          Math.abs(playerState.x - TENNIS_CENTER.x) < 7.5 &&
+          playerState.z > TENNIS_CENTER.z - 0.4 &&
+          playerState.z < TENNIS_CENTER.z + 13.8;
+
+        const maxCourtX = TENNIS_DOUBLES_W / 2 - 0.4;
+        if (pickleBallState.serveTimer > 0) {
+          pickleBallState.serveTimer = Math.max(0, pickleBallState.serveTimer - dt);
+          pickleBallState.x = THREE.MathUtils.damp(pickleBallState.x, pickleOpponentRig.root.position.x + 0.25, 10, dt);
+          pickleBallState.z = TENNIS_CENTER.z - 9.0;
+          pickleBallState.y = 1.45 + Math.sin(elapsed * 8) * 0.12;
+          if (pickleBallState.serveTimer <= 0) {
+            pickleBallState.vz = 10.6;
+            pickleBallState.vx = (Math.random() - 0.5) * 4.4;
+            pickleBallState.vy = 4.6;
+            pickleBallState.bouncesOnSide = 0;
+            pickleBallState.lastHitter = 'coach';
+            coachSwingTimer = 0.46;
+            if (nearTennisCourt) soundEngine.playTennisHit(false);
           }
         } else {
-          pickleOpponentRig.rightArm.rotation.x *= 0.85;
-        }
+          const prevBallZ = pickleBallState.z;
+          pickleBallState.vy -= 14.2 * dt;
+          pickleBallState.x += pickleBallState.vx * dt;
+          pickleBallState.y += pickleBallState.vy * dt;
+          pickleBallState.z += pickleBallState.vz * dt;
+          pickleBallState.phase += dt * 7.2;
 
-        // South baseline return (if player is near or presses SWING (G), player returns and scores; if player is on court and misses, Coach Leo scores)
-        if (pickleBallState.z > TENNIS_CENTER.z + 9.0 && pickleBallState.vz > 0) {
-          pickleBallState.vz = -10.2 - Math.random() * 2.0;
-          pickleBallState.vx = (Math.random() - 0.5) * 5.4;
-          const playerDistToBall = Math.hypot(
-            playerState.x - pickleBallState.x,
-            playerState.z - pickleBallState.z
-          );
-          if (playerDistToBall < 5.4 || playerState.hitTimer > 0) {
-            soundEngine.playTennisHit(playerState.hitTimer > 0);
-            playerState.hitTimer = 0.4;
-            setPickleballScore((s) => s + 1);
-            setXp((x) => x + 25);
-            showToast('Tennis Forehand Winner! 🎾 +25 XP', 'Crisp shot over the net!', '#10B981');
-            tennisScoreCooldown = 1.0;
-          } else if (lastDetectedSportsZone === 'tennis') {
-            setAiPickleballScore((s) => s + 1);
-            showToast('Coach Leo Point! 🎾', 'Move closer or press SWING (G) to return!', '#F59E0B');
+          // Court surface bounce
+          if (pickleBallState.y <= 0.24 && pickleBallState.vy < 0) {
+            pickleBallState.y = 0.24;
+            pickleBallState.vy = Math.max(3.6, Math.abs(pickleBallState.vy) * 0.72);
+            pickleBallState.bouncesOnSide += 1;
+          }
+
+          // Ensure crossing ball smoothly clears the tennis net (TENNIS_NET_H = 1.0)
+          if (
+            ((prevBallZ < TENNIS_CENTER.z && pickleBallState.z >= TENNIS_CENTER.z) ||
+              (prevBallZ > TENNIS_CENTER.z && pickleBallState.z <= TENNIS_CENTER.z)) &&
+            pickleBallState.y < TENNIS_NET_H + 0.28
+          ) {
+            pickleBallState.y = TENNIS_NET_H + 0.32;
+            pickleBallState.vy = Math.max(2.2, pickleBallState.vy);
+          }
+
+          // Clamp tennis ball X within doubles court lines
+          if (pickleBallState.x < TENNIS_CENTER.x - maxCourtX) {
+            pickleBallState.x = TENNIS_CENTER.x - maxCourtX;
+            pickleBallState.vx = Math.abs(pickleBallState.vx) * 0.85;
+          }
+          if (pickleBallState.x > TENNIS_CENTER.x + maxCourtX) {
+            pickleBallState.x = TENNIS_CENTER.x + maxCourtX;
+            pickleBallState.vx = -Math.abs(pickleBallState.vx) * 0.85;
+          }
+
+          // Coach Leo (Tennis Pro) returns ball from North baseline
+          if (pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0) {
+            pickleBallState.z = TENNIS_CENTER.z - 8.8;
+            pickleBallState.vz = 10.4 + Math.random() * 1.6;
+            const aimPlayerOffset = playerOnSouthCourtNow
+              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 4.2, -4.4, 4.4)
+              : (Math.random() - 0.5) * 5.2;
+            pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + aimPlayerOffset - pickleBallState.x) * 0.65, -4.8, 4.8);
+            pickleBallState.vy = 4.65;
+            pickleBallState.bouncesOnSide = 0;
+            pickleBallState.lastHitter = 'coach';
+            coachSwingTimer = 0.48;
+            if (Math.hypot(playerState.x - TENNIS_CENTER.x, playerState.z - TENNIS_CENTER.z) < 26) {
+              soundEngine.playTennisHit(false);
+            }
+          }
+
+          // South baseline / Player auto-proximity & swing zone
+          if (pickleBallState.z > TENNIS_CENTER.z + 8.6 && pickleBallState.vz > 0) {
+            const playerDistToBall = Math.hypot(
+              playerState.x - pickleBallState.x,
+              playerState.z - pickleBallState.z
+            );
+            if (playerOnSouthCourtNow && (playerDistToBall < 4.6 || playerState.hitTimer > 0)) {
+              const aimSteer =
+                (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
+                (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+              soundEngine.playTennisHit(playerState.hitTimer > 0);
+              playerState.hitTimer = 0.45;
+              pickleBallState.z = TENNIS_CENTER.z + 8.5;
+              pickleBallState.vz = -11.4 - Math.random() * 1.6;
+              pickleBallState.vx = aimSteer !== 0 ? aimSteer * 4.5 : (Math.random() - 0.5) * 4.8;
+              pickleBallState.vy = 4.9;
+              pickleBallState.bouncesOnSide = 0;
+              pickleBallState.lastHitter = 'player';
+              pickleBallState.rallyCount += 1;
+              setPickleballScore((s) => s + 1);
+              setXp((x) => x + 25);
+              showToast(
+                pickleBallState.rallyCount >= 3
+                  ? `Rally x${pickleBallState.rallyCount}! 🎾 +25 XP`
+                  : 'Tennis Forehand Return! 🎾 +25 XP',
+                'Crisp return over the net!',
+                '#10B981'
+              );
+              tennisScoreCooldown = 0.85;
+            } else if (playerOnSouthCourtNow && lastDetectedSportsZone === 'tennis') {
+              // Missed ball when player is actively on court -> Coach Leo point & quick serve reset
+              setAiPickleballScore((s) => s + 1);
+              pickleBallState.rallyCount = 0;
+              pickleBallState.serveTimer = 1.15;
+              showToast('Coach Leo Point! 🎾', 'Get near the ball or press SWING (G) to return!', '#F59E0B');
+            } else {
+              // Ambient campus tennis match return by South Court NPC
+              pickleBallState.z = TENNIS_CENTER.z + 8.5;
+              pickleBallState.vz = -10.4 - Math.random() * 1.4;
+              pickleBallState.vx = (Math.random() - 0.5) * 5.0;
+              pickleBallState.vy = 4.65;
+              pickleBallState.bouncesOnSide = 0;
+              pickleBallState.lastHitter = 'npc';
+            }
           }
         }
 
         pickleBallMesh.position.set(pickleBallState.x, pickleBallState.y, pickleBallState.z);
+        pickleBallMesh.rotation.x += pickleBallState.vz * dt * 0.9;
+        pickleBallMesh.rotation.z -= pickleBallState.vx * dt * 0.9;
+        pickleBallShadow.visible = true;
+        pickleBallShadow.position.set(pickleBallState.x, 0.095, pickleBallState.z);
+        const tBallScale = THREE.MathUtils.clamp(1.05 - (pickleBallState.y - 0.24) * 0.14, 0.42, 1.05);
+        pickleBallShadow.scale.set(tBallScale, tBallScale, 1);
+        pickleBallShadowMat.opacity = 0.34 * tBallScale;
+
+        const targetCoachX = THREE.MathUtils.clamp(
+          pickleBallState.x,
+          TENNIS_CENTER.x - 5.2,
+          TENNIS_CENTER.x + 5.2
+        );
         pickleOpponentRig.root.position.x = THREE.MathUtils.damp(
           pickleOpponentRig.root.position.x,
-          pickleBallState.x,
-          6,
+          targetCoachX,
+          6.5,
           dt
         );
+        const coachMoveRate = (pickleOpponentRig.root.position.x - coachPrevX) / Math.max(0.008, dt);
+        coachPrevX = pickleOpponentRig.root.position.x;
+
+        pickleOpponentRig.glb.setAnimState(
+          coachSwingTimer > 0 ? 'swing' : Math.abs(coachMoveRate) > 0.35 ? 'walk' : 'idle',
+          false,
+          Math.abs(coachMoveRate)
+        );
+        pickleOpponentRig.glb.update(dt);
+
+        coachRacket.visible = nearTennisCourt;
+        if (coachRacket.visible) {
+          pickleOpponentRig.root.updateMatrixWorld(true);
+          const coachHandBone = pickleOpponentRig.glb.getRightHandBone();
+          if (coachHandBone) {
+            coachHandBone.getWorldPosition(_npcRacketHandPos);
+            coachRacket.position.set(
+              _npcRacketHandPos.x,
+              _npcRacketHandPos.y + 0.02,
+              _npcRacketHandPos.z + 0.04
+            );
+          } else {
+            coachRacket.position.set(
+              pickleOpponentRig.root.position.x - 0.3,
+              1.25,
+              pickleOpponentRig.root.position.z + 0.28
+            );
+          }
+          if (coachSwingTimer > 0) {
+            const ct = 1 - coachSwingTimer / 0.48;
+            const carc = Math.sin(ct * Math.PI);
+            coachRacket.rotation.set(Math.PI * 0.34 + carc * 0.45, -0.65 + ct * 1.5, -0.45 + ct * 0.85, 'YXZ');
+          } else {
+            coachRacket.rotation.set(Math.PI * 0.35, 0.22, -0.22, 'YXZ');
+          }
+        }
 
         // Animate Grandstand Spectators only when near Era Tennis Court
-        const nearTennisCourt =
-          Math.abs(playerState.x - TENNIS_CENTER.x) < 80 &&
-          Math.abs(playerState.z - TENNIS_CENTER.z) < 80;
         if (nearTennisCourt && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
           for (let i = 0; i < tennisSpectators.length; i++) {
             const spec = tennisSpectators[i];
@@ -19764,6 +20234,7 @@ export function EraVerse() {
         const maxVisibleNpcDist = isLowPerfFrame ? 58 : 74;
         if (distToPlayerNpc > maxVisibleNpcDist) {
           npc.rig.root.visible = false;
+          npc.racketMesh.visible = false;
           return;
         }
         const npcSkipMod =
@@ -20186,17 +20657,20 @@ export function EraVerse() {
           npc.rig.rightArm.rotation.z = THREE.MathUtils.damp(npc.rig.rightArm.rotation.z, 0.35, 14, stepDt);
         }
 
+        const npcSurfaceY = getOutdoorSurfaceY(npc.rig.root.position.x, npc.rig.root.position.z);
         const targetRootY =
           npc.activity === 'football' && keeperGoalCooldown > 1.1
-            ? Math.abs(Math.sin(elapsed * 10 + idx)) * 0.55
-            : 0;
-        npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, targetRootY, 10, stepDt);
+            ? npcSurfaceY + Math.abs(Math.sin(elapsed * 10 + idx)) * 0.55
+            : npcSurfaceY;
+        npc.rig.root.position.y = THREE.MathUtils.damp(npc.rig.root.position.y, targetRootY, 12, stepDt);
 
         // Animate each student's customized Mia / Mike / Annie GLB model
         const npcOnVehicle = !isNpcOnBeach && npc.rig.vehicleGroup.children.length > 0;
         const npcGlbState: GlbAnimState =
-          npc.kickTimer > 0 || npc.swingTimer > 0
+          npc.kickTimer > 0
             ? 'kick'
+            : npc.swingTimer > 0
+            ? 'swing'
             : npc.emoteType === 'cheer' && npc.emoteTimer > 0
             ? 'cheer'
             : npc.greetWaveTimer > 0 || npc.emoteType === 'wave' || npc.emoteType === 'highfive'
@@ -20218,6 +20692,39 @@ export function EraVerse() {
         npc.rig.glb.setAnimState(npcGlbState, false, npcActualSpeed);
         npc.rig.glb.container.position.y = npcOnVehicle ? 0.24 : 0;
         npc.rig.glb.update(stepDt);
+
+        if (npc.racketMesh.visible) {
+          npc.rig.root.updateMatrixWorld(true);
+          const npcHandBone = npc.rig.glb.getRightHandBone();
+          const nfX = Math.sin(npc.smoothRotY);
+          const nfZ = Math.cos(npc.smoothRotY);
+          if (npcHandBone) {
+            npcHandBone.getWorldPosition(_npcRacketHandPos);
+            npc.racketMesh.position.set(
+              _npcRacketHandPos.x + nfX * 0.04,
+              _npcRacketHandPos.y + 0.02,
+              _npcRacketHandPos.z + nfZ * 0.04
+            );
+          } else {
+            npc.racketMesh.position.set(
+              npc.rig.root.position.x + nfX * 0.28,
+              npc.rig.root.position.y + 1.25,
+              npc.rig.root.position.z + nfZ * 0.28
+            );
+          }
+          if (npc.swingTimer > 0) {
+            const nst = 1 - Math.max(0, npc.swingTimer) / 0.42;
+            const narc = Math.sin(nst * Math.PI);
+            npc.racketMesh.rotation.set(
+              Math.PI * 0.34 + narc * 0.45,
+              npc.smoothRotY - 0.65 + nst * 1.5,
+              -0.45 + nst * 0.85,
+              'YXZ'
+            );
+          } else {
+            npc.racketMesh.rotation.set(Math.PI * 0.35, npc.smoothRotY + 0.22, -0.22, 'YXZ');
+          }
+        }
 
         if (npc.rig.root.visible) {
           if (distToPlayerNpc < closestNpcDist) {
@@ -20564,7 +21071,7 @@ export function EraVerse() {
 
       // Proximity Prompts (Cached so React state only updates when proximity target actually changes)
       if (activeInteriorBuilding) {
-        if (isEraTownShopBuilding(activeInteriorBuilding.id) && bookshopInteriorHandle) {
+        if (isVocabHuntShop(activeInteriorBuilding.id) && bookshopInteriorHandle) {
           bookshopInteriorHandle.updateAnimation(elapsed, dt);
         }
         let nearBoard: WallBoardSpec | null = null;
@@ -21088,30 +21595,40 @@ export function EraVerse() {
       return;
     }
 
-    setPlayerProfile((prev) => ({
-      ...prev,
-      id: char.id,
-      realUserId: char.realUserId,
-      email: char.email,
-      name: char.name,
-      fullName: char.fullName,
-      cohort: char.cohort,
-      roleTitle: char.roleTitle,
-      specialty: char.specialty,
-      avatarDetails: char.avatarDetails,
-      shirtColor: char.shirtColor,
-      hairColor: char.hairColor,
-      skinColor: char.skinColor,
-      hatType: char.hatType,
-      accessoryType: char.accessoryType,
-      gender: char.gender || prev.gender || 'boy',
-      hairStyle: char.hairStyle || prev.hairStyle || 'classic',
-      bodyType: char.bodyType || prev.bodyType || 'regular',
-      clothingType: char.clothingType || prev.clothingType || 'varsity',
-      pantsColor: char.pantsColor || prev.pantsColor || '#1e293b',
-      beltType: char.beltType || prev.beltType || 'none',
-      vehicleType: char.vehicleType || prev.vehicleType || 'none'
-    }));
+    setPlayerProfile((prev) =>
+      sanitizeEquippedGearByOwnership(
+        {
+          ...prev,
+          id: char.id,
+          realUserId: char.realUserId,
+          email: char.email,
+          name: char.name,
+          fullName: char.fullName,
+          cohort: char.cohort,
+          roleTitle: char.roleTitle,
+          specialty: char.specialty,
+          avatarDetails: char.avatarDetails,
+          shirtColor: char.shirtColor,
+          hairColor: char.hairColor,
+          skinColor: char.skinColor,
+          hatType: 'none',
+          hatStyle: 'none',
+          accessoryType: 'none',
+          glassesStyle: 'None',
+          bagType: 'none',
+          accessories: [],
+          gender: char.gender || prev.gender || 'boy',
+          hairStyle: char.hairStyle || prev.hairStyle || 'classic',
+          bodyType: char.bodyType || prev.bodyType || 'regular',
+          clothingType: char.clothingType || prev.clothingType || 'varsity',
+          pantsColor: char.pantsColor || prev.pantsColor || '#1e293b',
+          beltType: char.beltType || prev.beltType || 'none',
+          vehicleType: 'none',
+          rideStyle: 'none'
+        },
+        ownedShopItems
+      )
+    );
     setShowCharactersModal(false);
     showToast(`Now Playing as ${char.name} (${char.cohort})`, char.motto, char.cohort === 'IELTS 2' ? '#10B981' : '#2563EB');
   };
@@ -21421,8 +21938,14 @@ export function EraVerse() {
                     setShowFacultyModal(true);
                     return;
                   }
-                  if (isEraTownShopBuilding(insideBuilding.id)) {
+                  if (isVocabHuntShop(insideBuilding.id)) {
                     setShowBookshopGuideModal((prev) => !prev);
+                    return;
+                  }
+                  if (insideBuilding.id === 'reading') {
+                    setEraShopInitialTab('shop');
+                    setEraShopInitialCat('all');
+                    setActiveBuildingModal('reading');
                     return;
                   }
                   if (insideBuilding.id.startsWith('class_')) {
@@ -21440,12 +21963,18 @@ export function EraVerse() {
                 <span className="hidden md:inline">
                   {insideBuilding.id === 'faculty_hq'
                     ? 'Open ERA Faculty'
-                    : isEraTownShopBuilding(insideBuilding.id)
+                    : isVocabHuntShop(insideBuilding.id)
                     ? `10-Word Vocab List (${bookshopFoundIds.length}/10)`
+                    : insideBuilding.id === 'reading'
+                    ? 'Open ERA SHOP'
                     : `Open ${insideBuilding.name}`}
                 </span>
                 <span className="md:hidden">
-                  {isEraTownShopBuilding(insideBuilding.id) ? `Vocab (${bookshopFoundIds.length}/10)` : 'Open'}
+                  {isVocabHuntShop(insideBuilding.id)
+                    ? `Vocab (${bookshopFoundIds.length}/10)`
+                    : insideBuilding.id === 'reading'
+                    ? 'Shop'
+                    : 'Open'}
                 </span>
               </button>
               <button
@@ -21504,7 +22033,7 @@ export function EraVerse() {
       </div>
 
       {/* 2A-BOOKSHOP. SIMPLE, CLEAN PICTURE-FIRST ERA TOWN SHOP VOCABULARY HUNT HUD */}
-      {insideBuilding && isEraTownShopBuilding(insideBuilding.id) && bookshopSessionWords.length > 0 && !showSettingsModal && !showChatModal && (() => {
+      {insideBuilding && isVocabHuntShop(insideBuilding.id) && bookshopSessionWords.length > 0 && !showSettingsModal && !showChatModal && (() => {
         const isSessionComplete = bookshopCurrentIndex >= bookshopSessionWords.length;
         const currentVocabTarget = !isSessionComplete
           ? bookshopSessionWords[bookshopCurrentIndex]
@@ -21662,7 +22191,7 @@ export function EraVerse() {
       })()}
 
       {/* 2A-BOOKSHOP-MODAL. SIMPLE PICTURE & WORD LIST MODAL */}
-      {showBookshopGuideModal && insideBuilding && isEraTownShopBuilding(insideBuilding.id) && (
+      {showBookshopGuideModal && insideBuilding && isVocabHuntShop(insideBuilding.id) && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
           <div className="bg-slate-900 border-2 border-amber-400/70 rounded-2xl max-w-2xl w-full max-h-[82vh] flex flex-col shadow-2xl overflow-hidden text-white">
             <div className="px-5 py-3.5 bg-slate-950 border-b border-white/10 flex items-center justify-between gap-3">
@@ -22656,152 +23185,7 @@ export function EraVerse() {
         </div>
       )}
 
-      {/* HERO FISH CATCH SPOTLIGHT — Emphasizes the Fish Kind, Rarity & Dollar Value */}
-      {activeCatchCard &&
-        !boatRideState.active &&
-        !insideBuilding &&
-        !showSettingsModal &&
-        !showChatModal && (() => {
-          const isTrash = activeCatchCard.isTrash || activeCatchCard.price <= 0;
-          const isGoldTier = !isTrash && (activeCatchCard.rarity === 'Legendary' || activeCatchCard.rarity === 'Epic' || activeCatchCard.price >= 40);
-          const isRareTier = !isTrash && !isGoldTier && (activeCatchCard.rarity === 'Rare' || activeCatchCard.price >= 9);
-
-          const realFishInBagCount = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0).length;
-          const isBagAtMax = realFishInBagCount >= activeFishBagTier.capacity;
-
-          const cardTheme = isTrash
-            ? {
-                border: 'border-sky-300',
-                accentBar: 'from-sky-400 via-cyan-400 to-slate-400',
-                frameBg: 'from-sky-100 via-slate-100 to-white border-sky-300',
-                tag: 'bg-slate-200 text-slate-700 border-slate-300',
-                label: 'OCEAN TRASH · AUTO-DISCARDED'
-              }
-            : isGoldTier
-            ? {
-                border: 'border-amber-400',
-                accentBar: 'from-amber-400 via-yellow-300 to-emerald-400',
-                frameBg: 'from-amber-100 via-sky-100 to-cyan-50 border-amber-300',
-                tag: 'bg-amber-100 text-amber-900 border-amber-300',
-                label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
-              }
-            : isRareTier
-            ? {
-                border: 'border-cyan-400',
-                accentBar: 'from-sky-400 via-cyan-400 to-emerald-400',
-                frameBg: 'from-sky-100 via-cyan-100 to-white border-cyan-300',
-                tag: 'bg-sky-100 text-sky-900 border-sky-300',
-                label: `${activeCatchCard.rarity.toUpperCase()} CATCH`
-              }
-            : {
-                border: 'border-sky-400',
-                accentBar: 'from-sky-400 via-teal-400 to-emerald-400',
-                frameBg: 'from-sky-100 via-cyan-50 to-white border-sky-300',
-                tag: 'bg-teal-100 text-teal-900 border-teal-300',
-                label: 'FISH CAUGHT · ADDED TO BAG'
-              };
-
-          return (
-            <div className="absolute top-[68px] sm:top-[78px] inset-x-0 z-20 flex justify-center pointer-events-none px-3">
-              <div
-                className={`pointer-events-auto relative overflow-hidden rounded-3xl bg-gradient-to-br from-sky-50 via-cyan-50 to-white border-2 ${cardTheme.border} shadow-[0_20px_50px_rgba(2,132,199,0.28)] w-full max-w-[390px] sm:max-w-[460px]`}
-              >
-                <div className={`h-2 w-full bg-gradient-to-r ${cardTheme.accentBar}`} />
-
-                <button
-                  type="button"
-                  onClick={() => setActiveCatchCard(null)}
-                  aria-label="Close"
-                  className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-black flex items-center justify-center cursor-pointer transition-colors"
-                >
-                  ✕
-                </button>
-
-                <div className="p-4 sm:p-5 flex items-center gap-4">
-                  {/* Extra-Large Bright Ocean-Sky Fish Picture Showcase */}
-                  <div
-                    className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br ${cardTheme.frameBg} border-2 flex items-center justify-center shrink-0 shadow-inner p-2`}
-                  >
-                    <FishSpeciesArtwork fish={activeCatchCard} size="xl" />
-                  </div>
-
-                  {/* Species Name, Bag Counter & Glowing Gold + Emerald Price Badge */}
-                  <div className="min-w-0 flex-1 pr-5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border ${cardTheme.tag}`}
-                      >
-                        {cardTheme.label}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md border tabular-nums ${
-                          isBagAtMax
-                            ? 'bg-amber-400 text-slate-950 border-amber-500'
-                            : 'bg-sky-100 text-sky-900 border-sky-300'
-                        }`}
-                      >
-                        🎒 Bag: {realFishInBagCount}/{activeFishBagTier.capacity}
-                      </span>
-                    </div>
-
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 leading-tight truncate mt-1.5">
-                      {activeCatchCard.name}
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {isTrash ? (
-                        <span className="px-3.5 py-1.5 rounded-2xl bg-amber-100 border-2 border-amber-300 text-amber-900 font-black text-base sm:text-lg leading-none tabular-nums">
-                          $0 Value
-                        </span>
-                      ) : (
-                        <span className="px-4 py-1.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 border-2 border-amber-300 text-white font-black text-xl sm:text-2xl leading-none tabular-nums shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
-                          💵 ${activeCatchCard.price}
-                        </span>
-                      )}
-
-                      {isBagAtMax ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCatchCard(null);
-                            setFishingModalInitialTab('market');
-                            setShowFishingModal(true);
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
-                        >
-                          🎒 Bag Full — Sell Fish
-                        </button>
-                      ) : fishingBaitCount > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCatchCard(null);
-                            gameActionsRef.current?.castFishingPole();
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
-                        >
-                          🎣 Cast Again ({fishingBaitCount})
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCatchCard(null);
-                            setFishingModalInitialTab('quiz');
-                            setShowFishingModal(true);
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs transition-colors cursor-pointer whitespace-nowrap shadow-sm"
-                        >
-                          🪱 Get Bait
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+      {/* Caught fish & trash names and prices now float cleanly directly underneath the 3D caught model (no popup boxes) */}
 
       {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || caughtFishBasket.length > 0) &&
         !boatRideState.active &&
@@ -23471,8 +23855,14 @@ export function EraVerse() {
           isAdmin={isAdmin}
           studentCourse={userCourse || playerProfile.cohort}
           playerProfile={playerProfile}
+          lifeProfile={lifeProfile}
+          onAdoptPet={handleAdoptPet}
+          onEquipPet={handleEquipPet}
           onUpdateProfile={(updated) => {
-            const nextProfile = { ...playerProfile, ...updated };
+            const nextProfile = sanitizeEquippedGearByOwnership(
+              { ...playerProfile, ...updated },
+              ownedShopItems
+            );
             setPlayerProfile(nextProfile);
             persistAvatarCustomization(nextProfile, eraGems, ownedShopItems, eraDollars);
           }}
@@ -23495,7 +23885,7 @@ export function EraVerse() {
                 uid: activeUid,
                 type: 'spend',
                 amount: dollarCost,
-                source: 'EraSHOP',
+                source: 'ERA SHOP',
                 reason: `Purchased ${item.name}`,
                 actorName: playerProfile.name || 'Student',
                 itemIdToOwn: item.id,
@@ -23523,7 +23913,7 @@ export function EraVerse() {
             soundEngine.playUiClick();
             const nextProfile = {
               ...playerProfile,
-              [item.applyKey]: item.applyValue,
+              ...(item.category !== 'fish_bags' ? { [item.applyKey]: item.applyValue } : {}),
               ...(item.extraUpdates || {}),
               ...(item.shirtColorOverride ? { shirtColor: item.shirtColorOverride } : {}),
               ...(item.pantsColorOverride ? { pantsColor: item.pantsColorOverride } : {})
@@ -23533,14 +23923,16 @@ export function EraVerse() {
             if (item.category === 'fish_bags') {
               const upgradedBag = resolveFishBagTier(nextOwned);
               showToast(
-                `🎒 Unlocked ${upgradedBag.name} (${upgradedBag.capacity} Fish Max)!`,
-                `You can now carry up to ${upgradedBag.capacity} fish in your Fish Bag before selling!`,
+                `Unlocked ${upgradedBag.name} (${upgradedBag.capacity} Fish Max)!`,
+                `You can now carry up to ${upgradedBag.capacity} fish in your Fish Bag before selling.`,
                 '#10B981'
               );
             } else {
               showToast(
                 `Purchased & Equipped ${item.name} (-$${dollarCost})`,
-                `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your wallet and dashboard!"`,
+                item.perkLabel
+                  ? `Active perk unlocked: ${item.perkLabel}! Synced to your character.`
+                  : `Candy: "Looks awesome on you, ${playerProfile.name}! Synced to your profile."`,
                 '#EC4899'
               );
             }
@@ -23553,9 +23945,19 @@ export function EraVerse() {
                 ? 'varsity'
                 : 'none'
               : item.applyValue;
+            const clearExtras = isCurrentlyEquipped
+              ? item.applyKey === 'accessoryType'
+                ? { glassesStyle: 'None' }
+                : item.applyKey === 'hatType'
+                ? { hatStyle: 'none' }
+                : item.applyKey === 'vehicleType'
+                ? { rideStyle: 'none' }
+                : {}
+              : {};
             const nextProfile = {
               ...playerProfile,
               [item.applyKey]: nextVal,
+              ...clearExtras,
               ...(!isCurrentlyEquipped && item.extraUpdates ? item.extraUpdates : {}),
               ...(!isCurrentlyEquipped && item.shirtColorOverride ? { shirtColor: item.shirtColorOverride } : {}),
               ...(!isCurrentlyEquipped && item.pantsColorOverride ? { pantsColor: item.pantsColorOverride } : {})
@@ -23564,14 +23966,14 @@ export function EraVerse() {
             persistAvatarCustomization(nextProfile, eraGemsRef.current, ownedShopItems);
             showToast(
               isCurrentlyEquipped ? `Unequipped ${item.name}` : `Equipped ${item.name}!`,
-              `Candy: "Updated your 3D character in EraVerse & your Student Dashboard!"`,
+              `Updated your 3D character in EraVerse & your Student Dashboard.`,
               '#EC4899'
             );
           }}
           onRewardGems={(_gemsWon, dollarsWon, reason) => {
             soundEngine.playGoalCheer();
             awardPlayerCurrency(dollarsWon, 0, 25, {
-              source: 'EraSHOP Reward',
+              source: 'ERA SHOP Reward',
               reason
             });
             showToast(
@@ -23586,7 +23988,7 @@ export function EraVerse() {
             setShowCustomizerModal(false);
             if (activeBuildingModal === 'reading') setActiveBuildingModal(null);
             showToast(
-              '3D Character & EraSHOP Gear Saved!',
+              '3D Character & ERA SHOP Gear Saved!',
               `${playerProfile.name}'s 3D character is updated in EraVerse and your Student Dashboard!`,
               '#10B981'
             );
@@ -23879,7 +24281,9 @@ export function EraVerse() {
         }}
         onOpenPets={() => {
           soundEngine.playUiClick();
-          setShowPetsModal(true);
+          setEraShopInitialTab('shop');
+          setEraShopInitialCat('pets');
+          setActiveBuildingModal('reading');
         }}
         onEnterDorm={() => {
           gameActionsRef.current?.fastTravelToLandmark('dashboard');

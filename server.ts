@@ -234,7 +234,15 @@ interface ArenaRoomState {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const portFlagIndex = process.argv.indexOf("--port");
+  const cliPort =
+    portFlagIndex >= 0 && process.argv[portFlagIndex + 1]
+      ? Number(process.argv[portFlagIndex + 1])
+      : NaN;
+  const PORT =
+    (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : 0) ||
+    Number(process.env.PORT) ||
+    3000;
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ extended: true, limit: "50mb" }));
@@ -1186,18 +1194,19 @@ Requirements:
       : null;
 
   if (vitePromise) {
-    vitePromise
-      .then((v) => {
-        resolvedVite = v;
-        console.log("Vite dev middleware ready");
-      })
-      .catch((err) => {
-        console.error("Failed to initialize Vite dev middleware:", err);
-      });
+    vitePromise.then((v) => {
+      resolvedVite = v;
+      console.log("Vite dev middleware ready");
+    }).catch((err) => {
+      console.error("Failed to initialize Vite dev middleware:", err);
+    });
 
     app.use(async (req, res, next) => {
       try {
         const vite = resolvedVite ?? (await vitePromise);
+        if (!vite) {
+          return res.status(503).send("Dev middleware unavailable");
+        }
         vite.middlewares(req, res, next);
       } catch (err) {
         next(err);

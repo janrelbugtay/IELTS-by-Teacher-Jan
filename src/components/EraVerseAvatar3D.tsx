@@ -11,12 +11,20 @@ import {
   type GlbAnimState,
   type GlbAvatarController,
 } from '../utils/eraverseGlbCharacters';
+import type { PetSpeciesId } from '../utils/eraverseQuestsAndLife';
+import {
+  buildCompanionPet3D,
+  type CompanionPetRig,
+} from '../utils/eraverseWorldUpgrades';
 
 export interface EraVerseAvatar3DProps extends RealisticCharacterOptions {
   id?: string;
   name?: string;
   fullName?: string;
   cohort?: string;
+  bagType?: string;
+  previewPet?: PetSpeciesId | null;
+  previewPetName?: string;
   size?: number;
   width?: number;
   height?: number;
@@ -24,7 +32,7 @@ export interface EraVerseAvatar3DProps extends RealisticCharacterOptions {
   className?: string;
   showPedestal?: boolean;
   animationMode?: 'idle' | 'walk' | 'wave' | 'ride' | 'tpose';
-  cameraFocus?: 'full' | 'face';
+  cameraFocus?: 'full' | 'face' | 'back';
   autoSpin?: boolean;
   studioTheme?: string;
   onSnapshotReady?: (captureFn: () => string | null) => void;
@@ -51,6 +59,7 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const charRef = useRef<BuiltRealisticCharacter | null>(null);
   const glbCharRef = useRef<GlbAvatarController | null>(null);
+  const petRigRef = useRef<CompanionPetRig | null>(null);
   const pedestalGroupRef = useRef<THREE.Group | null>(null);
 
   const animModeRef = useRef(animationMode);
@@ -70,6 +79,12 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
     camFocusRef.current = cameraFocus;
     if (cameraFocus === 'full') {
       zoomDistanceRef.current = defaultFullBodyZRef.current;
+      targetRotYRef.current = 0.18;
+    } else if (cameraFocus === 'back') {
+      zoomDistanceRef.current = defaultFullBodyZRef.current * 0.96;
+      targetRotYRef.current = Math.PI - 0.35;
+    } else if (cameraFocus === 'face') {
+      targetRotYRef.current = 0.12;
     }
   }, [cameraFocus]);
 
@@ -336,12 +351,30 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
         }
       }
 
+      // Gently animate preview companion pet beside the student
+      const petRig = petRigRef.current;
+      if (petRig) {
+        const isFlying = petRig.flying || petRig.species === 'owl' || petRig.species === 'dragon';
+        petRig.root.position.y = isFlying
+          ? 0.92 + Math.sin(t * 3.1) * 0.11
+          : 0.02 + Math.abs(Math.sin(t * 3.4)) * 0.05;
+        petRig.root.rotation.y = -0.35 + Math.sin(t * 1.4) * 0.18;
+        if (petRig.wings && petRig.wings.length >= 2) {
+          const flap = Math.sin(t * 8.5) * 0.45;
+          petRig.wings[0].rotation.z = flap;
+          petRig.wings[1].rotation.z = -flap;
+        }
+        if (petRig.tail) {
+          petRig.tail.rotation.y = Math.sin(t * 7.2) * 0.35;
+        }
+      }
+
       // Smooth Camera Focus Interpolation
       if (cameraRef.current) {
         const isFace = camFocusRef.current === 'face';
-        const targetY = isFace ? 1.88 : 1.12;
-        const lookY = isFace ? 1.86 : 1.08;
-        const targetZ = isFace ? 1.55 : zoomDistanceRef.current;
+        const targetY = isFace ? 1.84 : 1.12;
+        const lookY = isFace ? 1.80 : 1.08;
+        const targetZ = isFace ? 1.65 : zoomDistanceRef.current;
 
         cameraRef.current.position.y += (targetY - cameraRef.current.position.y) * 0.1;
         cameraRef.current.position.z += (targetZ - cameraRef.current.position.z) * 0.1;
@@ -357,6 +390,10 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
       cancelAnimationFrame(frameId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', updateSize);
+      if (petRigRef.current) {
+        scene.remove(petRigRef.current.root);
+        petRigRef.current = null;
+      }
       if (glbCharRef.current) {
         glbCharRef.current.dispose();
         glbCharRef.current = null;
@@ -452,9 +489,11 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
         hatStyle: props.hatStyle,
         accessoryType: props.accessoryType,
         glassesStyle: props.glassesStyle,
+        bagType: props.bagType,
         vehicleType: props.vehicleType,
         rideStyle: props.rideStyle,
         bodyType: props.bodyType,
+        allowShopGear: true,
       },
       {
         targetHeight: 2.08,
@@ -516,11 +555,36 @@ export const EraVerseAvatar3D: React.FC<EraVerseAvatar3DProps> = (props) => {
     JSON.stringify(props.accessories || []),
     props.accessoryType,
     props.glassesStyle,
+    props.bagType,
     props.faceStyle,
     props.rideStyle,
     props.vehicleType,
     props.bikeColor,
   ]);
+
+  // Rebuild 3D Companion Pet preview beside the character when previewPet changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (petRigRef.current) {
+      scene.remove(petRigRef.current.root);
+      petRigRef.current = null;
+    }
+    if (!props.previewPet) return;
+    const pet = buildCompanionPet3D(props.previewPet, props.previewPetName || undefined);
+    const isFlying = pet.flying || props.previewPet === 'owl' || props.previewPet === 'dragon';
+    pet.root.scale.setScalar(0.58);
+    pet.root.position.set(0.76, isFlying ? 0.92 : 0.02, 0.22);
+    pet.root.rotation.y = -0.35;
+    scene.add(pet.root);
+    petRigRef.current = pet;
+    return () => {
+      if (petRigRef.current === pet) {
+        scene.remove(pet.root);
+        petRigRef.current = null;
+      }
+    };
+  }, [props.previewPet, props.previewPetName]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!interactive) return;

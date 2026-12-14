@@ -60,6 +60,11 @@ export interface CompanionPetSpec {
   id: PetSpeciesId;
   name: string;
   tagline: string;
+  tierLabel: 'Tier I' | 'Tier II' | 'Tier III';
+  perkLabel: string;
+  xpBonusPct: number;
+  fishSellBonusPct: number;
+  dollarBonusPct: number;
   priceDollars: number;
   streakUnlock?: number;
   accentHex: string;
@@ -71,28 +76,48 @@ export const COMPANION_PETS: CompanionPetSpec[] = [
     id: 'corgi',
     name: 'Golden Corgi',
     tagline: 'Cheerful quad companion with a bouncy trot',
+    tierLabel: 'Tier I',
+    perkLabel: '+10% Campus XP',
+    xpBonusPct: 10,
+    fishSellBonusPct: 0,
+    dollarBonusPct: 0,
     priceDollars: 50,
     accentHex: '#F59E0B'
   },
   {
-    id: 'shiba',
-    name: 'Campus Shiba',
-    tagline: 'Loyal crimson-scarf pup built for IELTS sprints',
-    priceDollars: 70,
-    accentHex: '#EA580C'
-  },
-  {
     id: 'cat',
     name: 'Calico Cat',
-    tagline: 'Graceful study buddy that curls up by desks',
+    tagline: 'Graceful study buddy that brings lucky catches at the shore',
+    tierLabel: 'Tier I',
+    perkLabel: '+10% Fish Market Sales',
+    xpBonusPct: 5,
+    fishSellBonusPct: 10,
+    dollarBonusPct: 0,
     priceDollars: 60,
     accentHex: '#EC4899'
+  },
+  {
+    id: 'shiba',
+    name: 'Campus Shiba',
+    tagline: 'Loyal crimson-scarf pup built for IELTS sprints & quests',
+    tierLabel: 'Tier II',
+    perkLabel: '+15% Era Dollar Rewards',
+    xpBonusPct: 10,
+    fishSellBonusPct: 0,
+    dollarBonusPct: 15,
+    priceDollars: 75,
+    accentHex: '#EA580C'
   },
   {
     id: 'owl',
     name: 'Scholar Owl',
     tagline: 'Glides beside you wearing a mini graduation cap',
-    priceDollars: 90,
+    tierLabel: 'Tier II',
+    perkLabel: '+20% Campus XP · +10% Dollars',
+    xpBonusPct: 20,
+    fishSellBonusPct: 5,
+    dollarBonusPct: 10,
+    priceDollars: 95,
     streakUnlock: 3,
     accentHex: '#6366F1',
     flying: true
@@ -100,8 +125,13 @@ export const COMPANION_PETS: CompanionPetSpec[] = [
   {
     id: 'dragon',
     name: 'Emerald Dragon',
-    tagline: 'Playful pocket dragon unlocked by dedicated scholars',
-    priceDollars: 120,
+    tagline: 'Playful pocket dragon for dedicated campus scholars',
+    tierLabel: 'Tier III',
+    perkLabel: '+20% XP · +15% Dollars & Fish',
+    xpBonusPct: 20,
+    fishSellBonusPct: 15,
+    dollarBonusPct: 15,
+    priceDollars: 130,
     streakUnlock: 7,
     accentHex: '#10B981',
     flying: true

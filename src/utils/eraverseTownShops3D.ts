@@ -508,11 +508,11 @@ export const ERA_TOWN_SHOPS_BY_ID: Record<string, EraTownShopConfig> = {
 
   reading: {
     buildingId: 'reading',
-    shopName: 'ERA Clothing Store',
-    shortSign: 'ERA CLOTHING',
-    emoji: '👗',
-    tagline: 'Fashionable Jackets, Dresses, Hats, Shoes, Bags & Accessories',
-    activityTitle: 'Fashion Boutique & Clothing Vocabulary Hunt',
+    shopName: 'ERA SHOP',
+    shortSign: 'ERA SHOP',
+    emoji: '🛍️',
+    tagline: 'Accessories, Bags, Bikes, Pets & Uniform Style',
+    activityTitle: 'ERA SHOP Gear & Accessories Vocabulary Hunt',
     primaryColorHex: '#DB2777',
     primaryColor: 0xdb2777,
     secondaryColorHex: '#FCE7F3',
@@ -521,37 +521,37 @@ export const ERA_TOWN_SHOPS_BY_ID: Record<string, EraTownShopConfig> = {
     awningStripeB: '#fdf2f8',
     rooftopType: 'clothing_hanger',
     staff: {
-      name: 'Ms. Chloe • Fashion Stylist',
-      roleTitle: 'CLOTHING STORE STAFF',
+      name: 'Candy • ERA SHOP Host',
+      roleTitle: 'ERA SHOP MANAGER',
       gender: 'girl',
       shirtColor: '#db2777',
       hairColor: '#1e293b',
       skinColor: '#fde68a',
-      hairStyle: 'bun',
+      hairStyle: 'ponytail',
       clothingType: 'skirt_outfit',
       hatType: 'none',
-      accessoryType: 'sunglasses',
-      beltType: 'gold_belt'
+      accessoryType: 'none',
+      beltType: 'none'
     },
     items: buildShopItems('reading', [
+      { id: 'handbag', word: 'school bag', phonetic: '/skuːl bæɡ/', category: 'Bags', definition: 'A durable bag with straps for carrying books, gear, and campus supplies.', example: 'She bought a new school bag at ERA SHOP.', accentHex: '#d97706', accentColor: 0xd97706 },
+      { id: 'sunglasses', word: 'sunglasses', phonetic: '/ˈsʌnɡlæsɪz/', category: 'Accessories', definition: 'Dark-tinted eyewear that protects your eyes from bright sunlight.', example: 'He tried on cool sunglasses inside ERA SHOP.', accentHex: '#8b5cf6', accentColor: 0x8b5cf6 },
+      { id: 'baseball_cap', word: 'baseball cap', phonetic: '/ˈbeɪsbɔːl kæp/', category: 'Headgear', definition: 'A sporty cap with a curved front visor to block sunlight.', example: 'Put on your baseball cap for the outdoor game.', accentHex: '#ef4444', accentColor: 0xef4444 },
+      { id: 'sneakers', word: 'sneakers', phonetic: '/ˈsniːkərz/', category: 'Footwear', definition: 'Comfortable rubber-soled athletic shoes with laces for running.', example: 'Tie your sneakers before playing sports.', accentHex: '#ef4444', accentColor: 0xef4444 },
+      { id: 'travel_suitcase', word: 'travel pack', phonetic: '/ˈtrævəl pæk/', category: 'Bags', definition: 'A sturdy travel pack with a handle for carrying extra gear.', example: 'Pack your supplies neatly in the travel pack.', accentHex: '#06b6d4', accentColor: 0x06b6d4 },
+      { id: 'sun_hat', word: 'sun hat', phonetic: '/sʌn hæt/', category: 'Headgear', definition: 'A wide-brimmed woven straw hat that shades your face from the sun.', example: 'Wear a straw sun hat at the beach.', accentHex: '#eab308', accentColor: 0xeab308 },
+      { id: 'wool_scarf', word: 'wool scarf', phonetic: '/wʊl skɑːrf/', category: 'Accessories', definition: 'A soft striped fabric wrap worn around the neck for warmth.', example: 'Wrap a warm wool scarf around your neck.', accentHex: '#f97316', accentColor: 0xf97316 },
       { id: 'winter_jacket', word: 'jacket', phonetic: '/ˈdʒækɪt/', category: 'Outerwear', definition: 'A stylish warm coat with sleeves and buttons worn outdoors.', example: 'Zip up your warm jacket before going outside.', accentHex: '#2563eb', accentColor: 0x2563eb },
       { id: 'party_dress', word: 'summer dress', phonetic: '/drɛs/', category: 'Apparel', definition: 'A colorful one-piece garment with a bodice and flowing skirt.', example: 'She wore a pink summer dress to the garden party.', accentHex: '#ec4899', accentColor: 0xec4899 },
-      { id: 'sneakers', word: 'sneakers', phonetic: '/ˈsniːkərz/', category: 'Footwear', definition: 'Comfortable rubber-soled athletic shoes with laces for running.', example: 'Tie your sneakers before playing sports.', accentHex: '#ef4444', accentColor: 0xef4444 },
-      { id: 'handbag', word: 'handbag', phonetic: '/ˈhændbæɡ/', category: 'Bags', definition: 'A fashionable leather purse with handles for carrying personal items.', example: 'She kept her wallet and keys inside her handbag.', accentHex: '#d97706', accentColor: 0xd97706 },
       { id: 't_shirt', word: 'T-shirt', phonetic: '/ˈtiːʃɜːrt/', category: 'Tops', definition: 'A casual short-sleeved cotton shirt shaped like the letter T.', example: 'He wore a bright blue cotton T-shirt.', accentHex: '#0ea5e9', accentColor: 0x0ea5e9 },
       { id: 'sweater', word: 'knitted sweater', phonetic: '/ˈswɛtər/', category: 'Tops', definition: 'A warm wool pullover jumper with long sleeves for cool weather.', example: 'My grandmother knitted a cozy red sweater.', accentHex: '#e11d48', accentColor: 0xe11d48 },
       { id: 'blue_jeans', word: 'blue jeans', phonetic: '/bluː dʒiːnz/', category: 'Pants', definition: 'Durable denim trousers with pockets and belt loops.', example: 'Blue jeans are comfortable for everyday wear.', accentHex: '#1d4ed8', accentColor: 0x1d4ed8 },
-      { id: 'sun_hat', word: 'sun hat', phonetic: '/sʌn hæt/', category: 'Hats', definition: 'A wide-brimmed woven straw hat that shades your face from the sun.', example: 'Wear a straw sun hat at the beach.', accentHex: '#eab308', accentColor: 0xeab308 },
-      { id: 'baseball_cap', word: 'baseball cap', phonetic: '/ˈbeɪsbɔːl kæp/', category: 'Hats', definition: 'A sporty cap with a curved front visor to block sunlight.', example: 'Put on your baseball cap for the outdoor game.', accentHex: '#ef4444', accentColor: 0xef4444 },
-      { id: 'wool_scarf', word: 'wool scarf', phonetic: '/wʊl skɑːrf/', category: 'Accessories', definition: 'A soft striped fabric wrap worn around the neck for warmth.', example: 'Wrap a warm wool scarf around your neck.', accentHex: '#f97316', accentColor: 0xf97316 },
-      { id: 'sunglasses', word: 'sunglasses', phonetic: '/ˈsʌnɡlæsɪz/', category: 'Accessories', definition: 'Dark-tinted eyewear that protects your eyes from bright sunlight.', example: 'She put on her cool sunglasses outside.', accentHex: '#8b5cf6', accentColor: 0x8b5cf6 },
       { id: 'leather_boots', word: 'rain boots', phonetic: '/reɪn buːts/', category: 'Footwear', definition: 'Tall waterproof boots worn to keep feet dry in puddles.', example: 'Wear yellow rain boots on a rainy day.', accentHex: '#facc15', accentColor: 0xfacc15 },
       { id: 'leather_belt', word: 'leather belt', phonetic: '/ˈlɛðər bɛlt/', category: 'Accessories', definition: 'A band of leather with a golden metal buckle worn around the waist.', example: 'Fasten the golden buckle on your leather belt.', accentHex: '#92400e', accentColor: 0x92400e },
       { id: 'bow_tie', word: 'silk necktie', phonetic: '/ˈnɛktaɪ/', category: 'Formal', definition: 'A formal ribbon of silk worn neatly under a shirt collar.', example: 'He wore a smart suit and a red silk necktie.', accentHex: '#dc2626', accentColor: 0xdc2626 },
       { id: 'winter_gloves', word: 'mittens', phonetic: '/ˈmɪtənz/', category: 'Accessories', definition: 'Warm knitted hand coverings for cold snowy weather.', example: 'Keep your hands warm with a pair of mittens.', accentHex: '#10b981', accentColor: 0x10b981 },
       { id: 'pleated_skirt', word: 'pleated skirt', phonetic: '/skɜːrt/', category: 'Apparel', definition: 'A folded garment that hangs from the waist.', example: 'Her school uniform has a neat pleated skirt.', accentHex: '#ec4899', accentColor: 0xec4899 },
       { id: 'hoodie', word: 'hoodie', phonetic: '/ˈhʊdi/', category: 'Outerwear', definition: 'A cozy sweatshirt with a hood and front pocket.', example: 'Pull on a comfortable purple hoodie.', accentHex: '#7c3aed', accentColor: 0x7c3aed },
-      { id: 'travel_suitcase', word: 'suitcase', phonetic: '/ˈsuːtkeɪs/', category: 'Luggage', definition: 'A rolling travel case with a telescopic handle for packing clothes.', example: 'Pack your clothes neatly in the rolling suitcase.', accentHex: '#06b6d4', accentColor: 0x06b6d4 },
       { id: 'pearl_necklace', word: 'necklace', phonetic: '/ˈnɛkləs/', category: 'Jewelry', definition: 'A string of shiny pearls or gems worn around the neck on a velvet stand.', example: 'The pearl necklace sparkles under the shop lights.', accentHex: '#f472b6', accentColor: 0xf472b6 },
       { id: 'striped_socks', word: 'striped socks', phonetic: '/strɑɪpt sɒks/', category: 'Footwear', definition: 'A pair of colorful knitted socks worn inside shoes.', example: 'Put on clean striped socks before your shoes.', accentHex: '#14b8a6', accentColor: 0x14b8a6 }
     ])
@@ -1038,16 +1038,29 @@ function createShopAFrameChalkTexture(cfg: EraTownShopConfig): THREE.CanvasTextu
   ctx.fillText(cfg.shortSign, 192, 74);
 
   ctx.fillStyle = '#34d399';
-  ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(`${cfg.emoji} 20+ 3D OBJECTS!`, 192, 126);
+  ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  if (cfg.buildingId === 'reading') {
+    ctx.fillText('BAGS · SHADES · BIKES · PETS', 192, 126);
+  } else {
+    ctx.fillText(`${cfg.emoji} 20+ 3D OBJECTS!`, 192, 126);
+  }
 
-  const lines = [
-    '1. Step Inside the Shop',
-    `2. Meet ${cfg.staff.name.split('•')[0].trim()}`,
-    '3. See the Target Picture',
-    '4. Click 10 3D Objects',
-    '5. Earn +$150 & XP!'
-  ];
+  const lines =
+    cfg.buildingId === 'reading'
+      ? [
+          '1. Step Inside ERA SHOP',
+          '2. Try On 3D Gear Live',
+          '3. Unlock Bags & Shades',
+          '4. Ride Bikes & Adopt Pets',
+          '5. Boost XP & Speed!'
+        ]
+      : [
+          '1. Step Inside the Shop',
+          `2. Meet ${cfg.staff.name.split('•')[0].trim()}`,
+          '3. See the Target Picture',
+          '4. Click 10 3D Objects',
+          '5. Earn +$150 & XP!'
+        ];
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 23px "Plus Jakarta Sans", system-ui, sans-serif';
   lines.forEach((ln, idx) => {
@@ -1056,7 +1069,7 @@ function createShopAFrameChalkTexture(cfg: EraTownShopConfig): THREE.CanvasTextu
 
   ctx.fillStyle = '#fbbf24';
   ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('★ ERA TOWN • COME IN! ★', 192, 466);
+  ctx.fillText(cfg.buildingId === 'reading' ? '★ OFFICIAL ERA SHOP ★' : '★ ERA TOWN • COME IN! ★', 192, 466);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2082,6 +2095,147 @@ export function getTownShopVocabPictureDataUrl(item: BookshopVocabItem): string 
 }
 
 // ============================================================================
+// BESPOKE 3D BOUTIQUE PROP SCULPTORS EXCLUSIVELY FOR ERA SHOP (reading)
+// Showcases Bikes, Backpacks, Sunglasses, Caps/Crowns, and Cute Pets!
+// ============================================================================
+function buildBoutiqueBikeProp3D(frameColor = 0xeab308): THREE.Group {
+  const g = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.8 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.25, metalness: 0.65 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.5 });
+
+  [-0.36, 0.36].forEach((wx) => {
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.036, 10, 22), tireMat);
+    tire.position.set(wx, 0.21, 0);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.014, 8, 20), rimMat);
+    rim.position.set(wx, 0.21, 0);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.08, 8), rimMat);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(wx, 0.21, 0);
+    g.add(tire, rim, hub);
+  });
+
+  const downTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.48, 8), frameMat);
+  downTube.position.set(0.08, 0.33, 0);
+  downTube.rotation.z = 0.85;
+  const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 8), frameMat);
+  topTube.position.set(0.0, 0.44, 0);
+  topTube.rotation.z = Math.PI / 2 - 0.08;
+  const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), frameMat);
+  seatPost.position.set(-0.18, 0.36, 0);
+  seatPost.rotation.z = 0.22;
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 8), frameMat);
+  fork.position.set(0.28, 0.38, 0);
+  fork.rotation.z = 0.24;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.1), seatMat);
+  seat.position.set(-0.22, 0.56, 0);
+  const handleStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 8), rimMat);
+  handleStem.rotation.x = Math.PI / 2;
+  handleStem.position.set(0.22, 0.58, 0);
+  const pedalCrank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 10), rimMat);
+  pedalCrank.rotation.x = Math.PI / 2;
+  pedalCrank.position.set(-0.08, 0.21, 0);
+  g.add(downTube, topTube, seatPost, fork, seat, handleStem, pedalCrank);
+  return g;
+}
+
+function buildBoutiqueBackpackProp3D(packColor = 0x0f766e, trimColor = 0xf59e0b): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: packColor, roughness: 0.45 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.3, metalness: 0.65 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.24), bodyMat);
+  body.position.y = 0.28;
+  const topDome = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.24, 14), bodyMat);
+  topDome.rotation.x = Math.PI / 2;
+  topDome.position.y = 0.52;
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.09), bodyMat);
+  pocket.position.set(0, 0.2, 0.14);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.03), trimMat);
+  buckle.position.set(0, 0.31, 0.19);
+  const zip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.025), trimMat);
+  zip.position.set(0, 0.41, 0.13);
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.016, 8, 14), darkMat);
+  loop.position.set(0, 0.72, 0);
+  g.add(body, topDome, pocket, buckle, zip, loop);
+  return g;
+}
+
+function buildBoutiqueShadesProp3D(frameColor = 0xf59e0b, lensColor = 0x0f172a): THREE.Group {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.2, metalness: 0.85 });
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: lensColor,
+    roughness: 0.08,
+    metalness: 0.55,
+    emissive: lensColor,
+    emissiveIntensity: 0.18
+  });
+
+  const stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.2, 0.12, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.4 })
+  );
+  stand.position.y = 0.06;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.24, 10), frameMat);
+  post.position.y = 0.22;
+  g.add(stand, post);
+
+  [-0.15, 0.15].forEach((lx) => {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 10, 20), frameMat);
+    rim.position.set(lx, 0.36, 0.05);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.022, 18), lensMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(lx, 0.36, 0.05);
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.24), frameMat);
+    temple.position.set(lx * 1.65, 0.37, -0.07);
+    g.add(rim, lens, temple);
+  });
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.022, 0.022), frameMat);
+  bridge.position.set(0, 0.38, 0.05);
+  g.add(bridge);
+  return g;
+}
+
+function buildBoutiquePetProp3D(furColor = 0xf59e0b, collarColor = 0xdb2777): THREE.Group {
+  const g = new THREE.Group();
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.55 });
+  const furMat = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.5 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: collarColor, roughness: 0.35 });
+
+  const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.09, 18), cushionMat);
+  cushion.position.y = 0.045;
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), furMat);
+  body.scale.set(1, 1.12, 0.95);
+  body.position.set(0, 0.23, 0);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), whiteMat);
+  chest.position.set(0, 0.22, 0.09);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.022, 8, 18), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0.34, 0.02);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), furMat);
+  head.position.set(0, 0.46, 0.05);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), whiteMat);
+  muzzle.position.set(0, 0.42, 0.17);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), darkMat);
+  nose.position.set(0, 0.44, 0.23);
+  [-0.1, 0.1].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.13, 8), furMat);
+    ear.position.set(ex, 0.6, 0.04);
+    ear.rotation.z = ex > 0 ? -0.28 : 0.28;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), darkMat);
+    eye.position.set(ex * 0.55, 0.49, 0.18);
+    g.add(ear, eye);
+  });
+  g.add(cushion, body, chest, collar, head, muzzle, nose);
+  return g;
+}
+
+// ============================================================================
 // EXTERIOR ARCHITECTURE BUILDER FOR ALL 14 NEW ERA TOWN SHOPS
 // (EXACT SAME ARCHITECTURAL LANGUAGE AS ERA BOOKSHOP:
 //  1. 3D Rooftop Emblem Monument
@@ -2099,6 +2253,7 @@ export function buildTownShopExteriorDetails(
   const cfg = ERA_TOWN_SHOPS_BY_ID[b.id];
   if (!cfg) return;
 
+  const isEraBoutique = b.id === 'reading';
   const primaryMat = new THREE.MeshStandardMaterial({ color: cfg.primaryColor, roughness: 0.4, metalness: 0.15 });
   const secondaryMat = new THREE.MeshStandardMaterial({ color: cfg.secondaryColor, roughness: 0.45 });
   const walnutMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 });
@@ -2109,8 +2264,8 @@ export function buildTownShopExteriorDetails(
     roughness: 0.5
   });
   const displayGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xfde68a,
+    color: isEraBoutique ? 0xfce7f3 : 0xfef3c7,
+    emissive: isEraBoutique ? 0xf9a8d4 : 0xfde68a,
     emissiveIntensity: 0.18,
     roughness: 0.08,
     metalness: 0.2,
@@ -2129,37 +2284,65 @@ export function buildTownShopExteriorDetails(
     const roofCrest = new THREE.Group();
     roofCrest.position.set(0, b.h + 1.95, frontZ - 0.15 * b.frontDir);
 
-    const crestPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.42, 1.35), primaryMat);
-    const crestTrim = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.12, 1.48), goldBrassMat);
+    const crestPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.42, 1.45), primaryMat);
+    const crestTrim = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.12, 1.58), goldBrassMat);
     crestTrim.position.y = 0.24;
     roofCrest.add(crestPlinth, crestTrim);
     registerClick(crestPlinth);
 
-    // Centerpiece 3D rooftop sculpture using the shop's signature item scaled up
-    const signatureItem = cfg.items[0];
-    if (signatureItem) {
-      const heroSculpt = sculptTownShopObject3D(signatureItem.id, cfg.primaryColor);
-      heroSculpt.scale.setScalar(3.4);
-      heroSculpt.position.set(0, 0.32, 0);
-      heroSculpt.traverse((ch) => {
+    if (isEraBoutique) {
+      // ERA SHOP Rooftop Showcase: Gold Cruiser Bicycle flanked by Explorer Backpack & Companion Pet!
+      const heroBike = buildBoutiqueBikeProp3D(0xeab308);
+      heroBike.scale.setScalar(3.2);
+      heroBike.position.set(0, 0.26, 0);
+      heroBike.traverse((ch) => {
         if ((ch as THREE.Mesh).isMesh) registerClick(ch);
       });
-      roofCrest.add(heroSculpt);
-    }
+      roofCrest.add(heroBike);
 
-    // Flanking rooftop display pedestals with secondary 3D shop icons
-    [-5.2, 5.2].forEach((sideX, sIdx) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.45, 16), goldBrassMat);
-      ped.position.set(sideX, 0.24, 0);
-      roofCrest.add(ped);
-      const sideItem = cfg.items[(sIdx + 1) % cfg.items.length];
-      if (sideItem) {
-        const sideSculpt = sculptTownShopObject3D(sideItem.id, sideItem.accentColor);
-        sideSculpt.scale.setScalar(2.2);
-        sideSculpt.position.set(sideX, 0.46, 0);
-        roofCrest.add(sideSculpt);
+      const leftPed = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.45, 16), goldBrassMat);
+      leftPed.position.set(-5.3, 0.24, 0);
+      const shadesHero = buildBoutiqueShadesProp3D(0xf59e0b, 0x0f172a);
+      shadesHero.scale.setScalar(2.4);
+      shadesHero.position.set(-5.3, 0.46, 0);
+      roofCrest.add(leftPed, shadesHero);
+
+      const rightPed = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.45, 16), goldBrassMat);
+      rightPed.position.set(5.3, 0.24, 0);
+      const packAndPet = buildBoutiqueBackpackProp3D(0x06b6d4, 0xfacc15);
+      packAndPet.scale.setScalar(2.1);
+      packAndPet.position.set(4.8, 0.46, 0);
+      const petSculpt = buildBoutiquePetProp3D(0xf59e0b, 0xdb2777);
+      petSculpt.scale.setScalar(2.0);
+      petSculpt.position.set(5.9, 0.46, 0.1);
+      roofCrest.add(rightPed, packAndPet, petSculpt);
+    } else {
+      // Centerpiece 3D rooftop sculpture using the shop's signature item scaled up
+      const signatureItem = cfg.items[0];
+      if (signatureItem) {
+        const heroSculpt = sculptTownShopObject3D(signatureItem.id, cfg.primaryColor);
+        heroSculpt.scale.setScalar(3.4);
+        heroSculpt.position.set(0, 0.32, 0);
+        heroSculpt.traverse((ch) => {
+          if ((ch as THREE.Mesh).isMesh) registerClick(ch);
+        });
+        roofCrest.add(heroSculpt);
       }
-    });
+
+      // Flanking rooftop display pedestals with secondary 3D shop icons
+      [-5.2, 5.2].forEach((sideX, sIdx) => {
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.45, 16), goldBrassMat);
+        ped.position.set(sideX, 0.24, 0);
+        roofCrest.add(ped);
+        const sideItem = cfg.items[(sIdx + 1) % cfg.items.length];
+        if (sideItem) {
+          const sideSculpt = sculptTownShopObject3D(sideItem.id, sideItem.accentColor);
+          sideSculpt.scale.setScalar(2.2);
+          sideSculpt.position.set(sideX, 0.46, 0);
+          roofCrest.add(sideSculpt);
+        }
+      });
+    }
 
     bGroup.add(roofCrest);
   }
@@ -2181,7 +2364,7 @@ export function buildTownShopExteriorDetails(
 
     const interiorBack = new THREE.Mesh(
       new THREE.BoxGeometry(3.55, 3.25, 0.08),
-      new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+      new THREE.MeshBasicMaterial({ color: isEraBoutique ? 0xfdf2f8 : 0xfffbeb })
     );
     interiorBack.position.z = -0.12;
     bayGroup.add(backBox, interiorBack);
@@ -2199,21 +2382,65 @@ export function buildTownShopExteriorDetails(
     });
     bayGroup.add(topBar, botSill, brassSillLip);
 
-    // Two display shelves inside each bay window stocked with real 3D shop items!
+    // Two display shelves inside each bay window
     [-1.05, 0.15].forEach((sy, shelfIdx) => {
       const shelfPlank = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.12, 0.48), oakMat);
       shelfPlank.position.set(0, sy, 0.05);
       bayGroup.add(shelfPlank);
 
-      [-1.05, 0, 1.05].forEach((ix, itemIdx) => {
-        const catalogItem = cfg.items[(wIdx * 6 + shelfIdx * 3 + itemIdx) % cfg.items.length];
-        if (catalogItem) {
-          const miniObj = sculptTownShopObject3D(catalogItem.id, catalogItem.accentColor);
-          miniObj.scale.setScalar(0.85);
-          miniObj.position.set(ix, sy + 0.08, 0.08);
-          bayGroup.add(miniObj);
+      if (isEraBoutique) {
+        if (wIdx === 0) {
+          // Left Window: Accessories (Sunglasses, Crown/Cap) & Backpacks!
+          const leftProps =
+            shelfIdx === 0
+              ? [
+                  buildBoutiqueBackpackProp3D(0xd97706, 0xfef08a),
+                  buildBoutiqueBackpackProp3D(0x0f766e, 0xf59e0b),
+                  buildBoutiqueBackpackProp3D(0x1e293b, 0x06b6d4)
+                ]
+              : [
+                  buildBoutiqueShadesProp3D(0xf59e0b, 0x0f172a),
+                  sculptTownShopObject3D('crown', 0xeab308),
+                  buildBoutiqueShadesProp3D(0xdb2777, 0xbe185d)
+                ];
+          [-1.05, 0, 1.05].forEach((ix, pIdx) => {
+            const prop = leftProps[pIdx];
+            prop.scale.setScalar(shelfIdx === 0 ? 0.92 : 1.05);
+            prop.position.set(ix, sy + 0.08, 0.08);
+            bayGroup.add(prop);
+          });
+        } else {
+          // Right Window: Bicycles & Companion Pets!
+          const rightProps =
+            shelfIdx === 0
+              ? [
+                  buildBoutiqueBikeProp3D(0x10b981),
+                  buildBoutiqueBikeProp3D(0xeab308),
+                  buildBoutiqueBikeProp3D(0x0284c7)
+                ]
+              : [
+                  buildBoutiquePetProp3D(0xf59e0b, 0xdb2777),
+                  buildBoutiquePetProp3D(0xf8fafc, 0xec4899),
+                  buildBoutiquePetProp3D(0x7c3aed, 0xfacc15)
+                ];
+          [-1.05, 0, 1.05].forEach((ix, pIdx) => {
+            const prop = rightProps[pIdx];
+            prop.scale.setScalar(shelfIdx === 0 ? 0.95 : 1.05);
+            prop.position.set(ix, sy + 0.08, 0.08);
+            bayGroup.add(prop);
+          });
         }
-      });
+      } else {
+        [-1.05, 0, 1.05].forEach((ix, itemIdx) => {
+          const catalogItem = cfg.items[(wIdx * 6 + shelfIdx * 3 + itemIdx) % cfg.items.length];
+          if (catalogItem) {
+            const miniObj = sculptTownShopObject3D(catalogItem.id, catalogItem.accentColor);
+            miniObj.scale.setScalar(0.85);
+            miniObj.position.set(ix, sy + 0.08, 0.08);
+            bayGroup.add(miniObj);
+          }
+        });
+      }
     });
 
     const frontPane = new THREE.Mesh(new THREE.BoxGeometry(3.55, 3.25, 0.06), displayGlassMat);
@@ -2252,30 +2479,43 @@ export function buildTownShopExteriorDetails(
   // 4. OUTDOOR SIDEWALK DISPLAY CART (LEFT) & CHALKBOARD A-FRAME SIGN (RIGHT)
   const cartGroup = new THREE.Group();
   cartGroup.position.set(-4.55, 0.42, frontZ + 1.25 * b.frontDir);
-  const cartTray = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.35, 1.02), walnutMat);
+  const cartTray = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.35, 1.08), walnutMat);
   cartTray.position.y = 0.65;
   registerClick(cartTray);
   cartGroup.add(cartTray);
-  [-0.82, 0.82].forEach((cx) => {
-    [-0.38, 0.38].forEach((cz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 8), walnutMat);
-      post.position.set(cx, 0.72, cz);
+  [-0.92, 0.92].forEach((cx) => {
+    [-0.4, 0.4].forEach((cz) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.48, 8), walnutMat);
+      post.position.set(cx, 0.74, cz);
       cartGroup.add(post);
     });
   });
-  const cartRoof = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.15), stripedAwningMat);
-  cartRoof.position.y = 1.48;
+  const cartRoof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 1.2), stripedAwningMat);
+  cartRoof.position.y = 1.5;
   cartGroup.add(cartRoof);
 
-  [-0.6, 0, 0.6].forEach((px, pIdx) => {
-    const sampleItem = cfg.items[pIdx % cfg.items.length];
-    if (sampleItem) {
-      const prop = sculptTownShopObject3D(sampleItem.id, sampleItem.accentColor);
-      prop.scale.setScalar(0.82);
-      prop.position.set(px, 0.84, 0);
-      cartGroup.add(prop);
-    }
-  });
+  if (isEraBoutique) {
+    const sidewalkBag = buildBoutiqueBackpackProp3D(0xd97706, 0xfef08a);
+    sidewalkBag.scale.setScalar(0.85);
+    sidewalkBag.position.set(-0.68, 0.84, 0);
+    const sidewalkBike = buildBoutiqueBikeProp3D(0x10b981);
+    sidewalkBike.scale.setScalar(0.9);
+    sidewalkBike.position.set(0.02, 0.84, 0);
+    const sidewalkPet = buildBoutiquePetProp3D(0xf59e0b, 0xdb2777);
+    sidewalkPet.scale.setScalar(0.9);
+    sidewalkPet.position.set(0.7, 0.84, 0);
+    cartGroup.add(sidewalkBag, sidewalkBike, sidewalkPet);
+  } else {
+    [-0.6, 0, 0.6].forEach((px, pIdx) => {
+      const sampleItem = cfg.items[pIdx % cfg.items.length];
+      if (sampleItem) {
+        const prop = sculptTownShopObject3D(sampleItem.id, sampleItem.accentColor);
+        prop.scale.setScalar(0.82);
+        prop.position.set(px, 0.84, 0);
+        cartGroup.add(prop);
+      }
+    });
+  }
   bGroup.add(cartGroup);
 
   const aFrameGroup = new THREE.Group();
