@@ -210,6 +210,7 @@ export function ParentTestResult() {
       let dashBase = `/parent/dashboard/${uid}`;
       if (course === 'pet') dashBase = `/parent/pet/dashboard/${uid}`;
       else if (course === 'ket') dashBase = `/parent/ket/dashboard/${uid}`;
+      else if (course === 'flyers' || course === 'flyer') dashBase = `/parent/flyers/dashboard/${uid}`;
       navigate(`${dashBase}${parentKey ? `?key=${encodeURIComponent(parentKey)}` : ''}`);
     } else {
       navigate(-1);

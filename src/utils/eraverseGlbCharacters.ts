@@ -18,6 +18,7 @@ export type GlbAnimState =
   | 'fish_hold'
   | 'fish_cast'
   | 'fish_reel'
+  | 'tennis_hold'
   | 'save';
 
 export interface GlbAvatarInputOpts {
@@ -1928,30 +1929,34 @@ function buildNaturalLocomotionClips(
     { periodic: false, clampGround: true }
   );
 
-  // 7. SWING: Crisp 0.48s athletic forehand swing (torso coil -> dynamic right-arm follow-through)
+  // 7. SWING: Crisp 0.42s athletic tennis forehand swing (coil open -> explosive horizontal whip -> high follow-through)
   result.swing = buildPeriodicClip(
     `${id}_athletic_swing`,
-    0.48,
+    0.42,
     18,
     (t, setD, setHip) => {
-      const coil = t < 0.32 ? Math.sin((t / 0.32) * Math.PI) : 0;
-      const follow = t >= 0.22 && t <= 0.88 ? Math.sin(((t - 0.22) / 0.66) * Math.PI) : 0;
-      const twist = -coil * 0.36 + follow * 0.34;
-      setHip(0, 0.008, 0);
-      setD('Hips', 0.05, twist * 0.72, 0);
-      setD('Spine1', 0.04, twist, 0);
-      setD('Head', -0.04, -twist * 0.85, 0);
-      setD('LeftUpLeg', -0.08, 0, 0.06);
-      setD('LeftLeg', 0.16, 0, 0);
-      setD('LeftFoot', -0.08, 0, 0);
-      setD('RightUpLeg', -0.08, 0, -0.06 + miaRFootOut);
-      setD('RightLeg', 0.16, 0, 0);
-      setD('RightFoot', -0.08, 0, 0);
-      setD('RightShoulder', 0, follow * 0.18 - coil * 0.15, -0.14);
-      setD('RightArm', coil * 0.35 - follow * 1.18, follow * 0.36 - coil * 0.28, -idleArmOut - 0.64 * (coil + follow));
-      setD('RightForeArm', -0.24 - follow * 0.36, 0, 0);
-      setD('LeftArm', follow * 0.28 - coil * 0.25 + mikeLArmFixX, 0, idleArmOut + 0.16);
-      setD('LeftForeArm', -0.32 - follow * 0.24, 0, 0);
+      const coil = t < 0.28 ? Math.sin((t / 0.28) * Math.PI) : 0;
+      const whip = t >= 0.18 && t <= 0.88 ? Math.sin(((t - 0.18) / 0.70) * Math.PI) : 0;
+      const follow = THREE.MathUtils.smoothstep(t, 0.42, 0.92);
+      const twist = -coil * 0.42 + whip * 0.48;
+      setHip(0, -0.012 + whip * 0.016, 0);
+      setD('Hips', 0.08, twist * 0.68, 0);
+      setD('Spine1', 0.06, twist * 1.05, 0);
+      setD('Head', -0.05, -twist * 0.9, 0);
+      setD('LeftUpLeg', -0.16, 0, 0.08);
+      setD('LeftLeg', 0.28, 0, 0);
+      setD('LeftFoot', -0.12, 0, 0);
+      setD('RightUpLeg', -0.14, 0, -0.08 + miaRFootOut);
+      setD('RightLeg', 0.26, 0, 0);
+      setD('RightFoot', -0.12, 0, 0);
+      if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+      // Right arm opens cleanly to the right side during coil, then whips forward & up across the chest
+      setD('RightShoulder', 0, -coil * 0.22 + whip * 0.26, -0.16);
+      setD('RightArm', -0.45 + coil * 0.42 - whip * 0.92 - follow * 0.22, -coil * 0.44 + whip * 0.64, -0.34 - coil * 0.36 - whip * 0.24);
+      setD('RightForeArm', -0.52 + coil * 0.16 - whip * 0.44, -0.14 + whip * 0.22, 0.08);
+      setD('RightHand', 0.08 + whip * 0.12, 0, -0.06);
+      setD('LeftArm', -0.38 + whip * 0.26 - coil * 0.18 + mikeLArmFixX, -0.16, idleArmOut + 0.18);
+      setD('LeftForeArm', -0.58 - whip * 0.20, 0.12, 0);
     },
     { periodic: false, clampGround: true }
   );
@@ -2085,6 +2090,32 @@ function buildNaturalLocomotionClips(
     setD('RightHand', 0.14 + tug * 0.06, 0, 0);
     setD('LeftArm', -0.54 + crank * 0.10 + mikeLArmFixX, -0.22, idleArmOut - 0.02 + crankC * 0.06);
     setD('LeftForeArm', -0.82 + crankC * 0.22, 0.18, 0);
+  });
+
+  // 13. TENNIS_HOLD: Athletic tennis ready stance holding racket cleanly forward & clear of the body
+  result.tennis_hold = buildPeriodicClip(`${id}_tennis_hold`, 1.8, 18, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const bounce = Math.sin(p);
+    const sway = Math.sin(p * 0.5);
+    setHip(sway * 0.008, -0.026 + bounce * 0.007, 0);
+    setD('Hips', 0.10, -0.04 + sway * 0.03, 0);
+    setD('Spine1', 0.08 + bounce * 0.015, 0.04, 0);
+    setD('Head', -0.10 + bounce * 0.01, sway * 0.03, 0);
+    setD('LeftUpLeg', -0.20 + bounce * 0.02, 0, 0.08);
+    setD('LeftLeg', 0.36 - bounce * 0.03, 0, 0);
+    setD('LeftFoot', -0.15, 0, 0);
+    setD('RightUpLeg', -0.18 + bounce * 0.02, 0, -0.08 + miaRFootOut);
+    setD('RightLeg', 0.34 - bounce * 0.03, 0, 0);
+    setD('RightFoot', -0.15, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    // Right arm raised cleanly in front & slightly outward so the racket grip never clips legs or torso
+    setD('RightShoulder', 0, 0.10, -0.12);
+    setD('RightArm', -0.56 + bounce * 0.03, 0.10, -0.26);
+    setD('RightForeArm', -0.68 - bounce * 0.025, -0.10, 0.08);
+    setD('RightHand', 0.06, 0, -0.04);
+    // Left arm balanced forward in athletic tennis ready stance
+    setD('LeftArm', -0.44 + bounce * 0.025 + mikeLArmFixX, -0.16, idleArmOut + 0.14);
+    setD('LeftForeArm', -0.66 + bounce * 0.02, 0.14, 0);
   });
 
   return result;
@@ -2686,9 +2717,19 @@ export function createCustomizedGlbAvatar(
         const ref = speed !== undefined && speed > 1.0 ? speed / 12.2 : 1.0;
         return THREE.MathUtils.clamp(ref, 0.85, 1.38);
       }
-      if (state === 'kick' || state === 'swing' || state === 'save' || state === 'fish_cast') return 1.05;
+      if (state === 'kick' || state === 'save' || state === 'fish_cast') return 1.05;
       if (state === 'fish_reel') return 1.15;
-      if (state === 'wave' || state === 'cheer' || state === 'crouch' || state === 'jump' || state === 'fish_hold') return 1.0;
+      if (state === 'swing') return 1.12;
+      if (
+        state === 'wave' ||
+        state === 'cheer' ||
+        state === 'crouch' ||
+        state === 'jump' ||
+        state === 'fish_hold' ||
+        state === 'tennis_hold'
+      ) {
+        return 1.0;
+      }
       return 0.95;
     };
 
@@ -2826,6 +2867,9 @@ export function createCustomizedGlbAvatar(
         const naturalFishHold = tpl.retargetedClips.fish_hold ? mixer.clipAction(tpl.retargetedClips.fish_hold) : null;
         const naturalFishCast = tpl.retargetedClips.fish_cast ? mixer.clipAction(tpl.retargetedClips.fish_cast) : null;
         const naturalFishReel = tpl.retargetedClips.fish_reel ? mixer.clipAction(tpl.retargetedClips.fish_reel) : null;
+        const naturalTennisHold = tpl.retargetedClips.tennis_hold
+          ? mixer.clipAction(tpl.retargetedClips.tennis_hold)
+          : null;
 
         if (style.baseModel === 'mia') {
           const agreeClip = pickClip(clips, ['agree'])!;
@@ -2844,6 +2888,7 @@ export function createCustomizedGlbAvatar(
           actions.fish_hold = naturalFishHold || actions.idle;
           actions.fish_cast = naturalFishCast || actions.fish_hold;
           actions.fish_reel = naturalFishReel || actions.fish_hold;
+          actions.tennis_hold = naturalTennisHold || actions.idle;
           actions.save = mixer.clipAction(pickClip(clips, ['box_03', 'agree'])!);
         } else if (style.baseModel === 'mike') {
           const calmBaseClip = pickClip(clips, ['afraid', 'clap'])!;
@@ -2864,6 +2909,7 @@ export function createCustomizedGlbAvatar(
           actions.fish_hold = naturalFishHold || actions.idle;
           actions.fish_cast = naturalFishCast || actions.fish_hold;
           actions.fish_reel = naturalFishReel || actions.fish_hold;
+          actions.tennis_hold = naturalTennisHold || actions.idle;
           actions.save = mixer.clipAction(pickClip(clips, ['football_save', 'front_kick_02'])!);
         } else {
           const calmBaseClip = pickClip(clips, ['fold_arms', 'greet'])!;
@@ -2883,6 +2929,7 @@ export function createCustomizedGlbAvatar(
           actions.fish_hold = naturalFishHold || actions.idle;
           actions.fish_cast = naturalFishCast || actions.fish_hold;
           actions.fish_reel = naturalFishReel || actions.fish_hold;
+          actions.tennis_hold = naturalTennisHold || actions.idle;
           actions.save = mixer.clipAction(pickClip(clips, ['football_save', 'greet'])!);
         }
 

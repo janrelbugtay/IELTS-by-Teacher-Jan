@@ -341,8 +341,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
-    targetBuildingId: 'class_ielts',
-    motto: 'Hi, I am Trang! Studying Reading & Writing in the IELTS Classroom!',
+    targetBuildingId: 'class_ielts1',
+    motto: 'Hi, I am Trang! Studying Reading & Writing in the IELTS 1 Classroom!',
     defaultScores: { reading: 7.5, listening: 7.5, writing: 7.0, speaking: 7.0 },
     isRealStudent: true
   },
@@ -433,8 +433,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     gender: 'girl',
     hairStyle: 'long',
     clothingType: 'skirt_outfit',
-    targetBuildingId: 'class_ielts',
-    motto: 'Hi, I am Annie! Practicing cue cards in the IELTS Classroom and playing tennis!',
+    targetBuildingId: 'class_ielts1',
+    motto: 'Hi, I am Annie! Practicing cue cards in the IELTS 1 Classroom and playing tennis!',
     defaultScores: { reading: 7.5, listening: 7.5, writing: 7.0, speaking: 8.0 },
     isRealStudent: true
   },
@@ -507,7 +507,7 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairStyle: 'ponytail',
     clothingType: 'varsity',
     beltType: 'star_belt',
-    targetBuildingId: 'class_ielts',
+    targetBuildingId: 'class_ielts2',
     motto: 'Hi, I am Kim from IELTS 2! Love acing Reading tests and rallying on the Era Tennis Court!',
     defaultScores: { reading: 8.0, listening: 7.5, writing: 7.5, speaking: 7.5 },
     isRealStudent: true
@@ -603,8 +603,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairStyle: 'fluffy_swept',
     clothingType: 'varsity',
     beltType: 'leather_belt',
-    targetBuildingId: 'class_ielts',
-    motto: 'Hi, I am Tim in IELTS 2! Meet me on the Era Tennis Court or inside the IELTS Classroom!',
+    targetBuildingId: 'class_ielts2',
+    motto: 'Hi, I am Tim in IELTS 2! Meet me on the Era Tennis Court or inside the IELTS 2 Classroom!',
     defaultScores: { reading: 8.5, listening: 7.5, writing: 7.0, speaking: 7.5 },
     isRealStudent: true
   },
@@ -675,8 +675,8 @@ export const REAL_IELTS_STUDENT_PROFILES: CanonicalStudentSpec[] = [
     hairStyle: 'classic',
     clothingType: 'royal_suit',
     beltType: 'gold_belt',
-    targetBuildingId: 'class_ielts',
-    motto: 'Hello, I am Dan in IELTS 2! Going from our IELTS Classroom lesson straight to the football pitch!',
+    targetBuildingId: 'class_ielts2',
+    motto: 'Hello, I am Dan in IELTS 2! Going from our IELTS 2 Classroom lesson straight to the football pitch!',
     defaultScores: { reading: 7.5, listening: 7.5, writing: 7.5, speaking: 8.0 },
     isRealStudent: true
   },
@@ -871,7 +871,7 @@ export function buildUniqueRosterFromFirestore(
   const extraSkinColors = ['#fde68a', '#fcd34d', '#fef08a', '#fdba74'];
   const extraHats: Array<'none'> = ['none'];
   const extraAccessories: Array<'none'> = ['none'];
-  const extraBuildings = ['dashboard', 'practice_tests', 'homework', 'speaking', 'reading', 'listening', 'class_ielts'];
+  const extraBuildings = ['dashboard', 'practice_tests', 'homework', 'speaking', 'reading', 'listening', 'class_ielts1', 'class_ielts2'];
   const extraSpecialties = [
     'Academic Reading & Vocabulary',
     'Listening Section 4 & Fluency',
@@ -2133,139 +2133,172 @@ export function createClassDashboardWallTexture(
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 720;
+  c.width = 1536;
+  c.height = 1024;
   const ctx = c.getContext('2d')!;
 
-  // Deep Translucent-Style Hologram Screen Backing
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, 720);
-  bgGrad.addColorStop(0, '#041326');
-  bgGrad.addColorStop(0.5, '#071c36');
-  bgGrad.addColorStop(1, '#041326');
+  // Deep High-Contrast Hologram Backing
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 1024);
+  bgGrad.addColorStop(0, '#030f1e');
+  bgGrad.addColorStop(0.5, '#061930');
+  bgGrad.addColorStop(1, '#030f1e');
   ctx.fillStyle = bgGrad;
   ctx.beginPath();
-  ctx.roundRect(8, 8, 1008, 704, 32);
+  ctx.roundRect(10, 10, 1516, 1004, 42);
   ctx.fill();
 
-  // Holographic Scanline Overlay
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.045)';
-  for (let y = 16; y < 700; y += 8) {
-    ctx.fillRect(16, y, 992, 3);
-  }
-
-  // Glowing Cyan/Emerald Hologram Frame
-  ctx.lineWidth = 10;
+  // Glowing Cyan/Emerald Frame
+  ctx.lineWidth = 14;
   ctx.strokeStyle = '#38bdf8';
   ctx.stroke();
 
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.strokeStyle = '#34d399';
   ctx.beginPath();
-  ctx.roundRect(20, 20, 984, 680, 24);
+  ctx.roundRect(28, 28, 1480, 968, 32);
   ctx.stroke();
 
   // Header Banner
-  const grad = ctx.createLinearGradient(32, 28, 992, 118);
-  grad.addColorStop(0, 'rgba(6, 95, 70, 0.92)');
-  grad.addColorStop(0.5, 'rgba(3, 105, 161, 0.92)');
-  grad.addColorStop(1, 'rgba(30, 58, 138, 0.92)');
+  const grad = ctx.createLinearGradient(44, 42, 1492, 178);
+  grad.addColorStop(0, '#065f46');
+  grad.addColorStop(0.5, '#0369a1');
+  grad.addColorStop(1, '#1e3a8a');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.roundRect(32, 26, 960, 88, 18);
+  ctx.roundRect(44, 42, 1448, 134, 24);
   ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = '#67e8f9';
   ctx.stroke();
 
-  ctx.fillStyle = '#67e8f9';
-  ctx.font = '800 17px Plus Jakarta Sans, sans-serif';
+  ctx.fillStyle = '#a5f3fc';
+  ctx.font = '800 24px Plus Jakarta Sans, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`✦ HOLOGRAPHIC FOUNTAIN PROJECTION • ${cohortTitle} CLASS LEADERBOARD`, 52, 56);
+  ctx.fillText(`✦ HOLOGRAPHIC FOUNTAIN PROJECTION • ${cohortTitle} CLASS LEADERBOARD`, 72, 86);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 32px Plus Jakarta Sans, sans-serif';
-  ctx.fillText(`Top Students - ${cohortTitle} (${students.length} Students)`, 52, 96);
+  ctx.font = '900 46px Plus Jakarta Sans, sans-serif';
+  ctx.fillText(`Top 5 Students — ${cohortTitle}`, 72, 148);
+
+  // Top-right student count badge
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(1224, 92, 240, 62, 16);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#34d399';
+  ctx.stroke();
+  ctx.fillStyle = '#6ee7b7';
+  ctx.font = '900 26px Plus Jakarta Sans, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`TOP 5 OF ${students.length}`, 1344, 132);
 
   // Table Header Row
-  const tableY = 122;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  const tableY = 194;
+  ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.roundRect(34, tableY, 956, 36, 10);
+  ctx.roundRect(44, tableY, 1448, 56, 14);
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
   ctx.stroke();
 
   ctx.fillStyle = '#7dd3fc';
-  ctx.font = '900 15px Plus Jakarta Sans, sans-serif';
+  ctx.font = '900 23px Plus Jakarta Sans, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('RANK & STUDENT', 50, tableY + 23);
+  ctx.fillText('RANK & STUDENT', 74, tableY + 36);
   ctx.textAlign = 'center';
-  ctx.fillText('READING', 460, tableY + 23);
-  ctx.fillText('LISTENING', 590, tableY + 23);
-  ctx.fillText('WRITING', 720, tableY + 23);
-  ctx.fillText('SPEAKING', 835, tableY + 23);
-  ctx.fillText('OVERALL BAND', 935, tableY + 23);
+  ctx.fillText('READ', 745, tableY + 36);
+  ctx.fillText('LIST', 915, tableY + 36);
+  ctx.fillText('WRIT', 1085, tableY + 36);
+  ctx.fillText('SPEAK', 1245, tableY + 36);
+  ctx.fillText('BAND', 1405, tableY + 36);
 
-  // Render up to 14 students so all 14 IELTS 1 students (or 12 IELTS 2 students) are visible on the screen!
-  const visibleRows = students.slice(0, 14);
-  const rowPitch = visibleRows.length > 10 ? 33 : 42;
-  const rowHeight = visibleRows.length > 10 ? 30 : 37;
+  // Strictly Top 5 students for crisp readability from across the plaza
+  const visibleRows = students.slice(0, 5);
+  const rowHeight = 110;
+  const rowPitch = 122;
 
   visibleRows.forEach((st, idx) => {
-    const rowY = tableY + 42 + idx * rowPitch;
+    const rowY = tableY + 70 + idx * rowPitch;
     const isMe = st.name.toLowerCase() === activeStudentName.toLowerCase();
 
     ctx.fillStyle = isMe
       ? 'rgba(37, 99, 235, 0.45)'
+      : idx === 0
+      ? 'rgba(245, 158, 11, 0.18)'
       : idx % 2 === 0
-      ? 'rgba(15, 23, 42, 0.74)'
-      : 'rgba(30, 41, 59, 0.74)';
+      ? 'rgba(15, 23, 42, 0.88)'
+      : 'rgba(30, 41, 59, 0.84)';
     ctx.beginPath();
-    ctx.roundRect(34, rowY, 956, rowHeight, 8);
+    ctx.roundRect(44, rowY, 1448, rowHeight, 18);
     ctx.fill();
-    ctx.lineWidth = isMe ? 2.5 : 1;
-    ctx.strokeStyle = isMe ? '#38bdf8' : 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = isMe ? 4 : idx === 0 ? 3 : 1.5;
+    ctx.strokeStyle = isMe
+      ? '#fde047'
+      : idx === 0
+      ? '#fbbf24'
+      : 'rgba(56, 189, 248, 0.32)';
     ctx.stroke();
 
-    ctx.fillStyle = isMe ? '#fde047' : '#f8fafc';
-    ctx.font = isMe ? '900 16px Plus Jakarta Sans, sans-serif' : '800 15px Plus Jakarta Sans, sans-serif';
-    ctx.textAlign = 'left';
-    const medal = idx === 0 ? '🥇 1. ' : idx === 1 ? '🥈 2. ' : idx === 2 ? '🥉 3. ' : `${idx + 1}. `;
-    const displayLabel = (st.fullName || st.name).slice(0, 26);
-    ctx.fillText(`${medal}${displayLabel}${isMe ? ' (YOU)' : ''}`, 48, rowY + rowHeight * 0.68);
-
+    // Rank Badge
+    const badgeBg =
+      idx === 0 ? '#f59e0b' : idx === 1 ? '#cbd5e1' : idx === 2 ? '#d97706' : '#334155';
+    const badgeText = idx < 3 ? '#0f172a' : '#f8fafc';
+    ctx.fillStyle = badgeBg;
+    ctx.beginPath();
+    ctx.roundRect(68, rowY + 21, 86, 68, 16);
+    ctx.fill();
+    ctx.fillStyle = badgeText;
+    ctx.font = '900 34px Plus Jakarta Sans, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#93c5fd';
-    ctx.fillText(st.reading > 0 ? st.reading.toFixed(1) : '0.0', 460, rowY + rowHeight * 0.68);
-    ctx.fillStyle = '#5eead4';
-    ctx.fillText(st.listening > 0 ? st.listening.toFixed(1) : '0.0', 590, rowY + rowHeight * 0.68);
-    ctx.fillStyle = '#fcd34d';
-    ctx.fillText(st.writing > 0 ? st.writing.toFixed(1) : '0.0', 720, rowY + rowHeight * 0.68);
-    ctx.fillStyle = '#d8b4fe';
-    ctx.fillText(st.speaking > 0 ? st.speaking.toFixed(1) : '0.0', 835, rowY + rowHeight * 0.68);
+    ctx.fillText(`#${idx + 1}`, 111, rowY + 67);
 
+    // Student Name
+    ctx.fillStyle = isMe ? '#fde047' : '#ffffff';
+    ctx.font = '900 36px Plus Jakarta Sans, sans-serif';
+    ctx.textAlign = 'left';
+    const displayLabel = (st.name || st.fullName || 'Student').slice(0, 18);
+    ctx.fillText(`${displayLabel}${isMe ? ' (YOU)' : ''}`, 178, rowY + 68);
+
+    // 4 Skill Scores
+    ctx.textAlign = 'center';
+    ctx.font = '900 34px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#93c5fd';
+    ctx.fillText(st.reading > 0 ? st.reading.toFixed(1) : '0.0', 745, rowY + 68);
+    ctx.fillStyle = '#5eead4';
+    ctx.fillText(st.listening > 0 ? st.listening.toFixed(1) : '0.0', 915, rowY + 68);
+    ctx.fillStyle = '#fcd34d';
+    ctx.fillText(st.writing > 0 ? st.writing.toFixed(1) : '0.0', 1085, rowY + 68);
+    ctx.fillStyle = '#d8b4fe';
+    ctx.fillText(st.speaking > 0 ? st.speaking.toFixed(1) : '0.0', 1245, rowY + 68);
+
+    // Overall Band
     ctx.fillStyle = '#fde047';
-    ctx.font = '900 17px Plus Jakarta Sans, sans-serif';
-    ctx.fillText(`★ ${st.overall.toFixed(1)}`, 935, rowY + rowHeight * 0.68);
+    ctx.font = '900 38px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(`★${st.overall.toFixed(1)}`, 1405, rowY + 69);
   });
 
   // Footer CTA
-  const ctaGrad = ctx.createLinearGradient(180, 636, 844, 688);
+  const ctaGrad = ctx.createLinearGradient(160, 896, 1376, 972);
   ctaGrad.addColorStop(0, '#0284c7');
   ctaGrad.addColorStop(1, '#059669');
   ctx.fillStyle = ctaGrad;
   ctx.beginPath();
-  ctx.roundRect(182, 634, 660, 48, 24);
+  ctx.roundRect(160, 894, 1216, 76, 38);
   ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = '#a7f3d0';
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 19px Plus Jakarta Sans, sans-serif';
+  ctx.font = '900 30px Plus Jakarta Sans, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`CLICK SCREEN OR PRESS E • VIEW ${cohortTitle} CLASS LEADERBOARD`, 512, 664);
+  ctx.fillText(
+    `CLICK SCREEN OR PRESS [E] • VIEW ALL ${students.length} ${cohortTitle} STUDENTS`,
+    768,
+    942
+  );
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -108,6 +108,7 @@ export function ParentAccessModal({
   let basePath = `/parent/dashboard/${userId}`;
   if (studentCourse === 'PET') basePath = `/parent/pet/dashboard/${userId}`;
   else if (studentCourse === 'KET') basePath = `/parent/ket/dashboard/${userId}`;
+  else if (studentCourse === 'FLYERS' || studentCourse === 'FLYER') basePath = `/parent/flyers/dashboard/${userId}`;
 
   // Always generate links & QR codes from https://eraenglish.online
   // Include v=2 so chat apps (Zalo, Messenger, Facebook) bypass stale cached link previews

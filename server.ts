@@ -1201,11 +1201,29 @@ Requirements:
       console.error("Failed to initialize Vite dev middleware:", err);
     });
 
+    const fileMtimeCache = new Map<string, number>();
     app.use(async (req, res, next) => {
       try {
         const vite = resolvedVite ?? (await vitePromise);
         if (!vite) {
           return res.status(503).send("Dev middleware unavailable");
+        }
+        const cleanUrl = (req.url || "").split("?")[0];
+        if (cleanUrl.startsWith("/src/")) {
+          const absPath = path.join(process.cwd(), cleanUrl);
+          try {
+            const stat = fs.statSync(absPath);
+            const prevMtime = fileMtimeCache.get(absPath);
+            if (prevMtime !== undefined && prevMtime !== stat.mtimeMs) {
+              const mods = vite.moduleGraph.getModulesByFile(absPath);
+              if (mods) {
+                mods.forEach((m) => vite.moduleGraph.invalidateModule(m));
+              }
+            }
+            fileMtimeCache.set(absPath, stat.mtimeMs);
+          } catch {
+            // Virtual or non-existent path; let Vite handle it
+          }
         }
         vite.middlewares(req, res, next);
       } catch (err) {

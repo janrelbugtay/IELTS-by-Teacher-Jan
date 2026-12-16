@@ -5,17 +5,40 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
+import { Dashboard as FlyersDashboard } from './pages/flyers/Dashboard';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ) {
   return lazy(async () => {
+    const reloadKey = 'era_lazy_import_reloaded';
     try {
-      return await importer();
+      const mod = await importer();
+      try {
+        window.sessionStorage.removeItem(reloadKey);
+      } catch {
+        // Ignore restricted storage
+      }
+      return mod;
     } catch (err) {
-      // Retry once after a short delay in case the dev server or network was mid-reload
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      return await importer();
+      // Retry once after a brief delay in case the dev server is finishing dep optimization
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      try {
+        return await importer();
+      } catch (retryErr) {
+        // Browsers cache rejected ES module specifiers; perform one guarded reload to fetch fresh dep hashes
+        try {
+          const alreadyReloaded = window.sessionStorage.getItem(reloadKey);
+          if (!alreadyReloaded) {
+            window.sessionStorage.setItem(reloadKey, String(Date.now()));
+            window.location.reload();
+            return new Promise<never>(() => {});
+          }
+        } catch {
+          // Ignore storage errors
+        }
+        throw retryErr;
+      }
     }
   });
 }
@@ -68,10 +91,61 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
   return <>{children}</>;
 }
 
+function DashboardRedirect() {
+  const { userCourse } = useAuth();
+  const c = (userCourse || '').toLowerCase();
+  if (c === 'flyers' || c === 'flyer') return <Navigate to="/flyers/dashboard" replace />;
+  if (c === 'pet') return <Navigate to="/pet/dashboard" replace />;
+  if (c === 'ket') return <Navigate to="/ket/dashboard" replace />;
+  return <Navigate to="/ielts/dashboard" replace />;
+}
+
+class RouteErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('Route load error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Page update available</h2>
+            <p className="text-sm text-slate-600">
+              A page module could not be loaded. Reload to fetch the latest version.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold cursor-pointer"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function AppContent() {
   return (
     <BrowserRouter>
-      <Suspense fallback={<PageLoading />}>
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/test/writing/:id" element={<ProtectedRoute><ComputerWritingTest /></ProtectedRoute>} />
           <Route path="/test/speaking/:id" element={<ProtectedRoute><ComputerSpeakingTest /></ProtectedRoute>} />
@@ -87,9 +161,9 @@ function AppContent() {
                 <Route path="/practice-tests" element={<PracticeTests />} />
                 <Route path="/eraverse" element={<EraVerse />} />
                 <Route path="/login" element={<Login />} />
-                <Route path="/dashboard" element={<ProtectedRoute><Navigate to="/ielts/dashboard" replace /></ProtectedRoute>} />
+                <Route path="/dashboard" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
                 <Route path="/ielts/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-                <Route path="/flyers/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/flyers/dashboard" element={<ProtectedRoute><FlyersDashboard /></ProtectedRoute>} />
                 <Route path="/movers/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/starters/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/pre-starter/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
@@ -98,10 +172,12 @@ function AppContent() {
                 <Route path="/shared/dashboard/:userId" element={<Dashboard isShared={true} isParentView={true} />} />
                 <Route path="/shared/pet/dashboard/:userId" element={<PetDashboard isShared={true} isParentView={true} />} />
                 <Route path="/shared/ket/dashboard/:userId" element={<KetDashboard isShared={true} isParentView={true} />} />
+                <Route path="/shared/flyers/dashboard/:userId" element={<FlyersDashboard isShared={true} isParentView={true} />} />
                 <Route path="/shared/results/:id" element={<ParentTestResult />} />
                 <Route path="/parent/dashboard/:userId" element={<Dashboard isShared={true} isParentView={true} />} />
                 <Route path="/parent/pet/dashboard/:userId" element={<PetDashboard isShared={true} isParentView={true} />} />
                 <Route path="/parent/ket/dashboard/:userId" element={<KetDashboard isShared={true} isParentView={true} />} />
+                <Route path="/parent/flyers/dashboard/:userId" element={<FlyersDashboard isShared={true} isParentView={true} />} />
                 <Route path="/parent/results/:id" element={<ParentTestResult />} />
                 <Route path="/writing-examiner" element={<ProtectedRoute><EraAIIeltsApp /></ProtectedRoute>} />
                 <Route path="/results/:id" element={<ProtectedRoute><TestResult /></ProtectedRoute>} />
@@ -118,7 +194,8 @@ function AppContent() {
             </Layout>
           } />
         </Routes>
-      </Suspense>
+        </Suspense>
+      </RouteErrorBoundary>
     </BrowserRouter>
   );
 }

@@ -1,4 +1,5 @@
 import type { EslCourseLevel, GameDeck } from '../types';
+import { auth } from '../lib/firebase';
 
 export const ESL_COURSES: EslCourseLevel[] = [
   'Pre-Starter',
@@ -743,7 +744,11 @@ export async function awardStudentWallet(options: {
     source = 'EraGames',
     reason = 'Game reward'
   } = options;
-  const uid = userId || (typeof window !== 'undefined' ? localStorage.getItem('studentUid') : null) || '';
+  const uid =
+    userId ||
+    auth.currentUser?.uid ||
+    (typeof window !== 'undefined' ? localStorage.getItem('studentUid') : null) ||
+    '';
   if (!uid || uid.startsWith('ielts')) {
     return { nextDollars: Math.max(0, dollarsDelta), nextGems: Math.max(0, gemsDelta) };
   }

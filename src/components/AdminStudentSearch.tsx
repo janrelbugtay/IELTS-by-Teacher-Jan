@@ -124,6 +124,8 @@ export function AdminStudentSearch({ isMobile = false }: { isMobile?: boolean })
       path = `/pet/dashboard?userId=${student.id}`;
     } else if (course === 'ket') {
       path = `/ket/dashboard?userId=${student.id}`;
+    } else if (course === 'flyers' || course === 'flyer') {
+      path = `/flyers/dashboard?userId=${student.id}`;
     }
 
     navigate(path);

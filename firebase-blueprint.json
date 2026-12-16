@@ -41,9 +41,29 @@
         "eraDollars": { "type": "number" },
         "dollars": { "type": "number" },
         "bankVaultDollars": { "type": "number" },
+        "monthlyEraDollars": {
+          "type": "number",
+          "description": "New EraDollars earned within the current calendar month for the General Monthly EraDollars Leaderboard."
+        },
+        "monthlyEraDollarsMonth": {
+          "type": "string",
+          "description": "YYYY-MM month key for monthlyEraDollars reset tracking."
+        },
+        "vaultMonthlyHistory": {
+          "type": "array",
+          "description": "History of past monthly rollover transfers archived into My Dashboard Physical Vault."
+        },
         "ownedShopItems": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "flyersShields": {
+          "type": "object",
+          "description": "Live Cambridge A2 Flyers shield state (auto/manual overrides per paper, teacherNote, lastUpdatedAt, lastUpdatedBy)."
+        },
+        "flyersActivities": {
+          "type": "object",
+          "description": "Recorded Cambridge A2 Flyers practice and exam scores grouped by readingWriting, listening, and speaking."
         },
         "walletUpdatedAt": { "type": "string", "format": "date-time" }
       }

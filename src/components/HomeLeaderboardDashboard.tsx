@@ -608,8 +608,13 @@ export function HomeLeaderboardDashboard({
                           );
                         }
 
-                        const viewUrl = student.course === 'PET'
+                        const courseUpper = (student.course || '').toUpperCase();
+                        const viewUrl = courseUpper === 'PET'
                           ? `/pet/dashboard?userId=${student.uid}`
+                          : courseUpper === 'KET'
+                          ? `/ket/dashboard?userId=${student.uid}`
+                          : courseUpper === 'FLYERS' || courseUpper === 'FLYER'
+                          ? `/flyers/dashboard?userId=${student.uid}`
                           : `/ielts/dashboard?userId=${student.uid}`;
 
                         return (

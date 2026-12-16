@@ -345,6 +345,8 @@ export function NotificationDropdown() {
         path = `/pet/dashboard?userId=${item.userId}`;
       } else if (course === 'ket') {
         path = `/ket/dashboard?userId=${item.userId}`;
+      } else if (course === 'flyers' || course === 'flyer') {
+        path = `/flyers/dashboard?userId=${item.userId}`;
       }
       navigate(path);
       return;

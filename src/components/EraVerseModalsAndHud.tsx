@@ -22,7 +22,11 @@ import {
   Hand,
   Music,
   Armchair,
-  PartyPopper
+  PartyPopper,
+  Banknote,
+  ShieldCheck,
+  Coins,
+  RefreshCw
 } from 'lucide-react';
 import {
   StudentSkillScores,
@@ -30,6 +34,8 @@ import {
   SkillKey,
   SkillSubmissionSummary
 } from '../utils/eraverseFeatures';
+import { PhysicalMoneyVaultCard } from './PhysicalMoneyVaultCard';
+import type { MonthlyEraDollarEntry } from '../utils/eraverseClassroomAndMoney3D';
 
 interface SportsSideActionsHudProps {
   inSportsZone: 'none' | 'football' | 'tennis' | 'pickleball' | 'playground';
@@ -42,6 +48,8 @@ interface SportsSideActionsHudProps {
   footballPossessor?: 'none' | 'player' | 'messi' | 'ronaldo';
   pickleballScore: number;
   aiPickleballScore: number;
+  tennisRally?: number;
+  tennisLastCall?: string | null;
   zoomSliderValue: number;
   onZoomChange: (val: number) => void;
   onJump: () => void;
@@ -51,6 +59,7 @@ interface SportsSideActionsHudProps {
   onKickChargeRelease?: () => void;
   onFootballPass?: () => void;
   onResetFootball?: () => void;
+  onResetTennis?: () => void;
   onHit: () => void;
   onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
   hideScoreboard?: boolean;
@@ -67,6 +76,8 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   footballPossessor = 'none',
   pickleballScore,
   aiPickleballScore,
+  tennisRally = 0,
+  tennisLastCall = null,
   zoomSliderValue,
   onZoomChange,
   onJump,
@@ -76,6 +87,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onKickChargeRelease,
   onFootballPass,
   onResetFootball,
+  onResetTennis,
   onHit,
   onTriggerEmote,
   hideScoreboard = false
@@ -180,19 +192,53 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               )}
             </div>
           ) : (
-            <div className="bg-slate-950/95 border border-emerald-400/80 rounded-2xl px-3.5 py-2 sm:px-6 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2.5 sm:gap-5">
-              <div className="text-center shrink-0">
-                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">YOU</div>
-                <div className="text-lg sm:text-2xl font-black text-white tabular-nums">{pickleballScore}</div>
+            <div className="bg-slate-950/95 border border-emerald-400/80 rounded-2xl px-3 py-2 sm:px-5 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2 sm:gap-4">
+              <div className="text-center shrink-0 min-w-[46px]">
+                <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-emerald-300 leading-tight">
+                  YOU
+                </div>
+                <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                  {pickleballScore}
+                </div>
               </div>
-              <div className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-center min-w-0">
-                <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">TENNIS COURT</div>
-                <div className="text-[10px] sm:text-[11px] text-slate-100 font-bold truncate">Tap SWING near ball</div>
+              <div className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/45 text-center min-w-0 flex-1">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                  <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
+                    ERA TENNIS COURT
+                  </span>
+                  {tennisRally >= 2 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/65 text-[9px] font-black text-amber-200 tabular-nums">
+                      RALLY {tennisRally}x
+                    </span>
+                  )}
+                  {tennisLastCall && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-400/25 border border-emerald-300/65 text-[8px] sm:text-[9px] font-black text-emerald-100 uppercase tracking-wider">
+                      {tennisLastCall}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
+                  Click Court to Hit &amp; Aim • [G] Swing • WASD Move
+                </div>
               </div>
-              <div className="text-center shrink-0">
-                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-amber-300">COACH</div>
-                <div className="text-lg sm:text-2xl font-black text-white tabular-nums">{aiPickleballScore}</div>
+              <div className="text-center shrink-0 min-w-[50px]">
+                <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 leading-tight">
+                  COACH
+                </div>
+                <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                  {aiPickleballScore}
+                </div>
               </div>
+              {onResetTennis && (
+                <button
+                  type="button"
+                  onClick={onResetTennis}
+                  title="Serve Now / Reset Tennis Match"
+                  className="px-2 py-1.5 rounded-xl bg-emerald-700/90 hover:bg-emerald-600 border border-emerald-300/40 text-[9px] sm:text-[10px] font-extrabold text-white uppercase tracking-wider cursor-pointer active:scale-95 shrink-0"
+                >
+                  Serve
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -596,6 +642,7 @@ export const ProximityEnglishChat: React.FC<ProximityEnglishChatProps> = ({
 export type DashboardModalType =
   | 'my_dashboard'
   | 'class_dashboard'
+  | 'monthly_dollars_board'
   | 'listening_dashboard'
   | 'reading_dashboard'
   | 'writing_dashboard'
@@ -610,6 +657,11 @@ interface DashboardHallModalsProps {
   classStudents: StudentSkillScores[];
   allCohortsStudents: StudentSkillScores[];
   isSuperAdminCharacter: boolean;
+  activePlayerUid?: string;
+  monthlyEraDollarsEntries?: MonthlyEraDollarEntry[];
+  currentMonthLabel?: string;
+  daysLeftInMonth?: number;
+  onRefreshMonthlyBoard?: () => void | Promise<void>;
   onNavigateFullDashboard?: (userId?: string) => void;
   onOpenSkillPractice?: (skill: 'Listening' | 'Reading' | 'Writing' | 'Speaking') => void;
   onSelectAdminCohort?: (cohort: 'IELTS 1' | 'IELTS 2') => void;
@@ -784,6 +836,11 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
   classStudents,
   allCohortsStudents,
   isSuperAdminCharacter,
+  activePlayerUid,
+  monthlyEraDollarsEntries = [],
+  currentMonthLabel = 'Current Month',
+  daysLeftInMonth = 0,
+  onRefreshMonthlyBoard,
   onNavigateFullDashboard,
   onOpenSkillPractice,
   onSelectAdminCohort
@@ -791,6 +848,8 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
   const [teacherCohortTab, setTeacherCohortTab] = useState<'IELTS 1' | 'IELTS 2'>(
     classCohortLabel === 'IELTS 2' ? 'IELTS 2' : 'IELTS 1'
   );
+  const [monthlyClassFilter, setMonthlyClassFilter] = useState<string>('ALL');
+  const [syncingMonthly, setSyncingMonthly] = useState<boolean>(false);
   const [personalTab, setPersonalTab] = useState<'overview' | SkillKey>('overview');
   const [selectedVideoSub, setSelectedVideoSub] = useState<SkillSubmissionSummary | null>(null);
   const [selectedFeedbackSub, setSelectedFeedbackSub] = useState<SkillSubmissionSummary | null>(null);
@@ -903,6 +962,13 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
           <div className="p-6 overflow-y-auto space-y-6">
             {personalTab === 'overview' ? (
               <>
+                {/* Accumulated Physical Money Vault & Monthly EraDollars */}
+                <PhysicalMoneyVaultCard
+                  userId={activePlayerUid}
+                  isAdmin={isSuperAdminCharacter}
+                  compact
+                />
+
                 {/* 4 Accurate Vertical Bar Graphs Row (Reading, Listening, Writing, Speaking) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <SkillScoreBarGraphCard skill="reading" submissions={readingSubs} />
@@ -1228,6 +1294,224 @@ export const DashboardHallModals: React.FC<DashboardHallModalsProps> = ({
             </div>
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (activeModal === 'monthly_dollars_board') {
+    const classTabs = ['ALL', 'IELTS 1', 'IELTS 2', 'PET', 'KET', 'FLYERS', 'MOVERS', 'STARTERS'];
+    const filteredEntries =
+      monthlyClassFilter === 'ALL'
+        ? monthlyEraDollarsEntries
+        : monthlyEraDollarsEntries.filter(
+            (e) => e.cohort.toUpperCase() === monthlyClassFilter
+          );
+
+    const hasRealActiveUid = Boolean(
+      activePlayerUid && activePlayerUid !== 'guest' && !activePlayerUid.startsWith('ielts')
+    );
+    const activePlayerIndex = monthlyEraDollarsEntries.findIndex((e) =>
+      hasRealActiveUid
+        ? e.uid === activePlayerUid || e.id === activePlayerUid
+        : e.name.trim().toLowerCase() === myStats.name.trim().toLowerCase()
+    );
+    const activePlayerEntry = activePlayerIndex >= 0 ? monthlyEraDollarsEntries[activePlayerIndex] : null;
+    const totalMonthlyEarned = monthlyEraDollarsEntries.reduce((sum, e) => sum + e.monthlyDollars, 0);
+
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
+        <div className="bg-slate-950 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col shadow-2xl border-2 border-emerald-400/60 overflow-hidden text-white">
+          {/* Header */}
+          <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 px-6 py-5 border-b border-emerald-400/30 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center shrink-0">
+                <Banknote className="w-6 h-6 text-emerald-300" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-300">
+                    WEST QUAD GENERAL BOARD • PET ↔ MOVERS PLAZA
+                  </span>
+                  <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-amber-400/15 text-amber-200 border border-amber-400/35">
+                    {currentMonthLabel} • RESETS IN {daysLeftInMonth} {daysLeftInMonth === 1 ? 'DAY' : 'DAYS'}
+                  </span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                  General Monthly EraDollars Leaderboard ({monthlyEraDollarsEntries.length} Students)
+                </h2>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Info & Filter Bar */}
+          <div className="px-6 py-3.5 bg-slate-900/90 border-b border-emerald-500/20 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-100">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  Shows <strong>new EraDollars earned this month</strong> across all classes. Admin &amp; Teacher Jan infinite dollars are excluded. Previous months roll into <strong>My Dashboard Vault</strong>.
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs font-extrabold flex-wrap">
+                <span className="px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                  Campus Month Total: ${totalMonthlyEarned.toLocaleString()}
+                </span>
+                {activePlayerEntry && !isSuperAdminCharacter && (
+                  <span className="px-3 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200">
+                    Your Rank: #{activePlayerIndex + 1} (+${activePlayerEntry.monthlyDollars.toLocaleString()})
+                  </span>
+                )}
+                {onRefreshMonthlyBoard && (
+                  <button
+                    type="button"
+                    disabled={syncingMonthly}
+                    onClick={async () => {
+                      setSyncingMonthly(true);
+                      try {
+                        await onRefreshMonthlyBoard();
+                      } finally {
+                        setSyncingMonthly(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingMonthly ? 'animate-spin' : ''}`} />
+                    {syncingMonthly ? 'Syncing…' : 'Sync Live'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {classTabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setMonthlyClassFilter(tab)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wide cursor-pointer transition-all ${
+                    monthlyClassFilter === tab
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                      : 'bg-slate-800 text-emerald-200 border border-emerald-500/25 hover:bg-slate-700'
+                  }`}
+                >
+                  {tab === 'ALL' ? 'All Classes' : tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Leaderboard Table */}
+          <div className="p-6 overflow-y-auto flex-1">
+            <div className="overflow-x-auto rounded-2xl border border-emerald-500/30 bg-slate-900/60">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-900 text-emerald-300 text-[11px] font-black uppercase tracking-wider border-b border-emerald-500/25">
+                    <th className="py-3.5 px-4">Rank</th>
+                    <th className="py-3.5 px-4">Student</th>
+                    <th className="py-3.5 px-4">Class</th>
+                    <th className="py-3.5 px-4 text-right">New This Month</th>
+                    <th className="py-3.5 px-4 text-right">Wallet</th>
+                    <th className="py-3.5 px-4 text-right">My Dashboard Vault</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 text-sm">
+                  {filteredEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-400 font-semibold">
+                        No students found in {monthlyClassFilter}.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEntries.map((entry, idx) => {
+                      const isMe =
+                        !isSuperAdminCharacter &&
+                        (hasRealActiveUid
+                          ? entry.uid === activePlayerUid || entry.id === activePlayerUid
+                          : entry.name.trim().toLowerCase() === myStats.name.trim().toLowerCase());
+                      const rank = idx + 1;
+                      return (
+                        <tr
+                          key={`${entry.uid}-${idx}`}
+                          className={
+                            isMe
+                              ? 'bg-emerald-500/20 border-l-4 border-l-amber-400'
+                              : idx % 2 === 0
+                              ? 'bg-slate-900/40 hover:bg-slate-800/50'
+                              : 'bg-slate-900/20 hover:bg-slate-800/50'
+                          }
+                        >
+                          <td className="py-3 px-4 font-black text-base">
+                            {rank === 1 ? (
+                              <span className="text-amber-300">🥇 #1</span>
+                            ) : rank === 2 ? (
+                              <span className="text-slate-200">🥈 #2</span>
+                            ) : rank === 3 ? (
+                              <span className="text-orange-300">🥉 #3</span>
+                            ) : (
+                              <span className="text-slate-400">#{rank}</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-bold text-white">
+                            <span>{entry.name}</span>
+                            {isMe && (
+                              <span className="ml-2 text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-400 text-slate-950">
+                                YOU
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-md bg-slate-800 text-cyan-200 border border-slate-700">
+                              {entry.cohort}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-black text-emerald-300 text-base tabular-nums">
+                            +${entry.monthlyDollars.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-sky-200 tabular-nums">
+                            ${(entry.walletDollars || 0).toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-amber-200 tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <Coins className="w-3.5 h-3.5 text-amber-400" />
+                              ${entry.accumulatedVaultDollars.toLocaleString()}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-3.5 bg-slate-900 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+            <span>
+              Monthly rankings automatically archive into each student&apos;s <strong className="text-white">My Dashboard Physical Money Vault</strong> on the 1st of every month.
+            </span>
+            {onNavigateFullDashboard && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onNavigateFullDashboard(activePlayerUid);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+              >
+                Open My Dashboard Vault
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }

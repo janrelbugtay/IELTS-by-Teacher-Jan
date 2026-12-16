@@ -11,6 +11,7 @@ import { fetchCachedAssignments } from '../../lib/firestoreCache';
 import { BookOpen, FileText, Headphones, PenTool, Book, Mic, CheckCircle2, ArrowRight, Trash2, RotateCcw, Edit2, X, Camera, Upload, Play, PlayCircle, Plus, Video, Link as LinkIcon, Share2, Folder, ChevronDown, ChevronRight, Key, Eye, EyeOff, ExternalLink, Award, QrCode, ShieldCheck, AlertCircle, Lock, Printer, Clock } from 'lucide-react';
 import { StudentCredentialsModal } from '../../components/StudentCredentialsModal';
 import { ParentAccessModal } from '../../components/ParentAccessModal';
+import { PhysicalMoneyVaultCard } from '../../components/PhysicalMoneyVaultCard';
 import { useParentLang } from '../../lib/parentLocale';
 import { format } from 'date-fns';
 import { createSubmissionNotification } from '../../lib/notificationService';
@@ -890,6 +891,15 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
           </div>
         </div>
       </section>
+
+      {targetUserId && currentTab === 'overview' && (
+        <PhysicalMoneyVaultCard
+          userId={targetUserId}
+          isParentMode={isParentMode}
+          isAdmin={canAdminEdit}
+          isVi={isVi}
+        />
+      )}
 
       {/* Dashboard Tabs - Visible to Admin and Parent View */}
       {(canAdminEdit || isParentMode) && (

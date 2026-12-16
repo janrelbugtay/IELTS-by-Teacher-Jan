@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { GameThumbnail } from './GameThumbnail';
 import { awardStudentWallet } from '../data/eraGamesCourseDecks';
@@ -117,7 +117,9 @@ export const EraGamesHub: React.FC<EraGamesHubProps> = ({
 }) => {
   const { user, userCourse, isAdmin } = useAuth();
   const effectiveUid =
-    user?.uid || (typeof window !== 'undefined' ? localStorage.getItem('studentUid') || '' : '');
+    user?.uid ||
+    auth.currentUser?.uid ||
+    (typeof window !== 'undefined' ? localStorage.getItem('studentUid') || '' : '');
 
   const [games, setGames] = useState<any[]>([]);
   const [pageVisits, setPageVisits] = useState<number>(779);

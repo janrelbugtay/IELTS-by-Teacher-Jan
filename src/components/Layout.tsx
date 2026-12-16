@@ -57,8 +57,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ];
   
   let dashboardPath = '/ielts/dashboard';
-  if (userCourse?.toLowerCase() === 'pet') dashboardPath = '/pet/dashboard';
-  if (userCourse?.toLowerCase() === 'ket') dashboardPath = '/ket/dashboard';
+  const lowerCourse = userCourse?.toLowerCase();
+  if (lowerCourse === 'pet') dashboardPath = '/pet/dashboard';
+  if (lowerCourse === 'ket') dashboardPath = '/ket/dashboard';
+  if (lowerCourse === 'flyers' || lowerCourse === 'flyer') dashboardPath = '/flyers/dashboard';
   navLinks.push({ name: 'Dashboard', path: dashboardPath });
   if (userCourse?.toLowerCase() === 'ket') {
     navLinks.push({ name: 'KET Score Calculator', path: '/ket/dashboard' });

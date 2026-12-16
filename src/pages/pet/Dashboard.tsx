@@ -9,6 +9,7 @@ import { Edit2, X, Key, QrCode, ShieldCheck, Lock, AlertCircle, Printer, Externa
 import { BookOpen, PenTool, Headphones, Mic, PlayCircle, Trash2 } from 'lucide-react';
 import { StudentCredentialsModal } from '../../components/StudentCredentialsModal';
 import { ParentAccessModal } from '../../components/ParentAccessModal';
+import { PhysicalMoneyVaultCard } from '../../components/PhysicalMoneyVaultCard';
 import { useParentLang } from '../../lib/parentLocale';
 
 const calculateCambridgeScore = (scores: any) => {
@@ -737,6 +738,17 @@ export function Dashboard({ isShared = false, isParentView = false }: { isShared
                     <TableActivity type="Listening" title={isVi ? 'Kết quả Kỹ năng Nghe' : 'Listening Activity'} isVi={isVi} Icon={Headphones} colorClass="text-green-700" data={listeningData} isAdmin={canAdminEdit} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onRowClick={setViewFeedbackItem} />
                     <WritingActivity isAdmin={canAdminEdit} isVi={isVi} data={writingData} onDelete={handleDeleteActivity} onAddOffline={handleAddOffline} onViewFeedback={setViewFeedbackItem} />
                     
+                    {targetUserId && (
+                        <div className="mt-8">
+                            <PhysicalMoneyVaultCard
+                                userId={targetUserId}
+                                isParentMode={isParentMode}
+                                isAdmin={canAdminEdit}
+                                isVi={isVi}
+                            />
+                        </div>
+                    )}
+
                     {!isParentMode && (
                         <div className="mt-16 bg-white rounded-3xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100">
                             <PETCalculator />

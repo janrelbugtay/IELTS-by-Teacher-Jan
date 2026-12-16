@@ -299,7 +299,7 @@ export function getClassroomBuildingForLevel(level: CourseLevel): {
     case 'PET':
       return { id: 'class_pet', label: 'PET Classroom', route: '/pet/dashboard' };
     default:
-      return { id: 'class_ielts', label: 'IELTS Classroom', route: '/ielts/dashboard' };
+      return { id: 'class_ielts1', label: 'IELTS 1 Classroom', route: '/ielts/dashboard' };
   }
 }
 

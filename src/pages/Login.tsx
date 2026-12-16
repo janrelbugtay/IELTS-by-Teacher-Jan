@@ -111,6 +111,9 @@ export function Login() {
     if (userCourse?.toLowerCase() === 'ket') {
       return <Navigate to="/ket/dashboard" replace />;
     }
+    if (userCourse?.toLowerCase() === 'flyers' || userCourse?.toLowerCase() === 'flyer') {
+      return <Navigate to="/flyers/dashboard" replace />;
+    }
     return <Navigate to="/ielts/dashboard" replace />;
   }
 

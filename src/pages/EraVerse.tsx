@@ -3,24 +3,48 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useNavigate } from 'react-router';
 import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import {
   fetchCachedAssignments,
   fetchCachedFolders,
   fetchCachedSubmissions,
-  fetchCachedUsers
+  fetchCachedUsers,
+  invalidateCollectionCache
 } from '../lib/firestoreCache';
 import { useAuth } from '../contexts/AuthContext';
 import { EraVerseAvatar3D } from '../components/EraVerseAvatar3D';
 import { EraBankWalletModal } from '../components/EraBankWalletModal';
 import {
   DEFAULT_STARTING_DOLLARS,
+  ensureMonthlyWalletRollover,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  getDaysRemainingInMonth,
+  isExcludedFromEraDollarLeaderboard,
+  resolveCanonicalDollars,
+  resolveCanonicalVault,
+  resolveLeaderboardWalletDollars,
+  resolveMonthlyEraDollars,
   subscribeToUserWallet,
   subscribeToWalletTransactions,
   testWalletFirestoreConnection,
   transactWallet,
   type WalletTransaction
 } from '../services/eraWalletService';
+import {
+  buildClassroomTreasuryBox3D,
+  buildDeskNameplate3D,
+  buildGeneralMonthlyBoardMonument3D,
+  buildPhysicalMoneyStack3D,
+  createEraDollarBillTexture,
+  createMonthlyEraDollarsBoardTexture,
+  type MonthlyEraDollarEntry
+} from '../utils/eraverseClassroomAndMoney3D';
+import {
+  ClassroomPhysicalMoneyModal,
+  type ClassroomAssignedSeatSummary,
+  type ClassroomMoneyModalState
+} from '../components/ClassroomPhysicalMoneyModal';
 import { buildRealisticCharacter3D } from '../utils/realisticCharacterBuilder';
 import {
   createCustomizedGlbAvatar,
@@ -316,12 +340,19 @@ const ROOM_SONGS: Record<string, RoomSongSpec> = {
     notes: [493.88, 587.33, 739.99, 880.0, 739.99, 587.33, 493.88, 440.0, 493.88, 587.33, 739.99, 987.77, 880.0, 739.99, 587.33, 493.88],
     bassNotes: [246.94, 246.94, 196.0, 196.0, 220.0, 220.0, 185.0, 185.0]
   },
-  class_ielts: {
-    name: 'IELTS Masterclass Academic Suite',
+  class_ielts1: {
+    name: 'IELTS 1 Masterclass Academic Suite',
     tempoMs: 360,
     wave: 'sine',
     notes: [523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
     bassNotes: [261.63, 261.63, 220.0, 220.0, 174.61, 174.61, 196.0, 196.0]
+  },
+  class_ielts2: {
+    name: 'IELTS 2 Honors Academic Suite',
+    tempoMs: 350,
+    wave: 'triangle',
+    notes: [587.33, 739.99, 880.0, 1174.66, 987.77, 880.0, 739.99, 659.25, 587.33, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 587.33],
+    bassNotes: [293.66, 293.66, 246.94, 246.94, 196.0, 196.0, 220.0, 220.0]
   },
   north_cafe: {
     name: 'Era Café Warm Espresso Lo-Fi',
@@ -996,9 +1027,9 @@ const BUILDINGS: BuildingZone[] = [
     interiorFloorColor: 0x99f6e4
   },
   {
-    id: 'class_ielts',
-    name: 'IELTS Classroom',
-    shortSign: 'IELTS CLASSROOM',
+    id: 'class_ielts1',
+    name: 'IELTS 1 Classroom',
+    shortSign: 'IELTS 1 CLASSROOM',
     x: -116,
     z: 26,
     w: 16,
@@ -1015,6 +1046,27 @@ const BUILDINGS: BuildingZone[] = [
     hasBackDoor: true,
     interiorWallColor: 0xeef2ff,
     interiorFloorColor: 0xc7d2fe
+  },
+  {
+    id: 'class_ielts2',
+    name: 'IELTS 2 Classroom',
+    shortSign: 'IELTS 2 CLASSROOM',
+    x: -142,
+    z: 26,
+    w: 16,
+    d: 13,
+    h: 9.5,
+    wallColor: 0x7c3aed,
+    trimColor: 0xede9fe,
+    roofColor: 0x4c1d95,
+    accentColor: 0x8b5cf6,
+    hexAccent: '#7C3AED',
+    doorX: -142,
+    doorZ: 19.5,
+    frontDir: -1,
+    hasBackDoor: true,
+    interiorWallColor: 0xf5f3ff,
+    interiorFloorColor: 0xddd6fe
   },
   {
     id: 'faculty_hq',
@@ -1722,13 +1774,13 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
       route: '/practice-tests?course=pet'
     }
   ],
-  class_ielts: [
+  class_ielts1: [
     {
       slot: 'left-wall',
-      category: 'IELTS ACADEMIC MASTERCLASS',
-      title: 'IELTS Band 7.0+ Strategy & Analytics',
+      category: 'IELTS 1 ACADEMIC MASTERCLASS',
+      title: 'IELTS 1 Band 7.0+ Strategy & Analytics',
       subtitle: 'Track Reading, Listening, Writing & Speaking Band Scores',
-      badge: 'OPEN IELTS DASHBOARD',
+      badge: 'OPEN IELTS 1 DASHBOARD',
       accentHex: '#4F46E5',
       bgLightHex: '#E0E7FF',
       actionType: 'navigate',
@@ -1736,12 +1788,36 @@ const INTERIOR_BOARDS_BY_BUILDING: Record<string, WallBoardSpec[]> = {
     },
     {
       slot: 'right-wall',
-      category: 'IELTS EXAM SIMULATION',
-      title: 'IELTS Full Practice Tests',
+      category: 'IELTS 1 EXAM SIMULATION',
+      title: 'IELTS 1 Full Practice Tests',
       subtitle: 'Complete Academic Reading, Listening, Writing & Speaking',
-      badge: 'OPEN IELTS TESTS',
+      badge: 'OPEN IELTS 1 TESTS',
       accentHex: '#6366F1',
       bgLightHex: '#E0E7FF',
+      actionType: 'practice_skill',
+      skillOrTab: 'Reading'
+    }
+  ],
+  class_ielts2: [
+    {
+      slot: 'left-wall',
+      category: 'IELTS 2 HONORS MASTERCLASS',
+      title: 'IELTS 2 Band 7.5+ Strategy & Analytics',
+      subtitle: 'Track IELTS 2 Reading, Listening, Writing & Speaking Band Scores',
+      badge: 'OPEN IELTS 2 DASHBOARD',
+      accentHex: '#7C3AED',
+      bgLightHex: '#EDE9FE',
+      actionType: 'navigate',
+      route: '/ielts/dashboard'
+    },
+    {
+      slot: 'right-wall',
+      category: 'IELTS 2 EXAM SIMULATION',
+      title: 'IELTS 2 Full Practice Tests',
+      subtitle: 'Advanced Academic Reading, Listening, Writing & Speaking',
+      badge: 'OPEN IELTS 2 TESTS',
+      accentHex: '#8B5CF6',
+      bgLightHex: '#EDE9FE',
       actionType: 'practice_skill',
       skillOrTab: 'Reading'
     }
@@ -1951,7 +2027,8 @@ export function EraVerse() {
     releaseKickCharge: () => void;
     triggerFootballPass: () => void;
     resetFootballMatch: () => void;
-    triggerHit: () => void;
+    resetTennisMatch: () => void;
+    triggerHit: (aimWorldX?: number, aimWorldZ?: number) => void;
     toggleCrouch: () => void;
     setZoomDistance: (dist: number) => void;
     syncNpcProfiles: (profiles: IeltsCharacterProfile[]) => void;
@@ -2002,6 +2079,8 @@ export function EraVerse() {
   const [footballPossessor, setFootballPossessor] = useState<'none' | 'player' | 'messi' | 'ronaldo'>('none');
   const [pickleballScore, setPickleballScore] = useState<number>(0);
   const [aiPickleballScore, setAiPickleballScore] = useState<number>(0);
+  const [tennisRally, setTennisRally] = useState<number>(0);
+  const [tennisLastCall, setTennisLastCall] = useState<string | null>(null);
   const [inSportsZone, setInSportsZone] = useState<'none' | 'football' | 'tennis' | 'pickleball' | 'playground'>('none');
   const [isCrouching, setIsCrouching] = useState<boolean>(false);
   const [showChatModal, setShowChatModal] = useState<boolean>(false);
@@ -2225,12 +2304,16 @@ export function EraVerse() {
     isInitialAdminTeacherJan ? 250 : DEFAULT_STARTING_DOLLARS
   );
   const [bankVaultDollars, setBankVaultDollars] = useState<number>(0);
+  const [monthlyEraDollars, setMonthlyEraDollars] = useState<number>(0);
+  const [classroomMoneyModal, setClassroomMoneyModal] = useState<ClassroomMoneyModalState | null>(null);
+  const [nearMonthlyBoardPrompt, setNearMonthlyBoardPrompt] = useState<boolean>(false);
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
   const [showBankWalletModal, setShowBankWalletModal] = useState<boolean>(false);
   const [bankWalletInitialTab, setBankWalletInitialTab] = useState<'overview' | 'history' | 'teacher'>('overview');
   const [walletDeltaPopup, setWalletDeltaPopup] = useState<{ amount: number; key: number } | null>(null);
   const walletDeltaTimerRef = useRef<number | null>(null);
   const purchaseBusyRef = useRef<boolean>(false);
+  const inFlightWalletOpsRef = useRef<number>(0);
   const eraGemsRef = useRef<number>(eraGems);
   eraGemsRef.current = eraGems;
   const eraDollarsRef = useRef<number>(eraDollars);
@@ -2340,10 +2423,37 @@ export function EraVerse() {
     };
   });
 
+  const playerProfileRef = useRef(playerProfile);
+  playerProfileRef.current = playerProfile;
+
+  // Canonical signed-in UID for Firestore + local wallet source-of-truth
+  const activeWalletUid = useMemo(() => {
+    if (playerProfile.realUserId && !playerProfile.realUserId.startsWith('ielts')) {
+      return playerProfile.realUserId;
+    }
+    if (user?.uid && !user.uid.startsWith('ielts')) return user.uid;
+    if (auth.currentUser?.uid && !auth.currentUser.uid.startsWith('ielts')) {
+      return auth.currentUser.uid;
+    }
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('studentUid');
+      if (stored && !stored.startsWith('ielts')) return stored;
+    }
+    return playerProfile.id || 'guest';
+  }, [playerProfile.id, playerProfile.realUserId, user?.uid]);
+  const activeWalletUidRef = useRef<string>(activeWalletUid);
+  activeWalletUidRef.current = activeWalletUid;
+
+  const canonicalAuthUid =
+    activeWalletUid && activeWalletUid !== 'guest' && !activeWalletUid.startsWith('ielts')
+      ? activeWalletUid
+      : user?.uid || auth.currentUser?.uid || undefined;
+
   const [firestoreFolders, setFirestoreFolders] = useState<Array<{ id: string; name: string; course: string; parentId?: string | null; isDeleted?: boolean }>>([]);
   const [firestoreUsers, setFirestoreUsers] = useState<Array<any>>([]);
   const [firestoreAssignments, setFirestoreAssignments] = useState<Array<any>>([]);
   const [firestoreSubmissions, setFirestoreSubmissions] = useState<Array<any>>([]);
+  const [walletSnapshotLoaded, setWalletSnapshotLoaded] = useState<boolean>(false);
   const [adminSelectedCohort, setAdminSelectedCohort] = useState<'IELTS 1' | 'IELTS 2'>('IELTS 1');
 
   const allPracticeTests = useMemo(() => getIeltsPracticeTests(), []);
@@ -2372,14 +2482,19 @@ export function EraVerse() {
   }, [isSuperAdminTeacherJan, eraGems, eraDollars]);
 
   const resolveActiveWalletUid = () => {
-    const profileUid = playerProfile.realUserId;
-    if (profileUid && !profileUid.startsWith('ielts')) return profileUid;
-    if (user?.uid) return user.uid;
+    const isValidRealUid = (candidate?: string | null): candidate is string =>
+      Boolean(candidate && candidate !== 'guest' && !candidate.startsWith('ielts'));
+
+    if (isValidRealUid(activeWalletUidRef.current)) return activeWalletUidRef.current;
+    const profileUid = playerProfileRef.current?.realUserId;
+    if (isValidRealUid(profileUid)) return profileUid;
+    if (isValidRealUid(user?.uid)) return user.uid;
+    if (isValidRealUid(auth.currentUser?.uid)) return auth.currentUser.uid;
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('studentUid');
-      if (stored && !stored.startsWith('ielts')) return stored;
+      if (isValidRealUid(stored)) return stored;
     }
-    return playerProfile.id || 'guest';
+    return playerProfileRef.current?.id || 'guest';
   };
 
   // Helper to persist EraVerse character cosmetic customizations ONLY (never overwrites Firestore Era Dollars!)
@@ -2394,6 +2509,7 @@ export function EraVerse() {
         ? profileToSave.realUserId
         : '') ||
       user?.uid ||
+      auth.currentUser?.uid ||
       (typeof window !== 'undefined' ? localStorage.getItem('studentUid') || '' : '');
     const isJanProfile =
       isSuperAdminTeacherJanRef.current ||
@@ -2508,6 +2624,8 @@ export function EraVerse() {
       (cleanDelta >= 0
         ? `Earned +$${cleanDelta} Era Dollars`
         : `Spent $${Math.abs(cleanDelta)} Era Dollars`);
+    const actorName = playerProfileRef.current?.name || playerProfile.name || 'Student';
+    inFlightWalletOpsRef.current += 1;
     transactWallet({
       uid: activeUid,
       type: cleanDelta < 0 ? 'spend' : 'earn',
@@ -2516,24 +2634,37 @@ export function EraVerse() {
       xpDelta: boostedXpDelta,
       source,
       reason,
-      actorName: playerProfile.name || 'Student',
+      actorName,
       itemIdToOwn: meta?.itemIdToOwn,
       isSuperAdmin: isJan
-    }).then((res) => {
-      if (!res.ok) {
-        if (res.error) {
-          showToast('Wallet Notice', res.error, '#F43F5E');
+    })
+      .then((res) => {
+        inFlightWalletOpsRef.current = Math.max(0, inFlightWalletOpsRef.current - 1);
+        if (!res.ok) {
+          // Revert optimistic update back to authoritative balance on failure
+          const revertedDollars =
+            typeof res.balance === 'number' && res.balance < 90000000 ? res.balance : prevDollars;
+          eraDollarsRef.current = revertedDollars;
+          setEraDollars(revertedDollars);
+          if (res.error) {
+            showToast('Wallet Notice', res.error, '#F43F5E');
+          }
+          return;
         }
-        return;
-      }
-      if (typeof res.balance === 'number' && res.balance < 90000000) {
-        // Keep whichever balance reflects our latest in-memory update
-        const bestBalance = cleanDelta > 0 ? Math.max(eraDollarsRef.current, res.balance) : res.balance;
-        eraDollarsRef.current = bestBalance;
-        setEraDollars(bestBalance);
-        setBankVaultDollars(res.vault);
-      }
-    });
+        if (typeof res.balance === 'number' && res.balance < 90000000) {
+          if (inFlightWalletOpsRef.current === 0) {
+            eraDollarsRef.current = res.balance;
+            setEraDollars(res.balance);
+          }
+          setBankVaultDollars(res.vault);
+          if (typeof res.monthlyEraDollars === 'number') {
+            setMonthlyEraDollars(res.monthlyEraDollars);
+          }
+        }
+      })
+      .catch(() => {
+        inFlightWalletOpsRef.current = Math.max(0, inFlightWalletOpsRef.current - 1);
+      });
 
     return { nextDollars, nextGems };
   };
@@ -2671,7 +2802,7 @@ export function EraVerse() {
   // Load Persistent Daily Quests, Companion Pets & Study Room State (Firestore + Local Fallback)
   useEffect(() => {
     let active = true;
-    const uid = user?.uid;
+    const uid = canonicalAuthUid;
     (async () => {
       const [loadedLife, loadedDorm] = await Promise.all([
         loadStudentLifeProfile(uid),
@@ -2719,7 +2850,7 @@ export function EraVerse() {
     return () => {
       active = false;
     };
-  }, [user?.uid, studentCourseLevel]);
+  }, [canonicalAuthUid, studentCourseLevel]);
 
   const updateQuestProgressByKind = (
     kind: 'academic_sync' | 'classroom_sprint' | 'campus_life',
@@ -2745,7 +2876,7 @@ export function EraVerse() {
     if (!changed) return;
     const nextState: DailyQuestState = { ...current, quests: nextQuests };
     setQuestState(nextState);
-    saveDailyQuestState(user?.uid, nextState);
+    saveDailyQuestState(canonicalAuthUid, nextState);
     const newlyCompleted = nextQuests.find(
       (q, i) => q.completed && !current.quests[i]?.completed
     );
@@ -2794,7 +2925,7 @@ export function EraVerse() {
       lastCompletedDate: nextLastDate
     };
     setQuestState(nextState);
-    saveDailyQuestState(user?.uid, nextState);
+    saveDailyQuestState(canonicalAuthUid, nextState);
 
     const nextLife: StudentLifeProfile = {
       ...lifeProfileRef.current,
@@ -2803,7 +2934,7 @@ export function EraVerse() {
       lastCompletedDate: nextLastDate
     };
     setLifeProfile(nextLife);
-    saveStudentLifeProfile(user?.uid, nextLife);
+    saveStudentLifeProfile(canonicalAuthUid, nextLife);
 
     awardPlayerCurrency(totalDollars, 0, totalXp, {
       source: 'Daily Quest',
@@ -2858,7 +2989,7 @@ export function EraVerse() {
   };
 
   const handleRefreshRealSubmissions = async () => {
-    const found = await checkTodayRealExamSubmission(user?.uid);
+    const found = await checkTodayRealExamSubmission(canonicalAuthUid);
     if (found) {
       updateQuestProgressByKind('academic_sync', 1);
       showToast('Practice Work Synced', 'Found your completed English submission from today!', '#10B981');
@@ -2888,7 +3019,7 @@ export function EraVerse() {
         xpDelta: 20,
         source: 'Companion Pet Studio',
         reason: `Adopted ${spec.name}`,
-        actorName: playerProfile.name || 'Student'
+        actorName: playerProfileRef.current?.name || playerProfile.name || 'Student'
       });
       purchaseBusyRef.current = false;
       if (!res.ok) {
@@ -2914,7 +3045,7 @@ export function EraVerse() {
       petName: nextName
     };
     setLifeProfile(nextLife);
-    saveStudentLifeProfile(user?.uid, nextLife);
+    saveStudentLifeProfile(canonicalAuthUid, nextLife);
     gameActionsRef.current?.equipCompanionPet(petId, nextName);
     spatialAudioRef.current?.playPetChirp();
     showToast(`Adopted ${spec.name}!`, `${nextName} is now trotting beside you across EraVerse.`, '#10B981');
@@ -2928,7 +3059,7 @@ export function EraVerse() {
       petName: cleanName
     };
     setLifeProfile(nextLife);
-    saveStudentLifeProfile(user?.uid, nextLife);
+    saveStudentLifeProfile(canonicalAuthUid, nextLife);
     gameActionsRef.current?.equipCompanionPet(petId, cleanName);
     if (petId) {
       spatialAudioRef.current?.playPetChirp();
@@ -2960,7 +3091,7 @@ export function EraVerse() {
           xpDelta: 10,
           source: 'Student Dorm Decor',
           reason: `Purchased ${item.name}`,
-          actorName: playerProfile.name || 'Student'
+          actorName: playerProfileRef.current?.name || playerProfile.name || 'Student'
         });
         purchaseBusyRef.current = false;
         if (!res.ok) {
@@ -3011,7 +3142,7 @@ export function EraVerse() {
     };
     setDormState(nextDorm);
     dormStateRef.current = nextDorm;
-    saveStudentDormState(user?.uid, nextDorm);
+    saveStudentDormState(canonicalAuthUid, nextDorm);
     gameActionsRef.current?.refreshMyDormRoom();
     soundEngine.playUiClick();
   };
@@ -3027,7 +3158,7 @@ export function EraVerse() {
     const nextDorm: StudentDormState = { ...current, placedItems: nextItems };
     setDormState(nextDorm);
     dormStateRef.current = nextDorm;
-    saveStudentDormState(user?.uid, nextDorm);
+    saveStudentDormState(canonicalAuthUid, nextDorm);
     gameActionsRef.current?.refreshMyDormRoom();
     soundEngine.playUiClick();
   };
@@ -3041,7 +3172,7 @@ export function EraVerse() {
     };
     setDormState(nextDorm);
     dormStateRef.current = nextDorm;
-    saveStudentDormState(user?.uid, nextDorm);
+    saveStudentDormState(canonicalAuthUid, nextDorm);
     gameActionsRef.current?.refreshMyDormRoom();
     soundEngine.playUiClick();
   };
@@ -3050,7 +3181,7 @@ export function EraVerse() {
     const nextDorm: StudentDormState = { ...dormStateRef.current, theme };
     setDormState(nextDorm);
     dormStateRef.current = nextDorm;
-    saveStudentDormState(user?.uid, nextDorm);
+    saveStudentDormState(canonicalAuthUid, nextDorm);
     gameActionsRef.current?.refreshMyDormRoom();
     soundEngine.playUiClick();
   };
@@ -3067,7 +3198,7 @@ export function EraVerse() {
     let isMounted = true;
     Promise.all([
       fetchCachedFolders().catch(() => []),
-      fetchCachedUsers().catch(() => []),
+      fetchCachedUsers(true).catch(() => []),
       fetchCachedAssignments().catch(() => []),
       fetchCachedSubmissions().catch(() => [])
     ]).then(([foldersRaw, usersRaw, assignmentsRaw, submissionsRaw]) => {
@@ -3092,35 +3223,52 @@ export function EraVerse() {
     };
   }, []);
 
-  // Canonical signed-in UID for Firestore + local wallet source-of-truth
-  const activeWalletUid = useMemo(() => {
-    if (playerProfile.realUserId && !playerProfile.realUserId.startsWith('ielts')) {
-      return playerProfile.realUserId;
-    }
-    if (user?.uid) return user.uid;
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('studentUid');
-      if (stored && !stored.startsWith('ielts')) return stored;
-    }
-    return playerProfile.id || 'guest';
-  }, [playerProfile.id, playerProfile.realUserId, user?.uid]);
+  // Wallet subscription & Firestore sync hooks below use activeWalletUid declared above
 
   // Verify Firestore connectivity on mount and subscribe directly to the signed-in user's wallet & ledger
   useEffect(() => {
     testWalletFirestoreConnection();
   }, []);
 
+  const refreshFirestoreUsersLive = React.useCallback(async () => {
+    try {
+      invalidateCollectionCache('users_bounded');
+      const freshUsers = await fetchCachedUsers(true);
+      setFirestoreUsers((freshUsers as any[]).filter((u) => !u.isDeleted));
+    } catch (_e) {
+      // keep existing users on offline error
+    }
+  }, []);
+
+  // Refresh all student wallet balances from Firestore whenever opening any board, bank, or classroom cash modal
   useEffect(() => {
+    if (
+      dashboardHallModal === 'monthly_dollars_board' ||
+      showBankWalletModal ||
+      Boolean(classroomMoneyModal)
+    ) {
+      refreshFirestoreUsersLive();
+    }
+  }, [dashboardHallModal, showBankWalletModal, classroomMoneyModal, refreshFirestoreUsersLive]);
+
+  useEffect(() => {
+    setWalletSnapshotLoaded(false);
     if (isSuperAdminTeacherJan) {
       eraGemsRef.current = INFINITE_ADMIN_BALANCE;
       setEraGems(INFINITE_ADMIN_BALANCE);
     }
 
+    if (activeWalletUid && activeWalletUid !== 'guest') {
+      ensureMonthlyWalletRollover(activeWalletUid, isSuperAdminTeacherJan).catch(() => {});
+    }
+
     const unsubWallet = subscribeToUserWallet(activeWalletUid, (snap) => {
       const normalizedDollars =
         snap.eraDollars >= 90000000 ? 250 : Math.max(0, snap.eraDollars);
-      eraDollarsRef.current = normalizedDollars;
-      setEraDollars(normalizedDollars);
+      if (inFlightWalletOpsRef.current === 0) {
+        eraDollarsRef.current = normalizedDollars;
+        setEraDollars(normalizedDollars);
+      }
 
       if (isSuperAdminTeacherJanRef.current) {
         eraGemsRef.current = INFINITE_ADMIN_BALANCE;
@@ -3130,7 +3278,30 @@ export function EraVerse() {
         setEraGems(snap.eraGems);
       }
       setBankVaultDollars(snap.bankVaultDollars);
+      setMonthlyEraDollars(snap.monthlyEraDollars || 0);
       setOwnedShopItems((prev) => Array.from(new Set([...prev, ...snap.ownedShopItems])));
+      if (snap.loaded) {
+        setWalletSnapshotLoaded(true);
+      }
+
+      // Keep firestoreUsers in sync with live Firestore wallet snapshot for the active user
+      if (activeWalletUid && activeWalletUid !== 'guest') {
+        setFirestoreUsers((prev) =>
+          prev.map((u) => {
+            const uId = String(u?.id || '');
+            const uUid = String(u?.uid || '');
+            if (uId !== activeWalletUid && uUid !== activeWalletUid) return u;
+            return {
+              ...u,
+              eraDollars: normalizedDollars,
+              dollars: normalizedDollars,
+              bankVaultDollars: snap.bankVaultDollars,
+              monthlyEraDollars: snap.monthlyEraDollars || 0,
+              monthlyEraDollarsMonth: snap.monthlyEraDollarsMonth
+            };
+          })
+        );
+      }
     });
 
     const unsubTxs = subscribeToWalletTransactions(activeWalletUid, (rows) => {
@@ -3147,16 +3318,46 @@ export function EraVerse() {
     const handleWalletSync = (ev: Event) => {
       const detail = (ev as CustomEvent).detail;
       if (!detail) return;
+
+      // Always patch firestoreUsers for ANY affected student (including Teacher Jan awarding cash to another student!)
+      if (detail.uid) {
+        setFirestoreUsers((prev) =>
+          prev.map((u) => {
+            const uId = String(u?.id || '');
+            const uUid = String(u?.uid || '');
+            if (uId !== detail.uid && uUid !== detail.uid) return u;
+            return {
+              ...u,
+              ...(typeof detail.dollars === 'number' && detail.dollars < 90000000
+                ? { eraDollars: detail.dollars, dollars: detail.dollars }
+                : {}),
+              ...(typeof detail.vault === 'number' ? { bankVaultDollars: detail.vault } : {}),
+              ...(typeof detail.monthlyEraDollars === 'number'
+                ? { monthlyEraDollars: detail.monthlyEraDollars }
+                : {}),
+              ...(detail.monthlyEraDollarsMonth
+                ? { monthlyEraDollarsMonth: detail.monthlyEraDollarsMonth }
+                : {})
+            };
+          })
+        );
+      }
+
       if (detail.uid && activeWalletUid && detail.uid !== activeWalletUid) return;
       if (typeof detail.dollarsDelta === 'number' && detail.dollarsDelta !== 0) {
         triggerWalletDeltaPopup(detail.dollarsDelta);
       }
       if (typeof detail.dollars === 'number' && detail.dollars < 90000000) {
-        eraDollarsRef.current = detail.dollars;
-        setEraDollars(detail.dollars);
+        if (inFlightWalletOpsRef.current === 0) {
+          eraDollarsRef.current = detail.dollars;
+          setEraDollars(detail.dollars);
+        }
       }
       if (typeof detail.vault === 'number') {
         setBankVaultDollars(detail.vault);
+      }
+      if (typeof detail.monthlyEraDollars === 'number') {
+        setMonthlyEraDollars(detail.monthlyEraDollars);
       }
       if (!isSuperAdminTeacherJanRef.current && typeof detail.gems === 'number') {
         eraGemsRef.current = detail.gems;
@@ -3357,6 +3558,167 @@ export function EraVerse() {
       .sort(sortLeaderboardStudents);
   }, [allStudentsSkillScores, activeClassCohortLabel]);
 
+  const currentMonthKey = useMemo(() => getCurrentMonthKey(), []);
+  const currentMonthLabel = useMemo(() => formatMonthLabel(currentMonthKey), [currentMonthKey]);
+  const daysLeftInMonth = useMemo(() => getDaysRemainingInMonth(), []);
+
+  // General Monthly EraDollars Leaderboard across ALL classes (STRICTLY excludes Admin / Teacher Jan infinite dollars; resets every month)
+  const monthlyEraDollarsLeaderboard = useMemo<MonthlyEraDollarEntry[]>(() => {
+    const folderNameById = new Map<string, string>();
+    firestoreFolders.forEach((f) => {
+      if (f?.id) folderNameById.set(f.id, String(f.name || ''));
+    });
+
+    const inferClassLabel = (u: any): string => {
+      const fId = String(u?.folderId || '');
+      const resolvedFolderName = String(
+        u?.folderName || (fId ? folderNameById.get(fId) : '') || ''
+      ).toUpperCase();
+      const cohortRaw = String(u?.cohort || '').toUpperCase();
+      const courseRaw = String(u?.course || u?.courseLevel || '').toUpperCase();
+
+      // Check specific class/folder labels FIRST so IELTS 2 students (whose course is "IELTS") are never misclassified as IELTS 1
+      const specificSources = `${cohortRaw} ${resolvedFolderName}`;
+      if (specificSources.includes('IELTS 2')) return 'IELTS 2';
+      if (specificSources.includes('IELTS 1')) return 'IELTS 1';
+      if (courseRaw.includes('IELTS 2')) return 'IELTS 2';
+      if (courseRaw.includes('IELTS 1')) return 'IELTS 1';
+      if (courseRaw.includes('PET') || resolvedFolderName.includes('PET')) return 'PET';
+      if (courseRaw.includes('KET') || resolvedFolderName.includes('KET')) return 'KET';
+      if (courseRaw.includes('FLYER') || resolvedFolderName.includes('FLYER')) return 'FLYERS';
+      if (courseRaw.includes('MOVER') || resolvedFolderName.includes('MOVER')) return 'MOVERS';
+      if (courseRaw.includes('STARTER') || resolvedFolderName.includes('STARTER')) return 'STARTERS';
+      if (courseRaw.includes('IELTS') || cohortRaw.includes('IELTS')) return 'IELTS 1';
+      return 'ERA STUDENT';
+    };
+
+    const normalizeLooseName = (raw: string) =>
+      raw
+        .trim()
+        .toLowerCase()
+        .replace(/\s+era$/i, '')
+        .replace(/\s+/g, ' ');
+
+    const byKey = new Map<string, MonthlyEraDollarEntry>();
+    const hasRealActiveUid = Boolean(
+      activeWalletUid && activeWalletUid !== 'guest' && !activeWalletUid.startsWith('ielts')
+    );
+    const activeNameLower = (playerProfile.name || '').trim().toLowerCase();
+
+    firestoreUsers.forEach((u) => {
+      if (!u || u.isDeleted) return;
+      if (isExcludedFromEraDollarLeaderboard(u)) return;
+      const docId = String(u.id || u.uid || '');
+      const altUid = String(u.uid || '');
+      const displayName = String(u.nickname || u.name || u.displayName || '').trim();
+      if (!displayName) return;
+      if (displayName.toLowerCase().includes('teacher jan')) return;
+
+      const isMe =
+        !isSuperAdminTeacherJan &&
+        (hasRealActiveUid
+          ? docId === activeWalletUid || (Boolean(altUid) && altUid === activeWalletUid)
+          : displayName.toLowerCase() === activeNameLower);
+
+      const useLiveMe = isMe && walletSnapshotLoaded;
+      const monthly = useLiveMe ? monthlyEraDollars : resolveMonthlyEraDollars(u, currentMonthKey);
+      const vault = useLiveMe ? bankVaultDollars : resolveCanonicalVault(u);
+      const wallet = useLiveMe ? eraDollars : resolveLeaderboardWalletDollars(u);
+      const classLabel = inferClassLabel(u);
+      const key = docId || displayName.toLowerCase();
+
+      byKey.set(key, {
+        id: key,
+        uid: key,
+        name: displayName,
+        fullName: String(u.name || displayName),
+        cohort: classLabel,
+        monthlyDollars: Math.max(0, Math.round(monthly)),
+        accumulatedVaultDollars: Math.max(0, Math.round(vault)),
+        walletDollars: Math.max(0, Math.round(wallet))
+      });
+    });
+
+    // Only append fallback preset IELTS characters that do NOT already exist in Firestore (NEVER overwrite real Firestore users!)
+    const seenNames = new Set<string>();
+    byKey.forEach((e) => {
+      seenNames.add(e.name.trim().toLowerCase());
+      seenNames.add(normalizeLooseName(e.name));
+      seenNames.add(normalizeLooseName(e.fullName));
+    });
+
+    ieltsCharacters.forEach((ch) => {
+      if (
+        ch.isRealStudent ||
+        ch.id === TEACHER_JAN_PROFILE.id ||
+        ch.cohort === 'TEACHER (SUPER ADMIN)' ||
+        isExcludedFromEraDollarLeaderboard(ch)
+      ) {
+        return;
+      }
+      const entryId = ch.realUserId || ch.id;
+      if (byKey.has(entryId)) return;
+      const keyName = (ch.name || '').trim().toLowerCase();
+      const looseName = normalizeLooseName(ch.name || '');
+      if (!keyName || seenNames.has(keyName) || seenNames.has(looseName)) return;
+      seenNames.add(keyName);
+      seenNames.add(looseName);
+      const isMe =
+        !isSuperAdminTeacherJan &&
+        !hasRealActiveUid &&
+        keyName === activeNameLower;
+      byKey.set(entryId, {
+        id: entryId,
+        uid: entryId,
+        name: ch.name,
+        fullName: ch.fullName || ch.name,
+        cohort: ch.cohort || 'IELTS 1',
+        monthlyDollars: isMe && walletSnapshotLoaded ? Math.max(0, Math.round(monthlyEraDollars)) : 0,
+        accumulatedVaultDollars: isMe && walletSnapshotLoaded ? Math.max(0, Math.round(bankVaultDollars)) : 0,
+        walletDollars: isMe && walletSnapshotLoaded ? Math.max(0, Math.round(eraDollars)) : 0
+      });
+    });
+
+    return Array.from(byKey.values()).sort((a, b) => {
+      if (b.monthlyDollars !== a.monthlyDollars) return b.monthlyDollars - a.monthlyDollars;
+      if (b.walletDollars !== a.walletDollars) return b.walletDollars - a.walletDollars;
+      if (b.accumulatedVaultDollars !== a.accumulatedVaultDollars) {
+        return b.accumulatedVaultDollars - a.accumulatedVaultDollars;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [
+    firestoreUsers,
+    firestoreFolders,
+    ieltsCharacters,
+    activeWalletUid,
+    playerProfile.name,
+    isSuperAdminTeacherJan,
+    walletSnapshotLoaded,
+    monthlyEraDollars,
+    bankVaultDollars,
+    eraDollars,
+    currentMonthKey
+  ]);
+
+  const monthlyLeaderboardRef = useRef({
+    entries: monthlyEraDollarsLeaderboard,
+    monthLabel: currentMonthLabel,
+    daysLeft: daysLeftInMonth,
+    activePlayerName: isSuperAdminTeacherJan ? '' : playerProfile.name,
+    activePlayerUid: isSuperAdminTeacherJan ? '' : activeWalletUid
+  });
+  monthlyLeaderboardRef.current = {
+    entries: monthlyEraDollarsLeaderboard,
+    monthLabel: currentMonthLabel,
+    daysLeft: daysLeftInMonth,
+    activePlayerName: isSuperAdminTeacherJan ? '' : playerProfile.name,
+    activePlayerUid: isSuperAdminTeacherJan ? '' : activeWalletUid
+  };
+
+  const firestoreUsersRef = useRef<Array<any>>(firestoreUsers);
+  firestoreUsersRef.current = firestoreUsers;
+
   const dashboardDataRef = useRef({
     myStats: myPersonalDashboardStats,
     classCohortLabel: activeClassCohortLabel,
@@ -3368,8 +3730,7 @@ export function EraVerse() {
     classStudents: myClassDashboardStudents
   };
 
-  const playerProfileRef = useRef(playerProfile);
-  playerProfileRef.current = playerProfile;
+  // playerProfileRef is initialized right after playerProfile state above
 
   useEffect(() => {
     if (gameActionsRef.current) {
@@ -3924,6 +4285,7 @@ export function EraVerse() {
     // Exact outdoor pavement/sidewalk/boardwalk surface elevation so player & NPC shoes always rest cleanly ON TOP
     const getOutdoorSurfaceY = (x: number, z: number): number => {
       if (x * x + z * z <= 20.6 * 20.6) return 0.03;
+      if ((x + 92) * (x + 92) + z * z <= 11.8 * 11.8) return 0.03;
       // North Avenue elevated sidewalks (top 0.20) & roadways (top 0.16)
       if (x >= -146 && x <= 112 && z <= -62.6 && z >= -123) {
         if (
@@ -4001,9 +4363,9 @@ export function EraVerse() {
     holoEmitterRing.position.y = 4.3;
     monumentGroup.add(holoEmitterRing);
 
-    // Translucent Upward Hologram Projection Light Beam Cone
+    // Translucent Upward Hologram Projection Light Beam Cone (strictly BELOW the screen bottom so text stays crystal clear)
     const holoBeamCone = new THREE.Mesh(
-      new THREE.ConeGeometry(4.8, 3.2, 32, 1, true),
+      new THREE.ConeGeometry(3.2, 0.92, 32, 1, true),
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
@@ -4012,13 +4374,13 @@ export function EraVerse() {
         depthWrite: false
       })
     );
-    holoBeamCone.rotation.x = Math.PI; // Inverted cone expanding upward from emitter to projected screen
-    holoBeamCone.position.y = 5.9;
+    holoBeamCone.rotation.x = Math.PI; // Inverted cone expanding upward from emitter to bottom edge of screen
+    holoBeamCone.position.y = 4.82;
     monumentGroup.add(holoBeamCone);
 
-    // Floating Projected Class Leaderboard Screen above Fountain
+    // Floating Projected Class Leaderboard Screen above Fountain (elevated cleanly above the beam cone)
     const holoScreenGroup = new THREE.Group();
-    holoScreenGroup.position.set(0, 7.8, 0);
+    holoScreenGroup.position.set(0, 8.55, 0);
 
     const holoFrameOuter = new THREE.Mesh(
       new THREE.BoxGeometry(10.4, 6.5, 0.16),
@@ -4029,7 +4391,7 @@ export function EraVerse() {
         roughness: 0.2,
         metalness: 0.8,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.94
       })
     );
     holoFrameOuter.userData = { isFountainLeaderboard: true };
@@ -4043,8 +4405,7 @@ export function EraVerse() {
     );
     const holoScreenMat = new THREE.MeshBasicMaterial({
       map: initialLeaderboardTex,
-      transparent: true,
-      opacity: 0.96
+      transparent: false
     });
 
     const holoScreenFront = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 6.15), holoScreenMat);
@@ -4060,6 +4421,31 @@ export function EraVerse() {
 
     monumentGroup.add(holoScreenGroup);
     scene.add(monumentGroup);
+
+    // 2B. SECOND 3D LEADERBOARD MONUMENT: GENERAL MONTHLY ERADOLLARS BOARD
+    // Placed in the open West Academic Quad Plaza directly between PET Classroom (-92, 26) and Movers Classroom (-92, -26)
+    const initialMonthlyBoardTex = createMonthlyEraDollarsBoardTexture(
+      monthlyLeaderboardRef.current.entries,
+      monthlyLeaderboardRef.current.activePlayerName,
+      monthlyLeaderboardRef.current.monthLabel,
+      monthlyLeaderboardRef.current.daysLeft,
+      maxAnisotropy,
+      monthlyLeaderboardRef.current.activePlayerUid
+    );
+    const monthlyBoardMonument = buildGeneralMonthlyBoardMonument3D(initialMonthlyBoardTex);
+    monthlyBoardMonument.group.position.set(-92, 0, 0);
+    scene.add(monthlyBoardMonument.group);
+
+    // Circular Roundabout Plaza beneath the General Monthly EraDollars Fountain Monument at (-92, 0)
+    // Matches Central Plaza's clean circular paved roundabout so players walk smoothly around the fountain between PET & Movers
+    const westRoundaboutRadius = 11.5;
+    const monthlyPlazaDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(westRoundaboutRadius, westRoundaboutRadius + 0.35, 0.03, 64),
+      plazaMat
+    );
+    monthlyPlazaDisc.position.set(-92, 0.015, 0);
+    monthlyPlazaDisc.receiveShadow = true;
+    scene.add(monthlyPlazaDisc);
 
     // 3. Attached Building Name Signboard Texture
     const makeAttachedBuildingNameTexture = (shortName: string, bgColorHex: string, borderHex: string) => {
@@ -4115,7 +4501,8 @@ export function EraVerse() {
 
     // 4. Construct the 6 Colorful Buildings with Automatic Doors
     const colliders: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
-      { minX: -5.5, maxX: 5.5, minZ: -5.5, maxZ: 5.5 }
+      { minX: -5.5, maxX: 5.5, minZ: -5.5, maxZ: 5.5 },
+      { minX: -97.5, maxX: -86.5, minZ: -5.5, maxZ: 5.5 }
     ];
 
     interface AnimatedDoorController {
@@ -4134,10 +4521,59 @@ export function EraVerse() {
     }
 
     const doorControllers: AnimatedDoorController[] = [];
-    const clickableBuildingMeshes: THREE.Object3D[] = [holoFrameOuter, holoScreenFront, holoScreenBack];
+    const clickableBuildingMeshes: THREE.Object3D[] = [
+      holoFrameOuter,
+      holoScreenFront,
+      holoScreenBack,
+      ...monthlyBoardMonument.clickableMeshes
+    ];
     const allBuildingOccluderMeshes: THREE.Mesh[] = [];
 
     const curbMatShared = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.15 });
+
+    // Curved Stone Curbs framing the 4 quadrant arcs of the Circular Roundabout Plaza at (-92, 0)
+    // Seamlessly meets the East/West Promenade curbs (|z| = 3.36) and North/South Movers & PET branch curbs (|x + 92| = 2.65)
+    {
+      const rInner = westRoundaboutRadius;
+      const rOuter = westRoundaboutRadius + 0.32;
+      const rMid = (rInner + rOuter) / 2;
+      const ewGapHalfAngle = Math.asin(3.36 / rMid);
+      const nsGapHalfAngle = Math.asin(2.65 / rMid);
+      const quadArcs: Array<[number, number]> = [
+        [ewGapHalfAngle, Math.PI / 2 - nsGapHalfAngle],
+        [Math.PI / 2 + nsGapHalfAngle, Math.PI - ewGapHalfAngle],
+        [Math.PI + ewGapHalfAngle, (3 * Math.PI) / 2 - nsGapHalfAngle],
+        [(3 * Math.PI) / 2 + nsGapHalfAngle, Math.PI * 2 - ewGapHalfAngle]
+      ];
+      quadArcs.forEach(([startA, endA]) => {
+        const arcShape = new THREE.Shape();
+        const segs = 20;
+        for (let i = 0; i <= segs; i++) {
+          const a = startA + ((endA - startA) * i) / segs;
+          const px = Math.cos(a) * rOuter;
+          const py = Math.sin(a) * rOuter;
+          if (i === 0) arcShape.moveTo(px, py);
+          else arcShape.lineTo(px, py);
+        }
+        for (let i = segs; i >= 0; i--) {
+          const a = startA + ((endA - startA) * i) / segs;
+          arcShape.lineTo(Math.cos(a) * rInner, Math.sin(a) * rInner);
+        }
+        arcShape.closePath();
+
+        const curbGeo = new THREE.ExtrudeGeometry(arcShape, {
+          depth: 0.14,
+          bevelEnabled: false,
+          curveSegments: 16
+        });
+        // Rotate extruded XY shape flat onto XZ ground plane (extrusion along +Y from 0 to 0.14)
+        curbGeo.rotateX(-Math.PI / 2);
+        const curbArc = new THREE.Mesh(curbGeo, curbMatShared);
+        curbArc.position.set(-92, 0, 0);
+        curbArc.receiveShadow = true;
+        scene.add(curbArc);
+      });
+    }
 
     // West Academic Quad Main Promenade (connects Central Plaza perimeter at X = -19.87 to Classrooms & ERA FACULTY HQ)
     const westPromenadeGroup = new THREE.Group();
@@ -4150,14 +4586,17 @@ export function EraVerse() {
     westPromBed.receiveShadow = true;
     westPromenadeGroup.add(westPromBed);
 
-    const addSegmentedWestCurb = (cz: number, gapCenters: number[]) => {
+    const westRoundaboutPromHalfGap = Math.sqrt(
+      (westRoundaboutRadius + 0.16) * (westRoundaboutRadius + 0.16) - 3.36 * 3.36
+    );
+    const addSegmentedWestCurb = (cz: number, gaps: Array<{ x: number; halfW: number }>) => {
       const curbMinX = -155;
       const curbMaxX = -19.87;
-      const sortedGaps = [...gapCenters].sort((a, b) => a - b);
+      const sortedGaps = [...gaps].sort((a, b) => a.x - b.x);
       let cursorX = curbMinX;
-      sortedGaps.forEach((gx) => {
-        const gapLeft = gx - 2.49;
-        const gapRight = gx + 2.49;
+      sortedGaps.forEach(({ x: gx, halfW }) => {
+        const gapLeft = gx - halfW;
+        const gapRight = gx + halfW;
         if (gapLeft > cursorX + 0.2) {
           const segLen = gapLeft - cursorX;
           const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.14, 0.32), curbMatShared);
@@ -4175,8 +4614,18 @@ export function EraVerse() {
         scene.add(curb);
       }
     };
-    addSegmentedWestCurb(-3.36, [-144, -116, -92, -68]);
-    addSegmentedWestCurb(3.36, [-116, -92, -68]);
+    addSegmentedWestCurb(-3.36, [
+      { x: -144, halfW: 2.49 },
+      { x: -116, halfW: 2.49 },
+      { x: -92, halfW: westRoundaboutPromHalfGap },
+      { x: -68, halfW: 2.49 }
+    ]);
+    addSegmentedWestCurb(3.36, [
+      { x: -142, halfW: 2.49 },
+      { x: -116, halfW: 2.49 },
+      { x: -92, halfW: westRoundaboutPromHalfGap },
+      { x: -68, halfW: 2.49 }
+    ]);
     scene.add(westPromenadeGroup);
 
     // East Sports Complex Main Promenade (connects Central Plaza perimeter at X = 19.87 to Era Tennis Court & Era Football Club)
@@ -4211,10 +4660,11 @@ export function EraVerse() {
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
       } else if (b.id.startsWith('class_') || b.id === 'faculty_hq') {
-        // Orthogonal avenue branch from outer edge of West Academic Promenade (|Z| = 3.2..|doorZ|) straight to classroom door
+        // Orthogonal avenue branch from outer edge of West Academic Promenade (or from Circular Roundabout rim for PET & Movers at x = -92)
         const dirZ = Math.sign(b.doorZ) || 1;
         const absDoorZ = Math.abs(b.doorZ);
-        const bedStartZ = 3.2;
+        const connectsRoundabout = Math.abs(b.doorX - -92) < 1;
+        const bedStartZ = connectsRoundabout ? westRoundaboutRadius - 0.3 : 3.2;
         const branchLen = Math.max(1, absDoorZ - bedStartZ);
         roadGroup.position.set(b.doorX, 0, dirZ * (bedStartZ + branchLen / 2));
         const roadBed = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.025, branchLen), plazaMat);
@@ -4222,7 +4672,9 @@ export function EraVerse() {
         roadBed.receiveShadow = true;
         roadGroup.add(roadBed);
 
-        const curbStartZ = 3.36;
+        const curbStartZ = connectsRoundabout
+          ? Math.sqrt((westRoundaboutRadius + 0.16) * (westRoundaboutRadius + 0.16) - 2.65 * 2.65)
+          : 3.36;
         const curbLen = Math.max(1, absDoorZ - curbStartZ);
         const curbOffsetZ = dirZ * (curbStartZ + curbLen / 2) - dirZ * (bedStartZ + branchLen / 2);
         [-2.65, 2.65].forEach((cx) => {
@@ -5484,67 +5936,160 @@ export function EraVerse() {
 
     const tennisSpectators: THREE.Group[] = [];
 
-    // Helper for procedural 3D Tennis Racket (Grip centered at local origin for GLB palm bone alignment)
+    // Helper for composite 3D Pro Tennis Racket
+    // Local origin (0,0,0) sits right in the palm grip near the buttcap so nothing pokes out behind the wrist,
+    // and the oval string face lies in the YZ plane (normal along ±X) for a realistic vertical handshake/forehand grip.
     const createTennisRacketMesh = (accentColor = '#10b981') => {
       const racket = new THREE.Group();
       racket.rotation.order = 'YXZ';
 
-      const handleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.34, 12), handleMat);
-      handle.position.y = 0.0;
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82, metalness: 0.05 });
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.029, 0.24, 10), handleMat);
+      handle.position.y = 0.06;
       racket.add(handle);
 
-      const gripTapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
-      const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.033, 0.22, 12), gripTapeMat);
-      gripWrap.position.y = -0.02;
+      const gripTapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78, metalness: 0.02 });
+      const gripWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.030, 0.19, 10), gripTapeMat);
+      gripWrap.position.y = 0.045;
       racket.add(gripWrap);
 
-      const buttcapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
-      const buttcap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.04, 12), buttcapMat);
-      buttcap.position.y = -0.18;
+      const collarMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35, metalness: 0.55 });
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.026, 10), collarMat);
+      collar.position.y = 0.165;
+      racket.add(collar);
+
+      const buttcapMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.35 });
+      const buttcap = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.036, 0.032, 8), buttcapMat);
+      buttcap.position.y = -0.068;
       racket.add(buttcap);
 
-      const frameMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.32, metalness: 0.45 });
-      const throatL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), frameMat);
-      throatL.position.set(-0.04, 0.25, 0);
-      throatL.rotation.z = -0.25;
-      const throatR = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), frameMat);
-      throatR.position.set(0.04, 0.25, 0);
-      throatR.rotation.z = 0.25;
-      racket.add(throatL, throatR);
+      // Head assembly rotated 90° around Y so string bed is vertical in a natural forehand/ready handshake grip
+      const headAssembly = new THREE.Group();
+      headAssembly.rotation.y = Math.PI / 2;
 
-      const headRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 12, 28), frameMat);
-      headRim.scale.set(0.85, 1.25, 1);
+      const frameMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.28, metalness: 0.52 });
+      const throatL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.18, 8), frameMat);
+      throatL.position.set(-0.042, 0.255, 0);
+      throatL.rotation.z = -0.24;
+      const throatR = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.18, 8), frameMat);
+      throatR.position.set(0.042, 0.255, 0);
+      throatR.rotation.z = 0.24;
+      const throatBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.115, 8), frameMat);
+      throatBridge.rotation.z = Math.PI / 2;
+      throatBridge.position.set(0, 0.335, 0);
+      headAssembly.add(throatL, throatR, throatBridge);
+
+      const headRim = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.020, 12, 28), frameMat);
+      headRim.scale.set(0.84, 1.24, 1);
       headRim.position.y = 0.52;
-      racket.add(headRim);
+      headAssembly.add(headRim);
+
+      // Matte black top bumper guard for pro racket silhouette contrast
+      const bumperMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.15 });
+      const bumperGuard = new THREE.Mesh(new THREE.TorusGeometry(0.182, 0.014, 8, 18, Math.PI * 0.9), bumperMat);
+      bumperGuard.scale.set(0.84, 1.24, 1);
+      bumperGuard.rotation.z = Math.PI * 0.05;
+      bumperGuard.position.y = 0.52;
+      headAssembly.add(bumperGuard);
 
       const stringCanvas = document.createElement('canvas');
       stringCanvas.width = 128;
       stringCanvas.height = 128;
       const sCtx = stringCanvas.getContext('2d')!;
-      sCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      sCtx.lineWidth = 4;
-      for (let i = 16; i < 128; i += 16) {
+      sCtx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      sCtx.lineWidth = 3.5;
+      for (let i = 14; i < 128; i += 14) {
         sCtx.beginPath();
-        sCtx.moveTo(i, 8);
-        sCtx.lineTo(i, 120);
-        sCtx.moveTo(8, i);
-        sCtx.lineTo(120, i);
+        sCtx.moveTo(i, 6);
+        sCtx.lineTo(i, 122);
+        sCtx.moveTo(6, i);
+        sCtx.lineTo(122, i);
         sCtx.stroke();
       }
+      // Subtle center stencil emblem
+      sCtx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      sCtx.lineWidth = 5;
+      sCtx.beginPath();
+      sCtx.arc(64, 64, 18, 0, Math.PI * 2);
+      sCtx.stroke();
       const stringTex = new THREE.CanvasTexture(stringCanvas);
+      stringTex.colorSpace = THREE.SRGBColorSpace;
       const stringMat = new THREE.MeshBasicMaterial({
         map: stringTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.82,
         side: THREE.DoubleSide
       });
-      const stringBed = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.44), stringMat);
+      const stringBed = new THREE.Mesh(new THREE.CircleGeometry(0.165, 24), stringMat);
+      stringBed.scale.set(0.84, 1.24, 1);
       stringBed.position.y = 0.52;
-      racket.add(stringBed);
+      headAssembly.add(stringBed);
 
-      racket.scale.set(1.06, 1.06, 1.06);
+      racket.add(headAssembly);
+      racket.scale.set(1.02, 1.02, 1.02);
       return racket;
+    };
+
+    // Unified right-hand grip & swing pose helper for Player, Coach Leo, and Tennis NPCs
+    const _racketGripVec = new THREE.Vector3();
+    const syncTennisRacketPose = (
+      racket: THREE.Group,
+      rig: { root: THREE.Group; glb: GlbAvatarController },
+      rootX: number,
+      rootY: number,
+      rootZ: number,
+      rotY: number,
+      speedNow: number,
+      walkCycle: number,
+      swingTimer: number,
+      swingDuration: number,
+      swingSide: 1 | -1 = 1
+    ) => {
+      rig.root.updateMatrixWorld(true);
+      const rHandBone = rig.glb.getRightHandBone();
+      const fwdX = Math.sin(rotY);
+      const fwdZ = Math.cos(rotY);
+      // Character right vector when facing (sin(rotY), 0, cos(rotY)) is (-cos(rotY), 0, sin(rotY))
+      const rightX = -Math.cos(rotY);
+      const rightZ = Math.sin(rotY);
+
+      if (rHandBone) {
+        rHandBone.getWorldPosition(_racketGripVec);
+        racket.position.set(
+          _racketGripVec.x + rightX * 0.02 + fwdX * 0.045,
+          _racketGripVec.y + 0.015,
+          _racketGripVec.z + rightZ * 0.02 + fwdZ * 0.045
+        );
+      } else {
+        racket.position.set(
+          rootX + rightX * 0.34 + fwdX * 0.34,
+          rootY + 1.12,
+          rootZ + rightZ * 0.34 + fwdZ * 0.34
+        );
+      }
+
+      if (swingTimer > 0 && swingDuration > 0) {
+        const t = THREE.MathUtils.clamp(1 - swingTimer / swingDuration, 0, 1);
+        // 3-phase realistic tennis stroke: wind-up outward -> explosive whip through contact -> high follow-through
+        const windup = t < 0.25 ? t / 0.25 : Math.max(0, 1 - (t - 0.25) / 0.18);
+        const whip = THREE.MathUtils.smoothstep(t, 0.20, 0.72);
+        const contactPeak = Math.sin(THREE.MathUtils.clamp((t - 0.18) / 0.56, 0, 1) * Math.PI);
+        const settle = THREE.MathUtils.smoothstep(t, 0.76, 1.0);
+
+        const targetPitch = 0.70 + contactPeak * 0.52 - settle * 0.10;
+        const targetYaw =
+          rotY +
+          (-0.92 * windup + (-0.85 + whip * 1.98) * (1 - windup * 0.45)) * swingSide;
+        const targetRoll = (0.38 * (1 - whip) - 0.16 * whip) * swingSide;
+        racket.rotation.set(targetPitch, targetYaw, targetRoll, 'YXZ');
+      } else {
+        // Athletic ready stance: angled cleanly UP, FORWARD, and OUTWARD to the right (never clipping torso/thighs!)
+        const moveBob = speedNow > 0.45 ? Math.sin(walkCycle) * 0.06 : 0;
+        const readyPitch = 0.68 + moveBob;
+        const readyYaw = rotY - 0.16;
+        const readyRoll = speedNow > 0.45 ? 0.30 : 0.24;
+        racket.rotation.set(readyPitch, readyYaw, readyRoll, 'YXZ');
+      }
     };
 
     // 1. High-Resolution Grass Court Texture with Dual-Directional Lawn Checkerboard & Chalk Markings
@@ -5987,6 +6532,86 @@ export function EraVerse() {
     pickleBallShadow.position.set(TENNIS_CENTER.x, 0.095, TENNIS_CENTER.z - 8.5);
     scene.add(pickleBallShadow);
 
+    // 6B. Court Landing Target Ring (shows exact predicted bounce spot on player's side for effortless click-to-hit timing!)
+    const tennisBounceRingGroup = new THREE.Group();
+    const tennisBounceOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const tennisBounceOuter = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.68, 28), tennisBounceOuterMat);
+    tennisBounceOuter.rotation.x = -Math.PI / 2;
+    const tennisBounceInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const tennisBounceInner = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), tennisBounceInnerMat);
+    tennisBounceInner.rotation.x = -Math.PI / 2;
+    tennisBounceRingGroup.add(tennisBounceOuter, tennisBounceInner);
+    tennisBounceRingGroup.position.set(TENNIS_CENTER.x, 0.105, TENNIS_CENTER.z + 6.0);
+    tennisBounceRingGroup.visible = false;
+    scene.add(tennisBounceRingGroup);
+
+    // 6C. Pooled 3D Ball Flight Trail (10 spheres, zero per-frame allocations)
+    const TENNIS_TRAIL_COUNT = 10;
+    const tennisBallTrailGeo = new THREE.SphereGeometry(0.14, 10, 10);
+    const tennisBallTrailMeshes: THREE.Mesh[] = [];
+    const tennisBallTrailMats: THREE.MeshBasicMaterial[] = [];
+    const tennisTrailPositions: THREE.Vector3[] = [];
+    for (let i = 0; i < TENNIS_TRAIL_COUNT; i++) {
+      const tMat = new THREE.MeshBasicMaterial({
+        color: 0xd9f905,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const tMesh = new THREE.Mesh(tennisBallTrailGeo, tMat);
+      tMesh.visible = false;
+      scene.add(tMesh);
+      tennisBallTrailMeshes.push(tMesh);
+      tennisBallTrailMats.push(tMat);
+      tennisTrailPositions.push(new THREE.Vector3(TENNIS_CENTER.x, 1.5, TENNIS_CENTER.z - 8.5));
+    }
+    let tennisTrailAccum = 0;
+
+    // 6D. 3D Contact Hit Burst Ring (expands at exact impact point when hitting a Perfect or Clean return!)
+    const tennisHitBurstMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const tennisHitBurstRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.46, 28), tennisHitBurstMat);
+    tennisHitBurstRing.visible = false;
+    scene.add(tennisHitBurstRing);
+    let tennisHitBurstTimer = 0;
+    let playerTennisSwingSide: 1 | -1 = 1;
+    let tennisCallClearTimer = 0;
+    const _tennisGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.08);
+    const _tennisClickWorldPos = new THREE.Vector3();
+
+    const triggerTennisHitBurst = (x: number, y: number, z: number, isPerfect: boolean) => {
+      tennisHitBurstRing.position.set(x, Math.max(0.35, y), z);
+      tennisHitBurstRing.lookAt(camera.position);
+      tennisHitBurstRing.scale.setScalar(0.5);
+      tennisHitBurstMat.color.setHex(isPerfect ? 0xfacc15 : 0x34d399);
+      tennisHitBurstMat.opacity = 0.92;
+      tennisHitBurstRing.visible = true;
+      tennisHitBurstTimer = 0.34;
+    };
+
     const pickleBallState = {
       x: TENNIS_CENTER.x,
       y: 1.5,
@@ -5997,6 +6622,7 @@ export function EraVerse() {
       phase: 0,
       bouncesOnSide: 0,
       lastHitter: 'coach' as 'coach' | 'player' | 'npc',
+      lastShotPerfect: false,
       serveTimer: 0,
       rallyCount: 0
     };
@@ -10074,7 +10700,8 @@ export function EraVerse() {
         if (preferred) return preferred;
       }
       const classroomAndHubIds = [
-        'class_ielts',
+        'class_ielts1',
+        'class_ielts2',
         'speaking',
         'dashboard',
         'practice_tests',
@@ -12821,18 +13448,33 @@ export function EraVerse() {
             route: '/pet/dashboard',
             actionType: 'practice_skill'
           },
-          class_ielts: {
-            header: 'IELTS ACADEMIC BAND 7.0+ • CLASSROOM',
-            lessonTitle: 'Masterclass: Academic Reading, Task 2 Essay & Fluency',
+          class_ielts1: {
+            header: 'IELTS 1 • ACADEMIC BAND 7.0+ CLASSROOM',
+            lessonTitle: 'IELTS 1 Masterclass: Academic Reading, Task 2 & Fluency',
             points: [
               '1. Reading: True / False / Not Given & Paragraph Heading Strategies',
               '2. Writing Task 1 & 2: Data Chart Analysis & 250-Word Academic Essay',
-              '3. Speaking Part 2 & 3: 2-Minute Cue Card Monologue & Abstract Debate'
+              '3. Speaking Part 2 & 3: 2-Minute Cue Card Monologue & Debate'
             ],
-            teacherName: 'Teacher Jan • IELTS Head Mentor',
+            teacherName: 'Teacher Jan • IELTS 1 Head Mentor',
             teacherShirt: '#4f46e5',
             teacherGender: 'girl',
             accentHex: '#4F46E5',
+            route: '/ielts/dashboard',
+            actionType: 'practice_skill'
+          },
+          class_ielts2: {
+            header: 'IELTS 2 • HONORS BAND 7.5+ CLASSROOM',
+            lessonTitle: 'IELTS 2 Honors: Passage 3 Inference, Cohesion & Band 8 Speaking',
+            points: [
+              '1. Reading: Complex Inference, Writer Views & Summary Precision',
+              '2. Writing Task 2: Nuanced Argumentation & Academic Lexis',
+              '3. Speaking Part 3: Abstract Analysis & Natural Idiomatic Fluency'
+            ],
+            teacherName: 'Teacher Jan • IELTS 2 Head Mentor',
+            teacherShirt: '#7c3aed',
+            teacherGender: 'girl',
+            accentHex: '#7C3AED',
             route: '/ielts/dashboard',
             actionType: 'practice_skill'
           }
@@ -13093,7 +13735,7 @@ export function EraVerse() {
           });
         });
 
-        // 3. Rows of 3D Student Desks & Interactive Classroom Chairs (3 Rows × 4 Columns = 12 Student Desks & Chairs)
+        // 3. Assigned Student Desks, 3D Desk Nameplates, Physical EraDollar Cash & Interactive Chairs
         const deskWoodMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.48 });
         const chairWoodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.52 });
         const legMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.65 });
@@ -13102,10 +13744,7 @@ export function EraVerse() {
         const pencilYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
         const bookCoverPalette = [0x0ea5e9, 0xf97316, 0x10b981, 0xe11d48, 0x6366f1, 0x8b5cf6];
 
-        const deskCols = [-6.6, -2.2, 2.2, 6.6];
-        const deskRows = [-2.2, 1.3, 4.8];
-
-        // Map each classroom building to its specific student cohort label & dedicated cohort student roster
+        // Map each classroom building to its specific student cohort label & full 12-student fallback roster
         const classroomCohortConfig: Record<
           string,
           {
@@ -13121,7 +13760,13 @@ export function EraVerse() {
               { name: 'Toby', cohort: 'STARTERS', gender: 'boy', hair: 'spiky', shirt: '#10b981' },
               { name: 'Mia', cohort: 'STARTERS', gender: 'girl', hair: 'twintails', shirt: '#a855f7' },
               { name: 'Benny', cohort: 'STARTERS', gender: 'boy', hair: 'textured_crop', shirt: '#f59e0b' },
-              { name: 'Zoe', cohort: 'STARTERS', gender: 'girl', hair: 'ponytail', shirt: '#ec4899' }
+              { name: 'Zoe', cohort: 'STARTERS', gender: 'girl', hair: 'ponytail', shirt: '#ec4899' },
+              { name: 'Sammy', cohort: 'STARTERS', gender: 'boy', hair: 'classic', shirt: '#0284c7' },
+              { name: 'Daisy', cohort: 'STARTERS', gender: 'girl', hair: 'long_wavy', shirt: '#fb7185' },
+              { name: 'Leo', cohort: 'STARTERS', gender: 'boy', hair: 'spiky', shirt: '#14b8a6' },
+              { name: 'Nora', cohort: 'STARTERS', gender: 'girl', hair: 'ponytail', shirt: '#8b5cf6' },
+              { name: 'Max', cohort: 'STARTERS', gender: 'boy', hair: 'textured_crop', shirt: '#f97316' },
+              { name: 'Hana', cohort: 'STARTERS', gender: 'girl', hair: 'twin_buns', shirt: '#ec4899' }
             ]
           },
           class_movers: {
@@ -13132,7 +13777,13 @@ export function EraVerse() {
               { name: 'Noah', cohort: 'MOVERS', gender: 'boy', hair: 'textured_crop', shirt: '#3b82f6' },
               { name: 'Emma', cohort: 'MOVERS', gender: 'girl', hair: 'ponytail', shirt: '#ec4899' },
               { name: 'Oliver', cohort: 'MOVERS', gender: 'boy', hair: 'classic', shirt: '#10b981' },
-              { name: 'Ruby', cohort: 'MOVERS', gender: 'girl', hair: 'twin_buns', shirt: '#8b5cf6' }
+              { name: 'Ruby', cohort: 'MOVERS', gender: 'girl', hair: 'twin_buns', shirt: '#8b5cf6' },
+              { name: 'Owen', cohort: 'MOVERS', gender: 'boy', hair: 'kpop_curtain', shirt: '#0ea5e9' },
+              { name: 'Ella', cohort: 'MOVERS', gender: 'girl', hair: 'twintails', shirt: '#f43f5e' },
+              { name: 'Jack', cohort: 'MOVERS', gender: 'boy', hair: 'classic', shirt: '#eab308' },
+              { name: 'Maya', cohort: 'MOVERS', gender: 'girl', hair: 'long_wavy', shirt: '#14b8a6' },
+              { name: 'Dylan', cohort: 'MOVERS', gender: 'boy', hair: 'spiky', shirt: '#6366f1' },
+              { name: 'Ivy', cohort: 'MOVERS', gender: 'girl', hair: 'ponytail', shirt: '#db2777' }
             ]
           },
           class_flyers: {
@@ -13143,7 +13794,13 @@ export function EraVerse() {
               { name: 'Liam', cohort: 'FLYERS', gender: 'boy', hair: 'textured_crop', shirt: '#6366f1' },
               { name: 'Ava', cohort: 'FLYERS', gender: 'girl', hair: 'twintails', shirt: '#f43f5e' },
               { name: 'Mason', cohort: 'FLYERS', gender: 'boy', hair: 'spiky', shirt: '#f59e0b' },
-              { name: 'Bella', cohort: 'FLYERS', gender: 'girl', hair: 'ponytail', shirt: '#14b8a6' }
+              { name: 'Bella', cohort: 'FLYERS', gender: 'girl', hair: 'ponytail', shirt: '#14b8a6' },
+              { name: 'Henry', cohort: 'FLYERS', gender: 'boy', hair: 'classic', shirt: '#2563eb' },
+              { name: 'Luna', cohort: 'FLYERS', gender: 'girl', hair: 'twin_buns', shirt: '#a855f7' },
+              { name: 'Caleb', cohort: 'FLYERS', gender: 'boy', hair: 'textured_crop', shirt: '#ea580c' },
+              { name: 'Aria', cohort: 'FLYERS', gender: 'girl', hair: 'long_wavy', shirt: '#ec4899' },
+              { name: 'Nathan', cohort: 'FLYERS', gender: 'boy', hair: 'spiky', shirt: '#059669' },
+              { name: 'Clara', cohort: 'FLYERS', gender: 'girl', hair: 'ponytail', shirt: '#0891b2' }
             ]
           },
           class_ket: {
@@ -13154,7 +13811,13 @@ export function EraVerse() {
               { name: 'Ryan', cohort: 'KET', gender: 'boy', hair: 'kpop_curtain', shirt: '#2563eb' },
               { name: 'Nina', cohort: 'KET', gender: 'girl', hair: 'twin_buns', shirt: '#ec4899' },
               { name: 'Kevin', cohort: 'KET', gender: 'boy', hair: 'classic', shirt: '#059669' },
-              { name: 'Sarah', cohort: 'KET', gender: 'girl', hair: 'ponytail', shirt: '#f97316' }
+              { name: 'Sarah', cohort: 'KET', gender: 'girl', hair: 'ponytail', shirt: '#f97316' },
+              { name: 'Jason', cohort: 'KET', gender: 'boy', hair: 'spiky', shirt: '#0ea5e9' },
+              { name: 'Hazel', cohort: 'KET', gender: 'girl', hair: 'twintails', shirt: '#14b8a6' },
+              { name: 'Brian', cohort: 'KET', gender: 'boy', hair: 'textured_crop', shirt: '#4f46e5' },
+              { name: 'Naomi', cohort: 'KET', gender: 'girl', hair: 'long_wavy', shirt: '#db2777' },
+              { name: 'Eric', cohort: 'KET', gender: 'boy', hair: 'classic', shirt: '#d97706' },
+              { name: 'Alice', cohort: 'KET', gender: 'girl', hair: 'ponytail', shirt: '#7c3aed' }
             ]
           },
           class_pet: {
@@ -13165,30 +13828,260 @@ export function EraVerse() {
               { name: 'Marcus', cohort: 'PET', gender: 'boy', hair: 'textured_crop', shirt: '#0284c7' },
               { name: 'Claire', cohort: 'PET', gender: 'girl', hair: 'ponytail', shirt: '#e11d48' },
               { name: 'Victor', cohort: 'PET', gender: 'boy', hair: 'spiky', shirt: '#d97706' },
-              { name: 'Jade', cohort: 'PET', gender: 'girl', hair: 'twin_buns', shirt: '#10b981' }
+              { name: 'Jade', cohort: 'PET', gender: 'girl', hair: 'twin_buns', shirt: '#10b981' },
+              { name: 'Adrian', cohort: 'PET', gender: 'boy', hair: 'classic', shirt: '#2563eb' },
+              { name: 'Stella', cohort: 'PET', gender: 'girl', hair: 'twintails', shirt: '#ec4899' },
+              { name: 'Felix', cohort: 'PET', gender: 'boy', hair: 'textured_crop', shirt: '#f97316' },
+              { name: 'Mina', cohort: 'PET', gender: 'girl', hair: 'long_wavy', shirt: '#8b5cf6' },
+              { name: 'Julian', cohort: 'PET', gender: 'boy', hair: 'kpop_curtain', shirt: '#059669' },
+              { name: 'Sora', cohort: 'PET', gender: 'girl', hair: 'ponytail', shirt: '#f43f5e' }
             ]
           },
-          class_ielts: {
-            cohortLabel: 'IELTS 1 & 2',
+          class_ielts1: {
+            cohortLabel: 'IELTS 1',
             roster: [
-              { name: 'Kim', cohort: 'IELTS 2', gender: 'girl', hair: 'long_wavy', shirt: '#ec4899' },
-              { name: 'Charlie', cohort: 'IELTS 2', gender: 'boy', hair: 'textured_crop', shirt: '#2563eb' },
-              { name: 'Hannah', cohort: 'IELTS 2', gender: 'girl', hair: 'twintails', shirt: '#a855f7' },
+              { name: 'Trang', cohort: 'IELTS 1', gender: 'girl', hair: 'long_wavy', shirt: '#db2777' },
+              { name: 'Uyen', cohort: 'IELTS 1', gender: 'girl', hair: 'ponytail', shirt: '#0891b2' },
+              { name: 'Annie', cohort: 'IELTS 1', gender: 'girl', hair: 'long_wavy', shirt: '#e11d48' },
+              { name: 'Aisha', cohort: 'IELTS 1', gender: 'girl', hair: 'ponytail', shirt: '#6366f1' },
+              { name: 'Rustina', cohort: 'IELTS 1', gender: 'girl', hair: 'twintails', shirt: '#14b8a6' },
               { name: 'Suzie', cohort: 'IELTS 1', gender: 'girl', hair: 'twin_buns', shirt: '#f97316' },
-              { name: 'Nhi', cohort: 'IELTS 1', gender: 'girl', hair: 'long_wavy', shirt: '#0ea5e9' },
-              { name: 'Dan', cohort: 'IELTS 1', gender: 'boy', hair: 'kpop_curtain', shirt: '#10b981' }
+              { name: 'Alex', cohort: 'IELTS 1', gender: 'boy', hair: 'textured_crop', shirt: '#2563eb' },
+              { name: 'Billy', cohort: 'IELTS 1', gender: 'boy', hair: 'spiky', shirt: '#059669' },
+              { name: 'Tom', cohort: 'IELTS 1', gender: 'boy', hair: 'kpop_curtain', shirt: '#dc2626' },
+              { name: 'Minh', cohort: 'IELTS 1', gender: 'boy', hair: 'classic', shirt: '#4f46e5' },
+              { name: 'Khanh', cohort: 'IELTS 1', gender: 'girl', hair: 'ponytail', shirt: '#a855f7' },
+              { name: 'Vy', cohort: 'IELTS 1', gender: 'girl', hair: 'long_wavy', shirt: '#ec4899' }
+            ]
+          },
+          class_ielts2: {
+            cohortLabel: 'IELTS 2',
+            roster: [
+              { name: 'Kim', cohort: 'IELTS 2', gender: 'girl', hair: 'ponytail', shirt: '#10b981' },
+              { name: 'Charlie', cohort: 'IELTS 2', gender: 'boy', hair: 'textured_crop', shirt: '#e11d48' },
+              { name: 'Hannah', cohort: 'IELTS 2', gender: 'girl', hair: 'long_wavy', shirt: '#8b5cf6' },
+              { name: 'Loyd', cohort: 'IELTS 2', gender: 'boy', hair: 'kpop_curtain', shirt: '#2563eb' },
+              { name: 'Tim', cohort: 'IELTS 2', gender: 'boy', hair: 'fluffy_swept', shirt: '#059669' },
+              { name: 'Mike', cohort: 'IELTS 2', gender: 'boy', hair: 'spiky', shirt: '#ea580c' },
+              { name: 'Nhi', cohort: 'IELTS 2', gender: 'girl', hair: 'twin_buns', shirt: '#ec4899' },
+              { name: 'Dan', cohort: 'IELTS 2', gender: 'boy', hair: 'classic', shirt: '#1d4ed8' },
+              { name: 'Dat', cohort: 'IELTS 2', gender: 'boy', hair: 'textured_crop', shirt: '#0ea5e9' },
+              { name: 'Candy', cohort: 'IELTS 2', gender: 'girl', hair: 'twintails', shirt: '#db2777' },
+              { name: 'Kevin', cohort: 'IELTS 2', gender: 'boy', hair: 'spiky', shirt: '#7c3aed' },
+              { name: 'Linh', cohort: 'IELTS 2', gender: 'girl', hair: 'ponytail', shirt: '#14b8a6' }
             ]
           }
         };
 
-        const activeCohortCfg = classroomCohortConfig[building.id] || classroomCohortConfig.class_ielts;
+        const activeCohortCfg = classroomCohortConfig[building.id] || classroomCohortConfig.class_ielts1;
+
+        // Gather real students belonging strictly to this classroom building
+        const matchingCampusStudents: IeltsCharacterProfile[] = [];
+        const seenStudentNames = new Set<string>();
+        const pushUniqueStudent = (prof: IeltsCharacterProfile) => {
+          if (!prof || !prof.name) return;
+          if (
+            prof.id === TEACHER_JAN_PROFILE.id ||
+            String(prof.cohort || '').toUpperCase().includes('TEACHER') ||
+            prof.name.toLowerCase().includes('teacher jan')
+          ) {
+            return;
+          }
+          const key = prof.name.trim().toLowerCase();
+          if (seenStudentNames.has(key)) return;
+          seenStudentNames.add(key);
+          matchingCampusStudents.push(prof);
+        };
+
+        // Include logged-in student if they belong to this class
+        const curPlayerProf = playerProfileRef.current;
+        const curPlayerCohortUpper = String(curPlayerProf.cohort || '').toUpperCase();
+        const curPlayerBelongsHere =
+          !isSuperAdminTeacherJanRef.current &&
+          ((building.id === 'class_ielts1' && curPlayerCohortUpper === 'IELTS 1') ||
+            (building.id === 'class_ielts2' && curPlayerCohortUpper === 'IELTS 2') ||
+            (building.id !== 'class_ielts1' &&
+              building.id !== 'class_ielts2' &&
+              curPlayerCohortUpper.includes(activeCohortCfg.cohortLabel)));
+        if (curPlayerBelongsHere) {
+          pushUniqueStudent({
+            course: activeCohortCfg.cohortLabel,
+            targetBuildingId: building.id,
+            motto: `Studying in ${building.name}!`,
+            ...curPlayerProf
+          } as IeltsCharacterProfile);
+        }
+
+        // Pull matching NPC campus profiles for IELTS 1 / IELTS 2
+        npcActors.forEach((n) => {
+          const p = n.profile;
+          const pCohortUpper = String(p.cohort || '').toUpperCase();
+          const belongs =
+            building.id === 'class_ielts1'
+              ? pCohortUpper === 'IELTS 1'
+              : building.id === 'class_ielts2'
+              ? pCohortUpper === 'IELTS 2'
+              : p.targetBuildingId === building.id || pCohortUpper.includes(activeCohortCfg.cohortLabel);
+          if (belongs) pushUniqueStudent(p);
+        });
+
+        // Pull matching real Firestore users for Cambridge classes (PET, KET, Flyers, Movers, Starters) and IELTS
+        const courseMatchToken = activeCohortCfg.cohortLabel.toUpperCase();
+        firestoreUsersRef.current.forEach((u, uIdx) => {
+          if (!u || u.isDeleted || isExcludedFromEraDollarLeaderboard(u)) return;
+          const displayName = String(u.nickname || u.name || u.displayName || '').trim();
+          if (!displayName) return;
+          const uCourse = String(u.course || u.cohort || u.courseLevel || '').toUpperCase();
+          const matchesThisRoom =
+            building.id === 'class_ielts1'
+              ? uCourse.includes('IELTS 1')
+              : building.id === 'class_ielts2'
+              ? uCourse.includes('IELTS 2')
+              : uCourse.includes(courseMatchToken.replace(/S$/, ''));
+          if (!matchesThisRoom) return;
+          const preset = activeCohortCfg.roster[uIdx % activeCohortCfg.roster.length];
+          pushUniqueStudent({
+            id: String(u.uid || u.id || `${building.id}-fs-${uIdx}`),
+            realUserId: String(u.uid || u.id || ''),
+            name: displayName,
+            cohort: activeCohortCfg.cohortLabel as any,
+            course: String(u.course || activeCohortCfg.cohortLabel),
+            roleTitle: `${activeCohortCfg.cohortLabel} Student`,
+            shirtColor: preset.shirt,
+            hairColor: '#1c1917',
+            skinColor: '#FFE7D6',
+            hatType: 'none',
+            accessoryType: 'none',
+            gender: preset.gender,
+            hairStyle: preset.hair,
+            clothingType: 'varsity',
+            pantsColor: '#1e293b',
+            beltType: 'none',
+            targetBuildingId: building.id,
+            motto: `Studying in ${building.name}!`
+          });
+        });
+
+        // Use 4 rows × 4 cols (16 seats) when a class has > 12 students (e.g. IELTS 1 has 14 real students)
+        const useFourRows = matchingCampusStudents.length > 12 || building.id === 'class_ielts1';
+        const deskCols = [-6.6, -2.2, 2.2, 6.6];
+        const deskRows = useFourRows ? [-2.9, -0.1, 2.7, 5.5] : [-2.2, 1.3, 4.8];
+        const totalDeskCount = deskCols.length * deskRows.length;
+
+        // Build deterministic assigned seat list for EVERY single desk & chair in this classroom
+        const monthlyByKey = new Map<string, MonthlyEraDollarEntry>();
+        monthlyLeaderboardRef.current.entries.forEach((e) => {
+          monthlyByKey.set(e.uid, e);
+          monthlyByKey.set(e.name.trim().toLowerCase(), e);
+        });
+
+        interface AssignedDeskRecord {
+          seatNumber: number;
+          studentName: string;
+          studentUid: string;
+          cohort: string;
+          monthlyDollars: number;
+          isCurrentPlayer: boolean;
+          profile: IeltsCharacterProfile;
+        }
+
+        const assignedDesks: AssignedDeskRecord[] = [];
+        const activePlayerNameLower = (curPlayerProf.name || '').trim().toLowerCase();
+
+        for (let idx = 0; idx < totalDeskCount; idx++) {
+          const seatNumber = idx + 1;
+          const realProf = matchingCampusStudents[idx];
+          const fallbackPreset = activeCohortCfg.roster[idx % activeCohortCfg.roster.length];
+          const fallbackName =
+            idx < activeCohortCfg.roster.length
+              ? fallbackPreset.name
+              : `${fallbackPreset.name} ${seatNumber}`;
+
+          const prof: IeltsCharacterProfile = realProf || {
+            id: `preset-${building.id}-${seatNumber}`,
+            name: fallbackName,
+            cohort: activeCohortCfg.cohortLabel as any,
+            course: activeCohortCfg.cohortLabel,
+            roleTitle: `${activeCohortCfg.cohortLabel} Student`,
+            shirtColor: fallbackPreset.shirt,
+            hairColor: '#1c1917',
+            skinColor: '#FFE7D6',
+            hatType: 'none',
+            accessoryType: 'none',
+            gender: fallbackPreset.gender,
+            hairStyle: fallbackPreset.hair,
+            clothingType: 'varsity',
+            pantsColor: '#1e293b',
+            beltType: 'none',
+            targetBuildingId: building.id,
+            motto: `Studying in ${building.name}!`
+          };
+
+          const resolvedUid = prof.realUserId || (prof.id.startsWith('preset-') ? prof.id : prof.id);
+          const lbEntry =
+            monthlyByKey.get(resolvedUid) || monthlyByKey.get(prof.name.trim().toLowerCase());
+          const isMe =
+            !isSuperAdminTeacherJanRef.current &&
+            (prof.name.trim().toLowerCase() === activePlayerNameLower ||
+              (activeWalletUidRef.current && resolvedUid === activeWalletUidRef.current));
+
+          assignedDesks.push({
+            seatNumber,
+            studentName: prof.name,
+            studentUid: lbEntry?.uid || resolvedUid,
+            cohort: prof.cohort || activeCohortCfg.cohortLabel,
+            monthlyDollars: lbEntry ? lbEntry.monthlyDollars : 0,
+            isCurrentPlayer: Boolean(isMe),
+            profile: prof
+          });
+        }
+
+        const classroomSeatsSummary: ClassroomAssignedSeatSummary[] = assignedDesks.map((d) => ({
+          seatNumber: d.seatNumber,
+          studentName: d.studentName,
+          studentUid: d.studentUid,
+          cohort: d.cohort,
+          monthlyDollars: d.monthlyDollars,
+          isCurrentPlayer: d.isCurrentPlayer
+        }));
+
+        // Shared physical EraDollar banknote textures for this classroom's cash box & desk stacks
+        const bill100Tex = createEraDollarBillTexture(100, maxAnisotropy);
+        const bill50Tex = createEraDollarBillTexture(50, maxAnisotropy);
+        const bill20Tex = createEraDollarBillTexture(20, maxAnisotropy);
+
+        // Place Physical Classroom Money Box on top of the Teacher's Desk!
+        const treasuryHitData = {
+          isClassroomMoney: true,
+          buildingId: building.id,
+          buildingName: building.name,
+          cohortLabel: activeCohortCfg.cohortLabel,
+          seats: classroomSeatsSummary
+        };
+        const classroomCashBox = buildClassroomTreasuryBox3D(
+          bill100Tex,
+          bill50Tex,
+          bill20Tex,
+          maxAnisotropy,
+          treasuryHitData
+        );
+        classroomCashBox.position.set(0.25, 1.45, 0.22);
+        teacherDeskGroup.add(classroomCashBox);
+        classroomCashBox.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            obj.userData = treasuryHitData;
+            clickableBoardMeshes.push(obj);
+          }
+        });
 
         deskRows.forEach((rz, rIdx) => {
           deskCols.forEach((cx, cIdx) => {
-            const deskNumber = rIdx * 4 + cIdx + 1;
+            const deskIdx = rIdx * 4 + cIdx;
+            const deskNumber = deskIdx + 1;
+            const assigned = assignedDesks[deskIdx];
             const seatWorldX = INTERIOR_ORIGIN.x + cx;
             const seatWorldZ = INTERIOR_ORIGIN.z + rz + 0.95;
-            const deskLabel = `${building.name} • Desk #${deskNumber} (Row ${rIdx + 1})`;
+            const deskLabel = `${assigned.studentName}'s Desk • Seat #${deskNumber} (${building.name})`;
             const deskHitData = {
               isClassroomDesk: true,
               seatX: seatWorldX,
@@ -13227,24 +14120,66 @@ export function EraVerse() {
               unitGroup.add(leg);
             });
 
+            // 3D Assigned Student Nameplate on top-front of every desk
+            const nameplate3D = buildDeskNameplate3D(
+              assigned.studentName,
+              deskNumber,
+              activeCohortCfg.cohortLabel,
+              assigned.isCurrentPlayer,
+              maxAnisotropy,
+              deskHitData
+            );
+            nameplate3D.position.set(0, 1.335, -0.34);
+            unitGroup.add(nameplate3D);
+            nameplate3D.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                clickableBoardMeshes.push(obj);
+              }
+            });
+
             // Open Notebook & Pencil on top of every student desk
             const coverCol = bookCoverPalette[(rIdx * 4 + cIdx) % bookCoverPalette.length];
             const notebookCover = new THREE.Mesh(
-              new THREE.BoxGeometry(0.72, 0.025, 0.5),
+              new THREE.BoxGeometry(0.66, 0.025, 0.46),
               new THREE.MeshStandardMaterial({ color: coverCol, roughness: 0.5 })
             );
-            notebookCover.position.set(-0.15, 1.35, 0);
+            notebookCover.position.set(-0.34, 1.35, 0.08);
             unitGroup.add(notebookCover);
 
-            const notebookPages = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.46), pageWhiteMat);
-            notebookPages.position.set(-0.15, 1.365, 0);
+            const notebookPages = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.42), pageWhiteMat);
+            notebookPages.position.set(-0.34, 1.365, 0.08);
             unitGroup.add(notebookPages);
 
-            const pencil = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.38, 8), pencilYellowMat);
+            const pencil = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 8), pencilYellowMat);
             pencil.rotation.z = Math.PI / 2;
             pencil.rotation.y = 0.25;
-            pencil.position.set(0.45, 1.36, 0.08);
+            pencil.position.set(0.16, 1.36, 0.14);
             unitGroup.add(pencil);
+
+            // Physical 3D EraDollar Cash Stack on the right corner of every student's desk
+            const deskMoneyHitData = {
+              isClassroomMoney: true,
+              buildingId: building.id,
+              buildingName: building.name,
+              cohortLabel: activeCohortCfg.cohortLabel,
+              focusedStudentName: assigned.studentName,
+              seats: classroomSeatsSummary
+            };
+            const deskCashStack = buildPhysicalMoneyStack3D(
+              Math.max(5, assigned.monthlyDollars),
+              assigned.monthlyDollars >= 100 ? bill100Tex : assigned.monthlyDollars >= 50 ? bill50Tex : bill20Tex,
+              deskMoneyHitData,
+              0.76
+            );
+            deskCashStack.position.set(0.64, 1.335, 0.12);
+            deskCashStack.rotation.y = -0.18;
+            unitGroup.add(deskCashStack);
+            deskCashStack.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                obj.userData = deskMoneyHitData;
+                clickableBoardMeshes.push(obj);
+              }
+            });
 
             // Student Chair placed behind the desk (at +Z facing -Z chalkboard)
             const chairGroup = new THREE.Group();
@@ -13290,52 +14225,35 @@ export function EraVerse() {
           });
         });
 
-        // 4. Students Belonging to This Specific Class Building Seated in the Classroom Chairs
-        const matchingCampusStudents = npcActors
-          .map((n) => n.profile)
-          .filter((p) =>
-            building.id === 'class_ielts'
-              ? p.cohort === 'IELTS 1' || p.cohort === 'IELTS 2'
-              : p.targetBuildingId === building.id ||
-                String(p.cohort).toUpperCase().includes(activeCohortCfg.cohortLabel)
-          );
+        // 4. Seat Classmates at Their Own Assigned Chairs (always keep the logged-in player's assigned chair open!)
+        const candidateSeatIndices = useFourRows
+          ? [0, 2, 5, 7, 8, 10, 13, 15]
+          : [0, 2, 5, 7, 8, 10];
 
-        // Seat 6 class students on the classroom chairs (leaving 6 open chairs so the player & classmates can sit down at any desk!)
-        const seatedDeskSlots = [
-          { colIdx: 0, rowIdx: 0 },
-          { colIdx: 2, rowIdx: 0 },
-          { colIdx: 1, rowIdx: 1 },
-          { colIdx: 3, rowIdx: 1 },
-          { colIdx: 0, rowIdx: 2 },
-          { colIdx: 2, rowIdx: 2 }
-        ];
-
-        seatedDeskSlots.forEach((slot, idx) => {
-          const seatX = deskCols[slot.colIdx];
-          const seatZ = deskRows[slot.rowIdx] + 0.92; // Positioned directly on the chair seat
-          const cohortPreset = activeCohortCfg.roster[idx % activeCohortCfg.roster.length];
-          const matchedProf =
-            matchingCampusStudents.find((p) => p.name.toLowerCase() === cohortPreset.name.toLowerCase()) ||
-            (building.id === 'class_ielts' ? matchingCampusStudents[idx % Math.max(1, matchingCampusStudents.length)] : null);
-
-          const displayName = matchedProf ? matchedProf.name : cohortPreset.name;
-          const displayCohort = matchedProf ? matchedProf.cohort : cohortPreset.cohort;
+        candidateSeatIndices.forEach((deskIdx, idx) => {
+          const assigned = assignedDesks[deskIdx];
+          if (!assigned || assigned.isCurrentPlayer) return;
+          const rIdx = Math.floor(deskIdx / 4);
+          const cIdx = deskIdx % 4;
+          const seatX = deskCols[cIdx];
+          const seatZ = deskRows[rIdx] + 0.92;
+          const prof = assigned.profile;
 
           const stRig = buildCharacterAvatar({
-            shirtColor: matchedProf?.shirtColor || cohortPreset.shirt,
-            hairColor: matchedProf?.hairColor || '#1c1917',
-            skinColor: matchedProf?.skinColor || '#FFE7D6',
-            hatType: matchedProf?.hatType || 'none',
-            accessoryType: matchedProf?.accessoryType || 'none',
-            name: `${displayName} • ${displayCohort}`,
-            cohort: displayCohort,
-            gender: matchedProf?.gender || cohortPreset.gender,
-            hairStyle: matchedProf?.hairStyle || cohortPreset.hair,
-            clothingType: matchedProf?.clothingType || 'varsity',
-            pantsColor: matchedProf?.pantsColor || '#1e293b',
-            beltType: matchedProf?.beltType || 'none'
+            shirtColor: prof.shirtColor,
+            hairColor: prof.hairColor || '#1c1917',
+            skinColor: prof.skinColor || '#FFE7D6',
+            hatType: prof.hatType || 'none',
+            accessoryType: prof.accessoryType || 'none',
+            name: `${assigned.studentName} • #${assigned.seatNumber}`,
+            cohort: assigned.cohort,
+            gender: prof.gender,
+            hairStyle: prof.hairStyle,
+            clothingType: prof.clothingType || 'varsity',
+            pantsColor: prof.pantsColor || '#1e293b',
+            beltType: prof.beltType || 'none'
           });
-          // True seated pose directly on the classroom chair seat cushion (root.y = 0, hipsGroup.y = 0.56 -> world hip y = 0.81m on the 0.76m chair seat, feet tucked under desk)
+          // True seated pose directly on their assigned classroom chair seat cushion
           stRig.root.position.set(seatX, 0, seatZ);
           stRig.root.rotation.y = Math.PI; // Facing the front chalkboard
           stRig.hipsGroup.position.y = 0.56;
@@ -13353,34 +14271,14 @@ export function EraVerse() {
           interiorGroup.add(stRig.root);
           addInteriorPerson(seatX, seatZ, 0.72);
 
-          const synthProf: IeltsCharacterProfile = matchedProf || {
-            id: `${building.id}-student-${idx}`,
-            name: displayName,
-            cohort: displayCohort as any,
-            course: 'IELTS Course',
-            roleTitle: `${displayCohort} Student`,
-            shirtColor: cohortPreset.shirt,
-            hairColor: '#1c1917',
-            skinColor: '#FFE7D6',
-            hatType: 'none',
-            accessoryType: 'none',
-            gender: cohortPreset.gender,
-            hairStyle: cohortPreset.hair,
-            clothingType: 'varsity',
-            pantsColor: '#1e293b',
-            beltType: 'none',
-            targetBuildingId: building.id,
-            motto: `Studying in ${building.name}!`
-          };
-
           const seatedHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
           seatedHitbox.position.y = 1.45;
-          seatedHitbox.userData = { clickableNpcProfile: synthProf, clickableNpcId: synthProf.id };
+          seatedHitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
           stRig.root.add(seatedHitbox);
           clickableInteriorNpcMeshes.push(seatedHitbox);
 
           interiorNpcActors.push({
-            profile: synthProf,
+            profile: prof,
             rig: stRig,
             role: 'seated_student',
             state: 'at_spot',
@@ -14944,6 +15842,7 @@ export function EraVerse() {
       pitch: 0.36,
       distance: 14.0,
       isDragging: false,
+      startedOnCanvas: false,
       lastX: 0,
       lastY: 0,
       downX: 0,
@@ -15616,44 +16515,178 @@ export function EraVerse() {
         soundEngine.playUiClick();
         showToast('Match Reset! ⚽', 'You & Messi GOAT vs Ronaldo — kickoff at center!', '#16A34A');
       },
-      triggerHit: () => {
-        playerState.hitTimer = 0.45;
+      resetTennisMatch: () => {
+        pickleBallState.x = TENNIS_CENTER.x;
+        pickleBallState.y = 1.55;
+        pickleBallState.z = TENNIS_CENTER.z - 8.8;
+        pickleBallState.vx = 0;
+        pickleBallState.vy = 0;
+        pickleBallState.vz = 0;
+        pickleBallState.bouncesOnSide = 0;
+        pickleBallState.lastHitter = 'coach';
+        pickleBallState.lastShotPerfect = false;
+        pickleBallState.rallyCount = 0;
+        pickleBallState.serveTimer = 0.25;
+        setTennisRally(0);
+        setTennisLastCall('NEW SERVE!');
+        tennisCallClearTimer = 1.4;
+        soundEngine.playUiClick();
+        showToast('New Serve Ready! 🎾', 'Click anywhere on the court to hit & aim your return!', '#10B981');
+      },
+      triggerHit: (aimWorldX?: number, aimWorldZ?: number) => {
         if (!activeInteriorBuilding) {
-          const distTennis = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
-          if (
-            lastDetectedSportsZone !== 'football' &&
-            distTennis < 6.4 &&
-            pickleBallState.y < 3.6 &&
-            pickleBallState.serveTimer <= 0
-          ) {
-            soundEngine.playTennisHit(true);
-            const aimSteer =
-              (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
-              (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
-            const targetAimX =
-              TENNIS_CENTER.x +
-              (aimSteer !== 0 ? aimSteer * 4.6 : (playerState.x - TENNIS_CENTER.x) * -0.65);
-            const dxToTarget = targetAimX - pickleBallState.x;
-            const vzReturn = -12.6 - Math.random() * 1.4;
-            const flightTime = Math.max(0.85, Math.abs((TENNIS_CENTER.z - 9.0 - pickleBallState.z) / vzReturn));
-            pickleBallState.vx = THREE.MathUtils.clamp(dxToTarget / flightTime, -7.2, 7.2);
-            pickleBallState.vz = vzReturn;
-            pickleBallState.vy = pickleBallState.y < 1.1 ? 5.3 : 4.7;
-            pickleBallState.bouncesOnSide = 0;
-            pickleBallState.lastHitter = 'player';
-            pickleBallState.rallyCount += 1;
-            setPickleballScore((s) => s + 1);
-            setXp((x) => x + 30);
-            showToast(
-              pickleBallState.rallyCount >= 3
-                ? `Rally x${pickleBallState.rallyCount}! 🎾 +30 XP`
-                : 'Tennis Forehand Winner! 🎾 +30 XP',
-              aimSteer !== 0
-                ? `Placed ${aimSteer < 0 ? 'cross-court left' : 'down-the-line right'}!`
-                : 'Crisp forehand return over the net!',
-              '#10B981'
-            );
-            tennisScoreCooldown = 0.85;
+          const isNearTennisNow =
+            lastDetectedSportsZone === 'tennis' ||
+            (Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 2.5 &&
+              Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 2.5);
+
+          // Determine forehand (+1) vs backhand (-1) from ball position relative to player facing
+          const relBallX = pickleBallState.x - playerState.x;
+          const relBallZ = pickleBallState.z - playerState.z;
+          const rightDot = relBallX * -Math.cos(playerState.rotY) + relBallZ * Math.sin(playerState.rotY);
+          playerTennisSwingSide = rightDot < -0.25 ? -1 : 1;
+
+          playerState.hitTimer = 0.42;
+          playerRig.glb.setAnimState('swing', true, 0);
+
+          if (isNearTennisNow && lastDetectedSportsZone !== 'football') {
+            // Face the net cleanly on swing
+            const onSouthSide = playerState.z >= TENNIS_CENTER.z - 0.3;
+            playerState.rotY = onSouthSide ? Math.PI : 0;
+
+            // If waiting for serve, clicking serves immediately so there's zero downtime!
+            if (pickleBallState.serveTimer > 0) {
+              pickleBallState.serveTimer = 0;
+              pickleBallState.x = TENNIS_CENTER.x + (Math.random() - 0.5) * 2.2;
+              pickleBallState.y = 1.5;
+              pickleBallState.z = TENNIS_CENTER.z - 8.8;
+              const serveTargetX = THREE.MathUtils.clamp(playerState.x + (Math.random() - 0.5) * 2.2, TENNIS_CENTER.x - 4.4, TENNIS_CENTER.x + 4.4);
+              pickleBallState.vz = 10.8;
+              pickleBallState.vx = THREE.MathUtils.clamp((serveTargetX - pickleBallState.x) * 0.55, -4.4, 4.4);
+              pickleBallState.vy = 4.65;
+              pickleBallState.bouncesOnSide = 0;
+              pickleBallState.lastHitter = 'coach';
+              pickleBallState.lastShotPerfect = false;
+              coachSwingTimer = 0.44;
+              soundEngine.playTennisHit(false);
+              setTennisLastCall('SERVE IN!');
+              tennisCallClearTimer = 1.3;
+              return;
+            }
+
+            const distTennis = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
+            const ballComingOrNear =
+              distTennis < 7.8 &&
+              pickleBallState.y < 3.9 &&
+              (pickleBallState.lastHitter !== 'player' || distTennis < 3.6);
+
+            if (ballComingOrNear) {
+              // Subtle athletic lunge step toward the ball if reaching slightly
+              if (distTennis > 1.8 && distTennis < 7.8) {
+                const lungeStep = Math.min(1.05, (distTennis - 1.4) * 0.32);
+                const dirX = (pickleBallState.x - playerState.x) / Math.max(0.01, distTennis);
+                const dirZ = (pickleBallState.z - playerState.z) / Math.max(0.01, distTennis);
+                playerState.x = THREE.MathUtils.clamp(
+                  playerState.x + dirX * lungeStep,
+                  TENNIS_CENTER.x - TENNIS_PLANE_W / 2 + 1.0,
+                  TENNIS_CENTER.x + TENNIS_PLANE_W / 2 - 1.0
+                );
+                playerState.z = THREE.MathUtils.clamp(
+                  playerState.z + dirZ * lungeStep,
+                  TENNIS_CENTER.z + 1.0,
+                  TENNIS_CENTER.z + TENNIS_PLANE_L / 2 - 1.0
+                );
+              }
+
+              const isPerfect = distTennis < 3.5 && pickleBallState.y >= 0.32 && pickleBallState.y <= 2.25;
+              soundEngine.playTennisHit(true);
+              triggerTennisHitBurst(pickleBallState.x, pickleBallState.y, pickleBallState.z, isPerfect);
+
+              const aimSteer =
+                (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
+                (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+
+              // Use clicked court X if player clicked across the net, otherwise A/D steer or smart open-court cross-court aim!
+              let targetAimX: number;
+              if (typeof aimWorldX === 'number' && Number.isFinite(aimWorldX)) {
+                targetAimX = THREE.MathUtils.clamp(
+                  aimWorldX,
+                  TENNIS_CENTER.x - TENNIS_SINGLES_W / 2 + 0.45,
+                  TENNIS_CENTER.x + TENNIS_SINGLES_W / 2 - 0.45
+                );
+              } else if (aimSteer !== 0) {
+                targetAimX = TENNIS_CENTER.x + aimSteer * 4.5;
+              } else {
+                // Aim cleanly away from Coach Leo's current X for exciting cross-court angles
+                const coachSide = pickleOpponentRig.root.position.x - TENNIS_CENTER.x;
+                targetAimX =
+                  TENNIS_CENTER.x +
+                  (Math.abs(coachSide) > 0.8 ? -Math.sign(coachSide) * (3.2 + Math.random() * 1.4) : (Math.random() - 0.5) * 6.8);
+              }
+
+              const isDropShot =
+                typeof aimWorldZ === 'number' &&
+                Number.isFinite(aimWorldZ) &&
+                aimWorldZ < TENNIS_CENTER.z - 0.6 &&
+                aimWorldZ > TENNIS_CENTER.z - 5.2;
+
+              const targetZ = isDropShot ? TENNIS_CENTER.z - 4.4 : TENNIS_CENTER.z - 9.1;
+              const vzReturn = isDropShot
+                ? -9.4
+                : isPerfect
+                ? -14.8 - Math.random() * 1.1
+                : -12.4 - Math.random() * 1.2;
+              const flightTime = Math.max(0.72, Math.abs((targetZ - pickleBallState.z) / vzReturn));
+              const dxToTarget = targetAimX - pickleBallState.x;
+
+              pickleBallState.vx = THREE.MathUtils.clamp(dxToTarget / flightTime, -8.2, 8.2);
+              pickleBallState.vz = vzReturn;
+              pickleBallState.vy = isDropShot ? 5.6 : isPerfect ? (pickleBallState.y < 1.0 ? 5.0 : 4.2) : (pickleBallState.y < 1.1 ? 5.3 : 4.7);
+              pickleBallState.bouncesOnSide = 0;
+              pickleBallState.lastHitter = 'player';
+              pickleBallState.lastShotPerfect = isPerfect;
+              pickleBallState.rallyCount += 1;
+
+              setTennisRally(pickleBallState.rallyCount);
+              setPickleballScore((s) => s + 1);
+              const gainedXp = isPerfect ? 35 : 25;
+              setXp((x) => x + gainedXp);
+
+              const shotLabel = isDropShot
+                ? 'DROP SHOT!'
+                : isPerfect
+                ? 'PERFECT! ⚡'
+                : playerTennisSwingSide === -1
+                ? 'BACKHAND!'
+                : 'FOREHAND!';
+              setTennisLastCall(shotLabel);
+              tennisCallClearTimer = 1.5;
+
+              // Real EraDollar reward on every 3-hit rally streak!
+              if (pickleBallState.rallyCount > 0 && pickleBallState.rallyCount % 3 === 0) {
+                awardPlayerCurrencyRef.current(3, 0, gainedXp, {
+                  source: 'Era Tennis Court',
+                  reason: `Tennis Rally x${pickleBallState.rallyCount} streak`
+                });
+                showToast(
+                  `Tennis Rally x${pickleBallState.rallyCount}! +$3 Era Dollars 🎾`,
+                  isPerfect ? 'Perfect timing streak bonus!' : 'Awesome rally consistency!',
+                  '#10B981'
+                );
+              } else if (isPerfect) {
+                showToast(
+                  `PERFECT ${playerTennisSwingSide === -1 ? 'Backhand' : 'Forehand'}! ⚡ +${gainedXp} XP`,
+                  isDropShot ? 'Sly drop shot right over the net!' : 'Blazing topspin shot toward your click!',
+                  '#F59E0B'
+                );
+              }
+              tennisScoreCooldown = 0.85;
+            } else {
+              // Crisp air swing feedback
+              soundEngine.playTennisHit(false);
+              setTennisLastCall('WAIT FOR BALL');
+              tennisCallClearTimer = 0.85;
+            }
           } else {
             // Lofted Chip / Lob Pass on the Football Pitch (beats a rushing goalkeeper!)
             const distSoccer = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
@@ -15855,15 +16888,33 @@ export function EraVerse() {
         }
       },
       refreshDashboardWalls: () => {
-        // Refresh the Holographic Projected Class Leaderboard Screen above the Central Fountain
+        // Refresh the Holographic Projected Class Leaderboard Screen above the Central Fountain (strictly class-specific)
         const updatedHoloTex = createClassDashboardWallTexture(
           dashboardDataRef.current.classCohortLabel,
           dashboardDataRef.current.classStudents,
           dashboardDataRef.current.myStats.name,
           maxAnisotropy
         );
+        if (holoScreenMat.map) {
+          holoScreenMat.map.dispose();
+        }
         holoScreenMat.map = updatedHoloTex;
         holoScreenMat.needsUpdate = true;
+
+        // Refresh the General Monthly EraDollars Leaderboard Board between PET & Movers classrooms
+        const updatedMonthlyTex = createMonthlyEraDollarsBoardTexture(
+          monthlyLeaderboardRef.current.entries,
+          monthlyLeaderboardRef.current.activePlayerName,
+          monthlyLeaderboardRef.current.monthLabel,
+          monthlyLeaderboardRef.current.daysLeft,
+          maxAnisotropy,
+          monthlyLeaderboardRef.current.activePlayerUid
+        );
+        if (monthlyBoardMonument.screenMat.map) {
+          monthlyBoardMonument.screenMat.map.dispose();
+        }
+        monthlyBoardMonument.screenMat.map = updatedMonthlyTex;
+        monthlyBoardMonument.screenMat.needsUpdate = true;
 
         if (activeInteriorBuilding && activeInteriorBuilding.id === 'dashboard') {
           buildInteriorRoom(activeInteriorBuilding, true);
@@ -16037,7 +17088,7 @@ export function EraVerse() {
         }
 
         if (!isSuperAdminTeacherJanRef.current) {
-          awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
+          awardPlayerCurrencyRef.current(-spec.ticketPrice, 0, 0, {
             source: 'Port Attendant Sam',
             reason: `Boat gate pass for ${spec.name}`
           });
@@ -16099,7 +17150,7 @@ export function EraVerse() {
             return;
           }
           if (!isSuperAdminTeacherJanRef.current) {
-            awardPlayerCurrency(-spec.ticketPrice, 0, 0, {
+            awardPlayerCurrencyRef.current(-spec.ticketPrice, 0, 0, {
               source: 'Era Island Port',
               reason: `Boat ticket to ${spec.name}`
             });
@@ -16563,11 +17614,18 @@ export function EraVerse() {
             setActiveBuildingModal(activeInteriorBuilding.id);
           }
         } else {
-          // Check if standing near the Central Fountain Holographic Class Leaderboard
+          // Check if standing near the Central Fountain Holographic Class Leaderboard (Class-Specific)
           const distToFountain = Math.hypot(playerState.x, playerState.z);
           if (distToFountain < 10.5 && playerState.y < 10) {
             soundEngine.playUiClick();
             setDashboardHallModal('class_dashboard');
+            return;
+          }
+          // Check if standing near the West Quad General Monthly EraDollars Leaderboard Board between PET & Movers (-92, 0)
+          const distToMonthlyBoard = Math.hypot(playerState.x - -92, playerState.z);
+          if (distToMonthlyBoard < 10.5 && playerState.y < 10) {
+            soundEngine.playUiClick();
+            setDashboardHallModal('monthly_dollars_board');
             return;
           }
           // If currently viewing through a Summit Telescope, pressing E exits telescope mode
@@ -16771,6 +17829,7 @@ export function EraVerse() {
 
     const onPointerDown = (e: PointerEvent) => {
       camState.isDragging = true;
+      camState.startedOnCanvas = true;
       camState.lastX = e.clientX;
       camState.lastY = e.clientY;
       camState.downX = e.clientX;
@@ -16789,13 +17848,32 @@ export function EraVerse() {
 
     const onPointerUp = (e: PointerEvent) => {
       const movedDist = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
+      const wasCanvasClick = camState.startedOnCanvas;
       camState.isDragging = false;
+      camState.startedOnCanvas = false;
 
-      if (movedDist < 6) {
+      if (wasCanvasClick && movedDist < 10) {
         const rect = domElem.getBoundingClientRect();
         mouseVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         mouseVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouseVec, camera);
+
+        // Instant Click-to-Hit & Directional Aiming when playing on Era Tennis Court!
+        if (!activeInteriorBuilding && e.button === 0) {
+          const onActiveTennisCourt =
+            lastDetectedSportsZone === 'tennis' ||
+            (Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 1.5 &&
+              Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 1.5);
+          if (onActiveTennisCourt) {
+            const hitCourtPlane = raycaster.ray.intersectPlane(_tennisGroundPlane, _tennisClickWorldPos);
+            if (hitCourtPlane) {
+              gameActionsRef.current?.triggerHit(_tennisClickWorldPos.x, _tennisClickWorldPos.z);
+            } else {
+              gameActionsRef.current?.triggerHit();
+            }
+            return;
+          }
+        }
 
         if (activeInteriorBuilding) {
           // Check clickable interior characters first
@@ -16824,6 +17902,15 @@ export function EraVerse() {
               handleBookshopObjectClick(hitData.vocabId);
             } else if (hitData.isBookshopStaff) {
               handleBookshopStaffClick();
+            } else if (hitData.isClassroomMoney) {
+              soundEngine.playUiClick();
+              setClassroomMoneyModal({
+                buildingId: hitData.buildingId,
+                buildingName: hitData.buildingName,
+                cohortLabel: hitData.cohortLabel,
+                focusedStudentName: hitData.focusedStudentName,
+                seats: hitData.seats || []
+              });
             } else if (hitData.isClassroomDesk) {
               sitAtClassroomDesk({
                 seatX: hitData.seatX,
@@ -16885,6 +17972,11 @@ export function EraVerse() {
             if (hitUserData?.isFountainLeaderboard) {
               soundEngine.playUiClick();
               setDashboardHallModal('class_dashboard');
+              return;
+            }
+            if (hitUserData?.isMonthlyDollarsBoard) {
+              soundEngine.playUiClick();
+              setDashboardHallModal('monthly_dollars_board');
               return;
             }
             if (hitUserData?.isFishingStation) {
@@ -16998,6 +18090,7 @@ export function EraVerse() {
     }
 
     let lastHoloSignature = '';
+    let lastMonthlyBoardSig = '';
     let tickFrameCount = 0;
     let avgFrameMs = 16.7;
     let slowFrameStreak = 0;
@@ -17023,6 +18116,7 @@ export function EraVerse() {
       nearTelescope: false,
       benchKey: '' as string,
       nearCafe: false,
+      nearMonthlyBoard: false,
       lastElevMeters: 120
     };
 
@@ -17076,6 +18170,29 @@ export function EraVerse() {
           holoScreenMat.map = freshTex;
           holoScreenMat.needsUpdate = true;
         }
+
+        // Refresh the General Monthly EraDollars Board texture whenever Top 5 live balances or month change
+        const mb = monthlyLeaderboardRef.current;
+        const currentMonthlySig = `${mb.monthLabel}:${mb.daysLeft}:${mb.entries.length}:${mb.activePlayerUid}:${mb.activePlayerName}:${mb.entries
+          .slice(0, 5)
+          .map((e) => `${e.uid}-${e.name}-${e.cohort}-${e.monthlyDollars}-${e.walletDollars}-${e.accumulatedVaultDollars}`)
+          .join('|')}`;
+        if (currentMonthlySig !== lastMonthlyBoardSig) {
+          lastMonthlyBoardSig = currentMonthlySig;
+          const freshMonthlyTex = createMonthlyEraDollarsBoardTexture(
+            mb.entries,
+            mb.activePlayerName,
+            mb.monthLabel,
+            mb.daysLeft,
+            maxAnisotropy,
+            mb.activePlayerUid
+          );
+          if (monthlyBoardMonument.screenMat.map) {
+            monthlyBoardMonument.screenMat.map.dispose();
+          }
+          monthlyBoardMonument.screenMat.map = freshMonthlyTex;
+          monthlyBoardMonument.screenMat.needsUpdate = true;
+        }
       }
 
       if (doorCooldownTimer > 0) {
@@ -17100,8 +18217,14 @@ export function EraVerse() {
 
       // Animate Holographic Projected Class Leaderboard Screen above Central Fountain (when near center)
       if (!activeInteriorBuilding && playerState.x * playerState.x + playerState.z * playerState.z < 90 * 90) {
-        holoScreenGroup.position.y = 7.8 + Math.sin(elapsed * 2.0) * 0.16;
+        holoScreenGroup.position.y = 8.55 + Math.sin(elapsed * 2.0) * 0.14;
         holoBeamCone.material.opacity = 0.14 + Math.sin(elapsed * 3.5) * 0.05;
+      }
+      // Hologram screen hover & projection beam pulse for the West Quad General Monthly EraDollars Fountain Monument
+      if (!activeInteriorBuilding && Math.hypot(playerState.x + 92, playerState.z) < 90) {
+        monthlyBoardMonument.screenGroup.position.y = 8.55 + Math.sin(elapsed * 2.0) * 0.14;
+        (monthlyBoardMonument.beamCone.material as THREE.MeshBasicMaterial).opacity =
+          0.14 + Math.sin(elapsed * 3.5) * 0.05;
       }
 
       if (!activeInteriorBuilding && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
@@ -17847,6 +18970,13 @@ export function EraVerse() {
       const playerOnVehicle = playerRig.vehicleGroup.visible && playerRig.vehicleGroup.children.length > 0;
       const isAirborneJump = !playerState.isGrounded && !playerState.isSitting && !playerOnVehicle && playerState.vy !== 0;
 
+      const nearPlayerTennisStance =
+        !activeInteriorBuilding &&
+        !isPoleEquipped &&
+        (lastDetectedSportsZone === 'tennis' ||
+          (Math.abs(playerState.x - TENNIS_CENTER.x) < 12 &&
+            Math.abs(playerState.z - TENNIS_CENTER.z) < 16));
+
       const playerGlbState: GlbAnimState =
         fishingSimState.phase === 'casting'
           ? 'fish_cast'
@@ -17878,6 +19008,8 @@ export function EraVerse() {
           ? 'walk'
           : isPoleEquipped
           ? 'fish_hold'
+          : nearPlayerTennisStance
+          ? 'tennis_hold'
           : 'idle';
       playerRig.glb.setAnimState(playerGlbState, false, speedNow);
       playerRig.glb.container.position.y = playerState.isSitting ? -0.04 : playerOnVehicle ? 0.24 : 0;
@@ -18002,47 +19134,28 @@ export function EraVerse() {
         !activeInteriorBuilding &&
         !isPoleEquipped &&
         (lastDetectedSportsZone === 'tennis' ||
-          (Math.abs(playerState.x - TENNIS_CENTER.x) < 16 &&
-            Math.abs(playerState.z - TENNIS_CENTER.z) < 18));
+          (Math.abs(playerState.x - TENNIS_CENTER.x) < 14 &&
+            Math.abs(playerState.z - TENNIS_CENTER.z) < 17));
       playerTennisRacket.visible = nearPlayerTennisZone;
       if (activeInteriorBuilding) {
         coachRacket.visible = false;
         pickleBallShadow.visible = false;
+        tennisBounceRingGroup.visible = false;
       }
       if (playerTennisRacket.visible) {
-        playerRig.root.updateMatrixWorld(true);
-        const rHandBone = playerRig.glb.getRightHandBone();
-        const fwdX = Math.sin(playerState.rotY);
-        const fwdZ = Math.cos(playerState.rotY);
-        const rightX = -Math.cos(playerState.rotY);
-        const rightZ = Math.sin(playerState.rotY);
-
-        if (rHandBone) {
-          rHandBone.getWorldPosition(_handGripWorldPos);
-          playerTennisRacket.position.set(
-            _handGripWorldPos.x + fwdX * 0.04,
-            _handGripWorldPos.y + 0.02,
-            _handGripWorldPos.z + fwdZ * 0.04
-          );
-        } else {
-          playerTennisRacket.position.set(
-            playerState.x + rightX * 0.32 + fwdX * 0.32,
-            playerState.y + 1.25,
-            playerState.z + rightZ * 0.32 + fwdZ * 0.32
-          );
-        }
-
-        let racketPitch = Math.PI * 0.34 + (speedNow > 0.45 ? Math.sin(playerState.walkCycle) * 0.08 : 0);
-        let racketYaw = playerState.rotY + 0.22;
-        let racketRoll = -0.24;
-        if (playerState.hitTimer > 0) {
-          const swingT = 1 - Math.max(0, playerState.hitTimer) / 0.45;
-          const arc = Math.sin(swingT * Math.PI);
-          racketPitch = Math.PI * 0.34 + arc * 0.48;
-          racketYaw = playerState.rotY - 0.65 + swingT * 1.55;
-          racketRoll = -0.55 + swingT * 0.9;
-        }
-        playerTennisRacket.rotation.set(racketPitch, racketYaw, racketRoll, 'YXZ');
+        syncTennisRacketPose(
+          playerTennisRacket,
+          playerRig,
+          playerState.x,
+          playerState.y,
+          playerState.z,
+          playerState.rotY,
+          speedNow,
+          playerState.walkCycle,
+          playerState.hitTimer,
+          0.42,
+          playerTennisSwingSide
+        );
       }
 
       // Animate 3D Splash Water Droplets whenever splashTimer > 0
@@ -19959,17 +21072,31 @@ export function EraVerse() {
         if (tennisScoreCooldown > 0) {
           tennisScoreCooldown -= dt;
         }
+        if (tennisCallClearTimer > 0) {
+          tennisCallClearTimer -= dt;
+          if (tennisCallClearTimer <= 0) {
+            setTennisLastCall(null);
+          }
+        }
         if (coachSwingTimer > 0) {
           coachSwingTimer = Math.max(0, coachSwingTimer - dt);
+        }
+        if (tennisHitBurstTimer > 0) {
+          tennisHitBurstTimer = Math.max(0, tennisHitBurstTimer - dt);
+          const bp = 1 - tennisHitBurstTimer / 0.34;
+          tennisHitBurstRing.scale.setScalar(0.5 + bp * 2.4);
+          tennisHitBurstRing.lookAt(camera.position);
+          tennisHitBurstMat.opacity = Math.max(0, (1 - bp) * 0.92);
+          if (tennisHitBurstTimer <= 0) tennisHitBurstRing.visible = false;
         }
 
         const nearTennisCourt =
           Math.abs(playerState.x - TENNIS_CENTER.x) < 80 &&
           Math.abs(playerState.z - TENNIS_CENTER.z) < 80;
         const playerOnSouthCourtNow =
-          Math.abs(playerState.x - TENNIS_CENTER.x) < 7.5 &&
-          playerState.z > TENNIS_CENTER.z - 0.4 &&
-          playerState.z < TENNIS_CENTER.z + 13.8;
+          Math.abs(playerState.x - TENNIS_CENTER.x) < 8.6 &&
+          playerState.z > TENNIS_CENTER.z - 0.6 &&
+          playerState.z < TENNIS_CENTER.z + 14.2;
 
         const maxCourtX = TENNIS_DOUBLES_W / 2 - 0.4;
         if (pickleBallState.serveTimer > 0) {
@@ -19979,11 +21106,15 @@ export function EraVerse() {
           pickleBallState.y = 1.45 + Math.sin(elapsed * 8) * 0.12;
           if (pickleBallState.serveTimer <= 0) {
             pickleBallState.vz = 10.6;
-            pickleBallState.vx = (Math.random() - 0.5) * 4.4;
-            pickleBallState.vy = 4.6;
+            const serveAimX = playerOnSouthCourtNow
+              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 3.0, -4.4, 4.4)
+              : (Math.random() - 0.5) * 4.4;
+            pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + serveAimX - pickleBallState.x) * 0.58, -4.6, 4.6);
+            pickleBallState.vy = 4.65;
             pickleBallState.bouncesOnSide = 0;
             pickleBallState.lastHitter = 'coach';
-            coachSwingTimer = 0.46;
+            pickleBallState.lastShotPerfect = false;
+            coachSwingTimer = 0.44;
             if (nearTennisCourt) soundEngine.playTennisHit(false);
           }
         } else {
@@ -20021,58 +21152,93 @@ export function EraVerse() {
             pickleBallState.vx = -Math.abs(pickleBallState.vx) * 0.85;
           }
 
-          // Coach Leo (Tennis Pro) returns ball from North baseline
-          if (pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0) {
+          // Coach Leo (Tennis Pro) returns ball from North baseline — winnable with crisp cross-court or drop winners!
+          const coachReachDist = Math.abs(pickleBallState.x - pickleOpponentRig.root.position.x);
+          const playerHitWinner =
+            playerOnSouthCourtNow &&
+            pickleBallState.lastHitter === 'player' &&
+            ((pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0 && coachReachDist > 3.65 && pickleBallState.lastShotPerfect) ||
+              (pickleBallState.z < TENNIS_CENTER.z - 1.2 && pickleBallState.bouncesOnSide >= 2 && coachReachDist > 2.4));
+
+          if (playerHitWinner) {
+            // Player scored an unreturnable Winner past Coach Leo!
+            coachSwingTimer = 0.44;
+            setPickleballScore((s) => s + 1);
+            setTennisLastCall('WINNER! 🏆');
+            tennisCallClearTimer = 2.0;
+            tennisScoreCooldown = 1.4;
+            pickleBallState.rallyCount = 0;
+            setTennisRally(0);
+            pickleBallState.serveTimer = 1.25;
+            pickleBallState.lastShotPerfect = false;
+            triggerTennisHitBurst(pickleBallState.x, 0.5, pickleBallState.z, true);
+            soundEngine.playGoalCheer();
+            awardPlayerCurrencyRef.current(5, 0, 40, {
+              source: 'Era Tennis Court',
+              reason: 'Scored Tennis Winner past Coach Leo'
+            });
+            showToast('TENNIS WINNER! 🏆 +$5 Era Dollars', 'Unreturnable placement past Coach Leo!', '#10B981');
+          } else if (pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0) {
             pickleBallState.z = TENNIS_CENTER.z - 8.8;
-            pickleBallState.vz = 10.4 + Math.random() * 1.6;
+            pickleBallState.vz = 10.4 + Math.random() * 1.5;
             const aimPlayerOffset = playerOnSouthCourtNow
-              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 4.2, -4.4, 4.4)
+              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 4.4, -4.4, 4.4)
               : (Math.random() - 0.5) * 5.2;
             pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + aimPlayerOffset - pickleBallState.x) * 0.65, -4.8, 4.8);
             pickleBallState.vy = 4.65;
             pickleBallState.bouncesOnSide = 0;
             pickleBallState.lastHitter = 'coach';
-            coachSwingTimer = 0.48;
+            pickleBallState.lastShotPerfect = false;
+            coachSwingTimer = 0.44;
             if (Math.hypot(playerState.x - TENNIS_CENTER.x, playerState.z - TENNIS_CENTER.z) < 26) {
               soundEngine.playTennisHit(false);
             }
           }
 
-          // South baseline / Player auto-proximity & swing zone
-          if (pickleBallState.z > TENNIS_CENTER.z + 8.6 && pickleBallState.vz > 0) {
+          // South baseline / Player click-or-proximity return zone
+          if (pickleBallState.z > TENNIS_CENTER.z + 8.8 && pickleBallState.vz > 0) {
             const playerDistToBall = Math.hypot(
               playerState.x - pickleBallState.x,
               playerState.z - pickleBallState.z
             );
-            if (playerOnSouthCourtNow && (playerDistToBall < 4.6 || playerState.hitTimer > 0)) {
+            if (playerOnSouthCourtNow && (playerDistToBall < 3.4 || playerState.hitTimer > 0)) {
               const aimSteer =
                 (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
                 (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
               soundEngine.playTennisHit(playerState.hitTimer > 0);
-              playerState.hitTimer = 0.45;
-              pickleBallState.z = TENNIS_CENTER.z + 8.5;
-              pickleBallState.vz = -11.4 - Math.random() * 1.6;
+              triggerTennisHitBurst(pickleBallState.x, pickleBallState.y, pickleBallState.z, playerState.hitTimer > 0);
+              playerState.hitTimer = 0.42;
+              playerState.rotY = Math.PI;
+              pickleBallState.z = TENNIS_CENTER.z + 8.6;
+              pickleBallState.vz = -11.6 - Math.random() * 1.4;
               pickleBallState.vx = aimSteer !== 0 ? aimSteer * 4.5 : (Math.random() - 0.5) * 4.8;
               pickleBallState.vy = 4.9;
               pickleBallState.bouncesOnSide = 0;
               pickleBallState.lastHitter = 'player';
+              pickleBallState.lastShotPerfect = false;
               pickleBallState.rallyCount += 1;
+              setTennisRally(pickleBallState.rallyCount);
+              setTennisLastCall('RETURN!');
+              tennisCallClearTimer = 1.2;
               setPickleballScore((s) => s + 1);
-              setXp((x) => x + 25);
-              showToast(
-                pickleBallState.rallyCount >= 3
-                  ? `Rally x${pickleBallState.rallyCount}! 🎾 +25 XP`
-                  : 'Tennis Forehand Return! 🎾 +25 XP',
-                'Crisp return over the net!',
-                '#10B981'
-              );
+              setXp((x) => x + 20);
+              if (pickleBallState.rallyCount > 0 && pickleBallState.rallyCount % 3 === 0) {
+                awardPlayerCurrencyRef.current(3, 0, 25, {
+                  source: 'Era Tennis Court',
+                  reason: `Tennis Rally x${pickleBallState.rallyCount} streak`
+                });
+                showToast(`Tennis Rally x${pickleBallState.rallyCount}! +$3 Era Dollars 🎾`, 'Click court to aim your next winner!', '#10B981');
+              }
               tennisScoreCooldown = 0.85;
             } else if (playerOnSouthCourtNow && lastDetectedSportsZone === 'tennis') {
               // Missed ball when player is actively on court -> Coach Leo point & quick serve reset
               setAiPickleballScore((s) => s + 1);
               pickleBallState.rallyCount = 0;
-              pickleBallState.serveTimer = 1.15;
-              showToast('Coach Leo Point! 🎾', 'Get near the ball or press SWING (G) to return!', '#F59E0B');
+              setTennisRally(0);
+              setTennisLastCall('COACH POINT');
+              tennisCallClearTimer = 1.4;
+              pickleBallState.serveTimer = 1.05;
+              showToast('Coach Leo Point! 🎾', 'Click anywhere on the court to hit & aim!', '#F59E0B');
             } else {
               // Ambient campus tennis match return by South Court NPC
               pickleBallState.z = TENNIS_CENTER.z + 8.5;
@@ -20088,11 +21254,70 @@ export function EraVerse() {
         pickleBallMesh.position.set(pickleBallState.x, pickleBallState.y, pickleBallState.z);
         pickleBallMesh.rotation.x += pickleBallState.vz * dt * 0.9;
         pickleBallMesh.rotation.z -= pickleBallState.vx * dt * 0.9;
-        pickleBallShadow.visible = true;
+        pickleBallShadow.visible = nearTennisCourt;
         pickleBallShadow.position.set(pickleBallState.x, 0.095, pickleBallState.z);
         const tBallScale = THREE.MathUtils.clamp(1.05 - (pickleBallState.y - 0.24) * 0.14, 0.42, 1.05);
         pickleBallShadow.scale.set(tBallScale, tBallScale, 1);
         pickleBallShadowMat.opacity = 0.34 * tBallScale;
+
+        // Update 3D Tennis Ball Flight Trail
+        if (nearTennisCourt && pickleBallState.serveTimer <= 0) {
+          tennisTrailAccum += dt;
+          if (tennisTrailAccum >= 0.022) {
+            tennisTrailAccum = 0;
+            for (let i = TENNIS_TRAIL_COUNT - 1; i > 0; i--) {
+              tennisTrailPositions[i].copy(tennisTrailPositions[i - 1]);
+            }
+            tennisTrailPositions[0].set(pickleBallState.x, pickleBallState.y, pickleBallState.z);
+          }
+          const isFastShot = pickleBallState.lastShotPerfect && pickleBallState.lastHitter === 'player';
+          for (let i = 0; i < TENNIS_TRAIL_COUNT; i++) {
+            const frac = 1 - i / TENNIS_TRAIL_COUNT;
+            tennisBallTrailMeshes[i].visible = true;
+            tennisBallTrailMeshes[i].position.copy(tennisTrailPositions[i]);
+            tennisBallTrailMeshes[i].scale.setScalar(0.35 + frac * 0.72);
+            tennisBallTrailMats[i].color.setHex(isFastShot ? 0xfacc15 : 0xd9f905);
+            tennisBallTrailMats[i].opacity = frac * (isFastShot ? 0.52 : 0.34);
+          }
+        } else {
+          for (let i = 0; i < TENNIS_TRAIL_COUNT; i++) {
+            tennisBallTrailMeshes[i].visible = false;
+          }
+        }
+
+        // Update Court Landing Target Ring (shows exact predicted bounce spot when ball is flying toward player!)
+        if (
+          nearTennisCourt &&
+          playerOnSouthCourtNow &&
+          pickleBallState.serveTimer <= 0 &&
+          pickleBallState.vz > 0
+        ) {
+          const g = 14.2;
+          const hAboveGround = Math.max(0.01, pickleBallState.y - 0.24);
+          const disc = pickleBallState.vy * pickleBallState.vy + 2 * g * hAboveGround;
+          const tLand = Math.max(0.04, (pickleBallState.vy + Math.sqrt(Math.max(0, disc))) / g);
+          const landX = THREE.MathUtils.clamp(
+            pickleBallState.x + pickleBallState.vx * tLand,
+            TENNIS_CENTER.x - maxCourtX,
+            TENNIS_CENTER.x + maxCourtX
+          );
+          const landZ = THREE.MathUtils.clamp(
+            pickleBallState.z + pickleBallState.vz * tLand,
+            TENNIS_CENTER.z + 0.8,
+            TENNIS_CENTER.z + 11.2
+          );
+          const playerDistBall = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
+          const inPerfectZone = playerDistBall < 3.6 && pickleBallState.z > TENNIS_CENTER.z;
+          tennisBounceRingGroup.visible = true;
+          tennisBounceRingGroup.position.set(landX, 0.105, landZ);
+          const shrinkPulse = THREE.MathUtils.clamp(0.55 + tLand * 0.75, 0.55, 1.35);
+          tennisBounceInner.scale.setScalar(shrinkPulse);
+          tennisBounceOuterMat.color.setHex(inPerfectZone ? 0xfacc15 : 0x34d399);
+          tennisBounceInnerMat.color.setHex(inPerfectZone ? 0xfde047 : 0x6ee7b7);
+          tennisBounceOuterMat.opacity = inPerfectZone ? 0.92 : 0.7;
+        } else {
+          tennisBounceRingGroup.visible = false;
+        }
 
         const targetCoachX = THREE.MathUtils.clamp(
           pickleBallState.x,
@@ -20102,14 +21327,14 @@ export function EraVerse() {
         pickleOpponentRig.root.position.x = THREE.MathUtils.damp(
           pickleOpponentRig.root.position.x,
           targetCoachX,
-          6.5,
+          5.2,
           dt
         );
         const coachMoveRate = (pickleOpponentRig.root.position.x - coachPrevX) / Math.max(0.008, dt);
         coachPrevX = pickleOpponentRig.root.position.x;
 
         pickleOpponentRig.glb.setAnimState(
-          coachSwingTimer > 0 ? 'swing' : Math.abs(coachMoveRate) > 0.35 ? 'walk' : 'idle',
+          coachSwingTimer > 0 ? 'swing' : Math.abs(coachMoveRate) > 0.35 ? 'walk' : 'tennis_hold',
           false,
           Math.abs(coachMoveRate)
         );
@@ -20117,29 +21342,19 @@ export function EraVerse() {
 
         coachRacket.visible = nearTennisCourt;
         if (coachRacket.visible) {
-          pickleOpponentRig.root.updateMatrixWorld(true);
-          const coachHandBone = pickleOpponentRig.glb.getRightHandBone();
-          if (coachHandBone) {
-            coachHandBone.getWorldPosition(_npcRacketHandPos);
-            coachRacket.position.set(
-              _npcRacketHandPos.x,
-              _npcRacketHandPos.y + 0.02,
-              _npcRacketHandPos.z + 0.04
-            );
-          } else {
-            coachRacket.position.set(
-              pickleOpponentRig.root.position.x - 0.3,
-              1.25,
-              pickleOpponentRig.root.position.z + 0.28
-            );
-          }
-          if (coachSwingTimer > 0) {
-            const ct = 1 - coachSwingTimer / 0.48;
-            const carc = Math.sin(ct * Math.PI);
-            coachRacket.rotation.set(Math.PI * 0.34 + carc * 0.45, -0.65 + ct * 1.5, -0.45 + ct * 0.85, 'YXZ');
-          } else {
-            coachRacket.rotation.set(Math.PI * 0.35, 0.22, -0.22, 'YXZ');
-          }
+          syncTennisRacketPose(
+            coachRacket,
+            pickleOpponentRig,
+            pickleOpponentRig.root.position.x,
+            pickleOpponentRig.root.position.y,
+            pickleOpponentRig.root.position.z,
+            0,
+            Math.abs(coachMoveRate),
+            elapsed * 6.0,
+            coachSwingTimer,
+            0.44,
+            1
+          );
         }
 
         // Animate Grandstand Spectators only when near Era Tennis Court
@@ -20358,11 +21573,19 @@ export function EraVerse() {
         // 3. PLAYING TENNIS ON ERA TENNIS COURT
         else if (npc.activity === 'tennis') {
           const playerOnSouthCourt =
-            Math.abs(playerState.x - TENNIS_CENTER.x) < 7.2 &&
-            playerState.z > TENNIS_CENTER.z - 0.5 &&
-            playerState.z < TENNIS_CENTER.z + 13.5;
+            Math.abs(playerState.x - TENNIS_CENTER.x) < 8.6 &&
+            playerState.z > TENNIS_CENTER.z - 0.6 &&
+            playerState.z < TENNIS_CENTER.z + 14.2;
 
-          if (npc.courtRole === 'south_player' && !playerOnSouthCourt) {
+          if (playerOnSouthCourt) {
+            // Politely clear the playing court to well-spaced sideline viewing spots so the player has an unobstructed 1v1 match!
+            const slotIdx = idx % 4;
+            npc.targetX = TENNIS_CENTER.x + (slotIdx % 2 === 0 ? -8.4 : 8.2);
+            npc.targetZ = TENNIS_CENTER.z + (slotIdx < 2 ? -10.5 + slotIdx * 4.0 : 5.5 + (slotIdx - 2) * 4.0);
+            npc.racketMesh.visible = false;
+            npc.swingTimer = 0;
+          } else if (npc.courtRole === 'south_player') {
+            npc.racketMesh.visible = true;
             npc.targetX = THREE.MathUtils.clamp(
               pickleBallState.x,
               TENNIS_CENTER.x - 5.2,
@@ -20384,13 +21607,11 @@ export function EraVerse() {
               }
             }
           } else {
-            // Doubles partner or court footwork warm-up
-            const sideSign = idx % 2 === 0 ? 1 : -1;
-            npc.targetX = TENNIS_CENTER.x + sideSign * 4.4 + Math.sin(elapsed * 2.1 + idx) * 1.4;
-            npc.targetZ = TENNIS_CENTER.z + 6.8 + Math.cos(elapsed * 1.8 + idx) * 1.2;
-            if (Math.sin(elapsed * 3.2 + idx) > 0.92 && npc.swingTimer <= 0) {
-              npc.swingTimer = 0.35;
-            }
+            // Spaced sideline warm-up (distinct positions so NPCs never overlap each other!)
+            const slotIdx = idx % 3;
+            npc.racketMesh.visible = true;
+            npc.targetX = TENNIS_CENTER.x + (slotIdx === 0 ? -7.8 : slotIdx === 1 ? 7.6 : -7.6);
+            npc.targetZ = TENNIS_CENTER.z + (slotIdx === 0 ? 4.5 : slotIdx === 1 ? -4.5 : -7.5);
           }
 
           if (npc.activityTimer <= 0) {
@@ -20681,6 +21902,8 @@ export function EraVerse() {
             ? npc.activity === 'football'
               ? 'run'
               : 'walk'
+            : npc.racketMesh.visible
+            ? 'tennis_hold'
             : 'idle';
         const npcActualSpeed = isNpcWalking
           ? npc.activity === 'football'
@@ -20694,36 +21917,19 @@ export function EraVerse() {
         npc.rig.glb.update(stepDt);
 
         if (npc.racketMesh.visible) {
-          npc.rig.root.updateMatrixWorld(true);
-          const npcHandBone = npc.rig.glb.getRightHandBone();
-          const nfX = Math.sin(npc.smoothRotY);
-          const nfZ = Math.cos(npc.smoothRotY);
-          if (npcHandBone) {
-            npcHandBone.getWorldPosition(_npcRacketHandPos);
-            npc.racketMesh.position.set(
-              _npcRacketHandPos.x + nfX * 0.04,
-              _npcRacketHandPos.y + 0.02,
-              _npcRacketHandPos.z + nfZ * 0.04
-            );
-          } else {
-            npc.racketMesh.position.set(
-              npc.rig.root.position.x + nfX * 0.28,
-              npc.rig.root.position.y + 1.25,
-              npc.rig.root.position.z + nfZ * 0.28
-            );
-          }
-          if (npc.swingTimer > 0) {
-            const nst = 1 - Math.max(0, npc.swingTimer) / 0.42;
-            const narc = Math.sin(nst * Math.PI);
-            npc.racketMesh.rotation.set(
-              Math.PI * 0.34 + narc * 0.45,
-              npc.smoothRotY - 0.65 + nst * 1.5,
-              -0.45 + nst * 0.85,
-              'YXZ'
-            );
-          } else {
-            npc.racketMesh.rotation.set(Math.PI * 0.35, npc.smoothRotY + 0.22, -0.22, 'YXZ');
-          }
+          syncTennisRacketPose(
+            npc.racketMesh,
+            npc.rig,
+            npc.rig.root.position.x,
+            npc.rig.root.position.y,
+            npc.rig.root.position.z,
+            npc.smoothRotY,
+            npcActualSpeed,
+            elapsed * 5.2 + idx,
+            npc.swingTimer,
+            0.42,
+            1
+          );
         }
 
         if (npc.rig.root.visible) {
@@ -21164,10 +22370,20 @@ export function EraVerse() {
           hudSyncCache.deskKey = '';
           setNearClassroomDesk(null);
         }
+        if (hudSyncCache.nearMonthlyBoard) {
+          hudSyncCache.nearMonthlyBoard = false;
+          setNearMonthlyBoardPrompt(false);
+        }
       } else {
         if (hudSyncCache.deskKey !== '') {
           hudSyncCache.deskKey = '';
           setNearClassroomDesk(null);
+        }
+        const isNearMonthlyBoardNow =
+          playerState.y < 10 && Math.hypot(playerState.x + 92, playerState.z) < 10.5;
+        if (isNearMonthlyBoardNow !== hudSyncCache.nearMonthlyBoard) {
+          hudSyncCache.nearMonthlyBoard = isNearMonthlyBoardNow;
+          setNearMonthlyBoardPrompt(isNearMonthlyBoardNow);
         }
         let nearDoor: AnimatedDoorController | null = null;
         let minDoorDist = 6.5;
@@ -22269,6 +23485,8 @@ export function EraVerse() {
         footballPossessor={footballPossessor}
         pickleballScore={pickleballScore}
         aiPickleballScore={aiPickleballScore}
+        tennisRally={tennisRally}
+        tennisLastCall={tennisLastCall}
         isCrouching={isCrouching}
         activeEmote={activeEmote}
         zoomSliderValue={zoomSliderValue}
@@ -22281,6 +23499,7 @@ export function EraVerse() {
         onKickChargeRelease={() => gameActionsRef.current?.releaseKickCharge()}
         onFootballPass={() => gameActionsRef.current?.triggerFootballPass()}
         onResetFootball={() => gameActionsRef.current?.resetFootballMatch()}
+        onResetTennis={() => gameActionsRef.current?.resetTennisMatch()}
         onJump={() => gameActionsRef.current?.triggerJump()}
         onHit={() => gameActionsRef.current?.triggerHit()}
         onToggleCrouch={() => gameActionsRef.current?.toggleCrouch()}
@@ -23410,6 +24629,29 @@ export function EraVerse() {
         </div>
       )}
 
+      {nearMonthlyBoardPrompt && !insideBuilding && !showSettingsModal && !showChatModal && !dashboardHallModal && (
+        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate">
+                WEST QUAD PLAZA · PET ↔ MOVERS · RESETS MONTHLY
+              </div>
+              <div className="text-sm sm:text-base font-extrabold truncate">
+                General Monthly EraDollars Leaderboard ({currentMonthLabel})
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDashboardHallModal('monthly_dollars_board')}
+              className="min-h-[40px] sm:min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>Inspect (E)</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {!isSittingAtDesk && nearClassroomDesk && !nearFacultyEmployee && insideBuilding && !showSettingsModal && !showChatModal && (
         <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
@@ -23887,7 +25129,7 @@ export function EraVerse() {
                 amount: dollarCost,
                 source: 'ERA SHOP',
                 reason: `Purchased ${item.name}`,
-                actorName: playerProfile.name || 'Student',
+                actorName: playerProfileRef.current?.name || playerProfile.name || 'Student',
                 itemIdToOwn: item.id,
                 isSuperAdmin: isSuperAdminTeacherJan
               });
@@ -24136,15 +25378,32 @@ export function EraVerse() {
         classStudents={myClassDashboardStudents}
         allCohortsStudents={allStudentsSkillScores}
         isSuperAdminCharacter={playerProfile.cohort === 'TEACHER (SUPER ADMIN)'}
+        activePlayerUid={activeWalletUid}
+        monthlyEraDollarsEntries={monthlyEraDollarsLeaderboard}
+        currentMonthLabel={currentMonthLabel}
+        daysLeftInMonth={daysLeftInMonth}
+        onRefreshMonthlyBoard={refreshFirestoreUsersLive}
         onSelectAdminCohort={(c) => setAdminSelectedCohort(c)}
         onNavigateFullDashboard={
           isAdmin
             ? (uid) => navigate(uid ? `/ielts/dashboard?userId=${uid}` : '/ielts/dashboard')
-            : undefined
+            : () => navigate('/ielts/dashboard')
         }
         onOpenSkillPractice={(skill) => {
           setSelectedPracticeSkill(skill);
           setActiveBuildingModal('practice_tests');
+        }}
+      />
+
+      <ClassroomPhysicalMoneyModal
+        modalState={classroomMoneyModal}
+        onClose={() => setClassroomMoneyModal(null)}
+        activePlayerUid={activeWalletUid}
+        activePlayerName={playerProfile.name}
+        isSuperAdmin={isSuperAdminTeacherJan}
+        onCashUpdated={(msg) => {
+          showToast('Physical Classroom Cash', msg, '#059669');
+          gameActionsRef.current?.refreshDashboardWalls();
         }}
       />
 
@@ -24191,7 +25450,7 @@ export function EraVerse() {
         studentCohort={playerProfile.cohort}
         baitCount={fishingBaitCount}
         onUpdateBaitCount={handleUpdateFishingBait}
-        userId={user?.uid || null}
+        userId={canonicalAuthUid || null}
         isAdmin={isAdmin}
         eraDollars={eraDollars}
         eraGems={eraGems}
@@ -24411,7 +25670,7 @@ export function EraVerse() {
         playerProfile={playerProfile}
         studentCourse={userCourse || playerProfile.cohort}
         studentCohort={playerProfile.cohort}
-        userId={user?.uid || null}
+        userId={canonicalAuthUid || null}
         isAdmin={isAdmin}
         onFinishMatch={(result) => {
           awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned, {

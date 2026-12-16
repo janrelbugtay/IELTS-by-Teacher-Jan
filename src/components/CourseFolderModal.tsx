@@ -526,6 +526,8 @@ export function CourseFolderModal({
                           ? `/pet/dashboard?userId=${u.uid || u.id}`
                           : uCourseUpper === 'KET'
                           ? `/ket/dashboard?userId=${u.uid || u.id}`
+                          : uCourseUpper === 'FLYERS' || uCourseUpper === 'FLYER'
+                          ? `/flyers/dashboard?userId=${u.uid || u.id}`
                           : `/ielts/dashboard?userId=${u.uid || u.id}`;
                       const resolvedFolder = resolveStudentFolder(u);
                       const folderLabel = resolvedFolder?.name || u.folderName || `${courseName} Main Folder`;
