@@ -46,10 +46,12 @@ import {
   Check,
   Lock,
   AlertCircle,
-  BookOpen,
-  Headphones,
-  Mic,
   ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Calculator,
+  Camera,
+  Languages,
 } from 'lucide-react';
 
 interface FlyersDashboardProps {
@@ -57,224 +59,144 @@ interface FlyersDashboardProps {
   isParentView?: boolean;
 }
 
-interface TimelinePoint {
-  label: string;
-  date: string;
-  readingWriting: number | null;
-  listening: number | null;
-  speaking: number | null;
-  total: number;
-}
+type FlyersTab = 'overview' | 'readingWriting' | 'listening' | 'speaking' | 'history' | 'calculator';
 
-function FlyersShieldTimelineChart({
-  data,
-  isVi,
-}: {
-  data: TimelinePoint[];
-  isVi: boolean;
-}) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const width = 560;
-  const height = 220;
-  const padLeft = 32;
-  const padRight = 20;
-  const padTop = 16;
-  const padBottom = 34;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-
-  const getX = (idx: number) => {
-    if (data.length <= 1) return padLeft + plotW / 2;
-    return padLeft + (idx / (data.length - 1)) * plotW;
-  };
-  const getY = (val: number) => {
-    const clamped = Math.max(0, Math.min(5, val));
-    return padTop + plotH - (clamped / 5) * plotH;
-  };
-
-  const buildPath = (key: 'readingWriting' | 'listening' | 'speaking') => {
-    const pts: Array<{ x: number; y: number }> = [];
-    data.forEach((pt, idx) => {
-      const v = pt[key];
-      if (v !== null && v !== undefined) {
-        pts.push({ x: getX(idx), y: getY(v) });
-      }
-    });
-    if (pts.length === 0) return '';
-    return pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-  };
-
-  const series: Array<{
-    key: 'readingWriting' | 'listening' | 'speaking';
-    color: string;
-    label: string;
-  }> = [
-    { key: 'readingWriting', color: '#005587', label: isVi ? 'Đọc & Viết' : 'R&W' },
-    { key: 'listening', color: '#0F766E', label: isVi ? 'Nghe' : 'Listening' },
-    { key: 'speaking', color: '#B45309', label: isVi ? 'Nói' : 'Speaking' },
-  ];
-
-  const activePoint = hoveredIdx !== null ? data[hoveredIdx] : data[data.length - 1];
-
-  return (
-    <div className="space-y-3">
-      <div className="w-full overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-56 min-w-[320px]"
-          role="img"
-          aria-label={isVi ? 'Biểu đồ tiến bộ khiên Cambridge Flyers' : 'Cambridge Flyers shield progress chart'}
-        >
-          {/* Horizontal gridlines & Y ticks (0–5) */}
-          {[0, 1, 2, 3, 4, 5].map((tick) => {
-            const y = getY(tick);
-            return (
-              <g key={tick}>
-                <line
-                  x1={padLeft}
-                  y1={y}
-                  x2={width - padRight}
-                  y2={y}
-                  stroke={tick === 0 ? '#CBD5E1' : '#E2E8F0'}
-                  strokeDasharray={tick === 0 ? undefined : '3 3'}
-                  strokeWidth="1"
-                />
-                <text
-                  x={padLeft - 10}
-                  y={y + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fill="#64748B"
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                >
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Hover guide line */}
-          {hoveredIdx !== null && (
-            <line
-              x1={getX(hoveredIdx)}
-              y1={padTop}
-              x2={getX(hoveredIdx)}
-              y2={padTop + plotH}
-              stroke="#94A3B8"
-              strokeDasharray="2 2"
-              strokeWidth="1"
-            />
-          )}
-
-          {/* Paper lines */}
-          {series.map((s) => {
-            const d = buildPath(s.key);
-            if (!d) return null;
-            return (
-              <path
-                key={s.key}
-                d={d}
-                fill="none"
-                stroke={s.color}
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            );
-          })}
-
-          {/* Data points & X-axis labels */}
-          {data.map((pt, idx) => {
-            const x = getX(idx);
-            const showLabel =
-              data.length <= 6 ||
-              idx === 0 ||
-              idx === data.length - 1 ||
-              idx % Math.ceil(data.length / 5) === 0;
-            return (
-              <g
-                key={`${pt.label}-${idx}`}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className="cursor-pointer"
-              >
-                <rect
-                  x={x - 16}
-                  y={padTop}
-                  width={32}
-                  height={plotH + 20}
-                  fill="transparent"
-                />
-                {series.map((s) => {
-                  const v = pt[s.key];
-                  if (v === null || v === undefined) return null;
-                  const y = getY(v);
-                  const isActive = hoveredIdx === idx;
-                  return (
-                    <circle
-                      key={s.key}
-                      cx={x}
-                      cy={y}
-                      r={isActive ? 5.5 : 4}
-                      fill={s.color}
-                      stroke="#FFFFFF"
-                      strokeWidth="1.5"
-                    />
-                  );
-                })}
-                {showLabel && (
-                  <text
-                    x={x}
-                    y={height - 10}
-                    textAnchor="middle"
-                    fontSize="10.5"
-                    fill={hoveredIdx === idx ? '#0F172A' : '#64748B'}
-                    fontWeight={hoveredIdx === idx ? '600' : '400'}
-                  >
-                    {pt.label.length > 12 ? pt.label.slice(0, 12) : pt.label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      {/* Crisp Readout Strip for Hovered / Latest Checkpoint */}
-      {activePoint && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-          <span className="font-semibold text-slate-700">
-            {activePoint.label} · {activePoint.date}
-          </span>
-          <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-slate-700">
-            <span className="text-[#005587] font-semibold">
-              {isVi ? 'Đọc & Viết' : 'R&W'}: {activePoint.readingWriting ?? '–'}/5
-            </span>
-            <span className="text-[#0F766E] font-semibold">
-              {isVi ? 'Nghe' : 'Listening'}: {activePoint.listening ?? '–'}/5
-            </span>
-            <span className="text-[#B45309] font-semibold">
-              {isVi ? 'Nói' : 'Speaking'}: {activePoint.speaking ?? '–'}/5
-            </span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function formatSyncTime(ms: number | null, isVi: boolean): string {
-  if (!ms) return isVi ? 'Chưa có cập nhật' : 'No updates yet';
-  try {
-    return new Date(ms).toLocaleString(isVi ? 'vi-VN' : 'en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '';
+const PAPER_THEME: Record<
+  FlyersPaperKey,
+  {
+    cardBg: string;
+    ambientGlow: string;
+    squircleBg: string;
+    titleColor: string;
+    discBg: string;
+    scoreColor: string;
+    barColor: string;
+    barHover: string;
+    textAccent: string;
+    tableWrapper: string;
+    tableHeader: string;
+    headerText: string;
+    rowHover: string;
+    divider: string;
+    badgeBg: string;
+    borderSection: string;
   }
+> = {
+  readingWriting: {
+    cardBg:
+      'bg-gradient-to-b from-white via-blue-50/35 to-blue-50/75 border-2 border-blue-300/80 shadow-[0_8px_25px_rgba(37,99,235,0.08)] hover:shadow-[0_14px_34px_rgba(37,99,235,0.15)] hover:border-blue-400',
+    ambientGlow: 'bg-blue-200/45 group-hover:bg-blue-200/65',
+    squircleBg:
+      'from-white to-blue-100/90 border border-blue-200 shadow-[0_4px_16px_rgba(37,99,235,0.14)]',
+    titleColor: 'text-[#1E4DB7]',
+    discBg:
+      'from-white via-white to-blue-50/80 border-2 border-blue-200 shadow-[0_4px_16px_rgba(30,77,183,0.10)]',
+    scoreColor: 'text-[#1E4DB7]',
+    barColor: 'bg-blue-600',
+    barHover: 'hover:bg-blue-700',
+    textAccent: 'text-blue-600',
+    tableWrapper:
+      'bg-gradient-to-b from-white via-blue-50/20 to-blue-50/40 rounded-3xl border border-blue-200/80 shadow-[0_10px_30px_rgba(37,99,235,0.07)] overflow-hidden',
+    tableHeader: 'bg-gradient-to-r from-blue-50 via-blue-100/50 to-sky-50/40 border-b border-blue-100',
+    headerText: 'text-blue-900/75',
+    rowHover: 'hover:bg-blue-50/70',
+    divider: 'divide-blue-100/70',
+    badgeBg: 'bg-blue-100 text-[#1E4DB7]',
+    borderSection: 'border-blue-100',
+  },
+  listening: {
+    cardBg:
+      'bg-gradient-to-b from-white via-emerald-50/35 to-emerald-50/75 border-2 border-emerald-300/80 shadow-[0_8px_25px_rgba(16,185,129,0.08)] hover:shadow-[0_14px_34px_rgba(16,185,129,0.15)] hover:border-emerald-400',
+    ambientGlow: 'bg-emerald-200/45 group-hover:bg-emerald-200/65',
+    squircleBg:
+      'from-white to-emerald-100/90 border border-emerald-200 shadow-[0_4px_16px_rgba(16,185,129,0.14)]',
+    titleColor: 'text-[#059669]',
+    discBg:
+      'from-white via-white to-emerald-50/80 border-2 border-emerald-200 shadow-[0_4px_16px_rgba(5,150,105,0.10)]',
+    scoreColor: 'text-[#047857]',
+    barColor: 'bg-emerald-500',
+    barHover: 'hover:bg-emerald-600',
+    textAccent: 'text-emerald-600',
+    tableWrapper:
+      'bg-gradient-to-b from-white via-emerald-50/20 to-emerald-50/40 rounded-3xl border border-emerald-200/80 shadow-[0_10px_30px_rgba(16,185,129,0.07)] overflow-hidden',
+    tableHeader:
+      'bg-gradient-to-r from-emerald-50 via-emerald-100/50 to-teal-50/40 border-b border-emerald-100',
+    headerText: 'text-emerald-900/75',
+    rowHover: 'hover:bg-emerald-50/70',
+    divider: 'divide-emerald-100/70',
+    badgeBg: 'bg-emerald-100 text-[#047857]',
+    borderSection: 'border-emerald-100',
+  },
+  speaking: {
+    cardBg:
+      'bg-gradient-to-b from-white via-purple-50/35 to-purple-50/75 border-2 border-purple-300/80 shadow-[0_8px_25px_rgba(168,85,247,0.08)] hover:shadow-[0_14px_34px_rgba(168,85,247,0.15)] hover:border-purple-400',
+    ambientGlow: 'bg-purple-200/45 group-hover:bg-purple-200/65',
+    squircleBg:
+      'from-white to-purple-100/90 border border-purple-200 shadow-[0_4px_16px_rgba(168,85,247,0.14)]',
+    titleColor: 'text-[#9333EA]',
+    discBg:
+      'from-white via-white to-purple-50/80 border-2 border-purple-200 shadow-[0_4px_16px_rgba(147,51,234,0.10)]',
+    scoreColor: 'text-[#7E22CE]',
+    barColor: 'bg-purple-500',
+    barHover: 'hover:bg-purple-600',
+    textAccent: 'text-purple-600',
+    tableWrapper:
+      'bg-gradient-to-b from-white via-purple-50/20 to-purple-50/40 rounded-3xl border border-purple-200/80 shadow-[0_10px_30px_rgba(168,85,247,0.07)] overflow-hidden',
+    tableHeader:
+      'bg-gradient-to-r from-purple-50 via-purple-100/50 to-fuchsia-50/40 border-b border-purple-100',
+    headerText: 'text-purple-900/75',
+    rowHover: 'hover:bg-purple-50/70',
+    divider: 'divide-purple-100/70',
+    badgeBg: 'bg-purple-100 text-[#7E22CE]',
+    borderSection: 'border-purple-100',
+  },
+};
+
+function SkillArtwork({ paper }: { paper: FlyersPaperKey }) {
+  if (paper === 'readingWriting') {
+    return (
+      <svg viewBox="0 0 32 32" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" aria-hidden="true">
+        <path
+          d="M6 7.5C6 6.39543 6.89543 5.5 8 5.5C10.5 5.5 13.5 6.5 15 8.2V24.5C13.5 23 10.5 22 8 22C6.89543 22 6 22.8954 6 24V7.5Z"
+          fill="#1E4DB7"
+        />
+        <path
+          d="M26 7.5C26 6.39543 25.1046 5.5 24 5.5C21.5 5.5 18.5 6.5 17 8.2V24.5C18.5 23 21.5 22 24 22C25.1046 22 26 22.8954 26 24V7.5Z"
+          fill="#2563EB"
+        />
+        <path d="M16 8V24.5" stroke="#1D4ED8" strokeWidth="1" />
+        <line x1="19.5" y1="10.5" x2="23.5" y2="10.5" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+        <line x1="19.5" y1="14" x2="23.5" y2="14" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+        <line x1="19.5" y1="17.5" x2="22.5" y2="17.5" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (paper === 'listening') {
+    return (
+      <svg viewBox="0 0 32 32" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" aria-hidden="true">
+        <path
+          d="M6 16C6 10.4772 10.4772 6 16 6C21.5228 6 26 10.4772 26 16V22C26 24.2091 24.2091 26 22 26H21C19.8954 26 19 25.1046 19 24V18C19 16.8954 19.8954 16 21 16H23V16C23 12.134 19.866 9 16 9C12.134 9 9 12.134 9 16V16H11C12.1046 16 13 16.8954 13 18V24C13 25.1046 12.1046 26 11 26H10C7.79086 26 6 24.2091 6 22V16Z"
+          fill="#059669"
+        />
+        <circle cx="21" cy="20" r="1.5" fill="white" />
+        <circle cx="11" cy="20" r="1.5" fill="white" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" aria-hidden="true">
+      <rect x="11.5" y="5" width="9" height="14" rx="4.5" fill="#9333EA" />
+      <line x1="14" y1="9" x2="18" y2="9" stroke="white" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="14" y1="12" x2="18" y2="12" stroke="white" strokeWidth="1.4" strokeLinecap="round" />
+      <path
+        d="M8 14.5C8 18.9183 11.5817 22.5 16 22.5C20.4183 22.5 24 18.9183 24 14.5"
+        stroke="#9333EA"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      <path d="M16 22.5V27M11 27H21" stroke="#9333EA" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 export function Dashboard({ isShared = false, isParentView = false }: FlyersDashboardProps) {
@@ -299,9 +221,11 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [lastSyncedMs, setLastSyncedMs] = useState<number | null>(null);
+  const [photoLoadError, setPhotoLoadError] = useState(false);
 
-  // Live shield update highlight state
+  const [activeTab, setActiveTab] = useState<FlyersTab>('overview');
+
+  // Live shield highlight animation state
   const prevShieldsRef = useRef<Record<FlyersPaperKey, number> | null>(null);
   const [recentlyUpdated, setRecentlyUpdated] = useState<Record<FlyersPaperKey, boolean>>({
     readingWriting: false,
@@ -317,7 +241,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
   const [savingNote, setSavingNote] = useState(false);
 
   // Ledger filters
-  const [activePaperFilter, setActivePaperFilter] = useState<'all' | FlyersPaperKey>('all');
+  const [historyPaperFilter, setHistoryPaperFilter] = useState<'all' | FlyersPaperKey>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modals
@@ -353,7 +277,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
   const [syncAutoOnSave, setSyncAutoOnSave] = useState(true);
   const [savingEntry, setSavingEntry] = useState(false);
 
-  // Subscribe live to user document
+  // Subscribe live to user document & submissions
   useEffect(() => {
     if (!targetUserId) {
       setLoadingProfile(false);
@@ -362,15 +286,14 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
 
     setLoadingProfile(true);
     setErrorBanner(null);
+    setPhotoLoadError(false);
 
     const userRef = doc(db, 'users', targetUserId);
     const unsubUser = onSnapshot(
       userRef,
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data();
-          setProfile({ id: snap.id, ...data });
-          setLastSyncedMs(Date.now());
+          setProfile({ id: snap.id, ...snap.data() });
         } else {
           setProfile(null);
         }
@@ -387,9 +310,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
           );
         } else {
           setErrorBanner(
-            isVi
-              ? 'Không thể tải dữ liệu học sinh lúc này.'
-              : 'Unable to load student shield record right now.'
+            isVi ? 'Không thể tải dữ liệu học sinh lúc này.' : 'Unable to load student record right now.'
           );
         }
       }
@@ -403,12 +324,9 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     const unsubSubs = onSnapshot(
       subsQuery,
       (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setSubmissions(list);
-        setLastSyncedMs(Date.now());
+        setSubmissions(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
       (err) => {
-        // Submissions may be restricted in some parent views; degrade silently
         console.warn('Flyers submissions snapshot skipped:', err?.message || err);
       }
     );
@@ -419,7 +337,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     };
   }, [targetUserId]);
 
-  // One-time parent visit counter (guarded via sessionStorage, never inside onSnapshot)
+  // One-time parent visit counter
   useEffect(() => {
     if (!isParentMode || !targetUserId || !profile) return;
     if (profile?.parentAccess?.enabled === false) return;
@@ -448,13 +366,12 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     });
   }, [isParentMode, targetUserId, Boolean(profile)]);
 
-  // Resolve live Flyers shields from Firestore doc + manual entries + online submissions
   const summary = useMemo(() => {
     const shieldsDoc = (profile?.flyersShields || null) as FlyersShieldsDoc | null;
     return resolveFlyersLiveShields(shieldsDoc, profile?.flyersActivities, submissions);
   }, [profile?.flyersShields, profile?.flyersActivities, submissions]);
 
-  // Detect live shield updates across snapshots and trigger brief row highlight
+  // Detect live shield updates across snapshots
   useEffect(() => {
     if (loadingProfile || !profile) return;
     const current: Record<FlyersPaperKey, number> = {
@@ -482,9 +399,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
           .map((p) => (isVi ? FLYERS_PAPER_META[p].labelVi : FLYERS_PAPER_META[p].labelEn))
           .join(', ');
         setLiveBanner(
-          isVi
-            ? `Đã cập nhật khiên trực tiếp: ${labelList}`
-            : `Live shield update received: ${labelList}`
+          isVi ? `Đã cập nhật khiên: ${labelList}` : `Updated shields: ${labelList}`
         );
 
         const timer = window.setTimeout(() => {
@@ -496,7 +411,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
         }, 2200);
         const bannerTimer = window.setTimeout(() => {
           setLiveBanner(null);
-        }, 4200);
+        }, 3800);
 
         prevShieldsRef.current = current;
         return () => {
@@ -515,35 +430,37 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     summary.speaking.shields,
   ]);
 
-  // Keep note draft synced when not actively editing
   useEffect(() => {
     if (!editingNote) {
       setNoteDraft(summary.teacherNote || '');
     }
   }, [summary.teacherNote, editingNote]);
 
-  // Combined flat ledger for history section
-  const filteredEntries = useMemo(() => {
-    const list: FlyersActivityEntry[] =
-      activePaperFilter === 'all'
-        ? [
-            ...summary.mergedActivities.readingWriting,
-            ...summary.mergedActivities.listening,
-            ...summary.mergedActivities.speaking,
-          ].sort((a, b) => b.createdAtMs - a.createdAtMs)
-        : summary.mergedActivities[activePaperFilter];
+  const allActivitiesChrono = useMemo(
+    () =>
+      [
+        ...summary.mergedActivities.readingWriting,
+        ...summary.mergedActivities.listening,
+        ...summary.mergedActivities.speaking,
+      ].sort((a, b) => b.createdAtMs - a.createdAtMs),
+    [summary.mergedActivities]
+  );
 
+  const filteredEntries = useMemo(() => {
+    const base =
+      historyPaperFilter === 'all'
+        ? allActivitiesChrono
+        : summary.mergedActivities[historyPaperFilter];
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
+    if (!q) return base;
+    return base.filter(
       (entry) =>
         entry.name.toLowerCase().includes(q) ||
         entry.date.toLowerCase().includes(q) ||
         (entry.feedback && entry.feedback.toLowerCase().includes(q))
     );
-  }, [summary.mergedActivities, activePaperFilter, searchTerm]);
+  }, [allActivitiesChrono, summary.mergedActivities, historyPaperFilter, searchTerm]);
 
-  // Teacher live shield override handler (click 1–5 crests)
   const handleLiveShieldSelect = async (paper: FlyersPaperKey, nextShields: number) => {
     if (!canAdminEdit || !targetUserId) return;
     setSavingPaper(paper);
@@ -574,7 +491,6 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   };
 
-  // Switch paper back from manual override to auto-calculated from test scores
   const handleResetPaperToAuto = async (paper: FlyersPaperKey) => {
     if (!canAdminEdit || !targetUserId) return;
     setSavingPaper(paper);
@@ -597,16 +513,13 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     } catch (err) {
       console.error('Failed to switch paper to auto mode:', err);
       setErrorBanner(
-        isVi
-          ? 'Không thể chuyển về chế độ tự động.'
-          : 'Could not reset paper to auto mode.'
+        isVi ? 'Không thể chuyển về chế độ tự động.' : 'Could not reset paper to auto mode.'
       );
     } finally {
       setSavingPaper(null);
     }
   };
 
-  // Save Teacher Live Note
   const handleSaveTeacherNote = async () => {
     if (!canAdminEdit || !targetUserId) return;
     setSavingNote(true);
@@ -629,7 +542,11 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   };
 
-  // Add Teacher Test Score Entry
+  const openAddEntryModal = (presetPaper?: FlyersPaperKey) => {
+    if (presetPaper) setEntryPaper(presetPaper);
+    setIsAddEntryOpen(true);
+  };
+
   const handleAddTestEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canAdminEdit || !targetUserId) return;
@@ -695,7 +612,6 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   };
 
-  // Delete Teacher-logged Test Entry
   const handleDeleteEntry = async (entry: FlyersActivityEntry) => {
     if (!canAdminEdit || !targetUserId || entry.source === 'submission') return;
     const existingList = Array.isArray(profile?.flyersActivities?.[entry.paper])
@@ -720,7 +636,6 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   };
 
-  // Open Edit Profile modal with current values
   const openEditProfile = () => {
     setProfileDraft({
       name: profile?.name || profile?.displayName || '',
@@ -752,6 +667,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
         }
       }
       await updateDoc(doc(db, 'users', targetUserId), payload);
+      setPhotoLoadError(false);
       setIsEditProfileOpen(false);
     } catch (err) {
       console.error('Failed to update Flyers profile:', err);
@@ -763,12 +679,10 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   };
 
-  // Redirect unauthenticated non-parent visitors
   if (!isParentMode && !authLoading && !user) {
     return <Navigate to="/login" replace />;
   }
 
-  // Redirect non-Flyers students cleanly if they navigate directly to /flyers/dashboard
   if (!isParentMode && !authLoading && user && !isAdmin && !queryUserId && !paramUserId) {
     const normalizedCourse = (userCourse || '').toLowerCase();
     if (normalizedCourse === 'pet') return <Navigate to="/pet/dashboard" replace />;
@@ -776,30 +690,26 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     if (normalizedCourse === 'ielts') return <Navigate to="/ielts/dashboard" replace />;
   }
 
-  // Loading state
   if (loadingProfile || (!isParentMode && authLoading)) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-sm w-full text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#005587] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-slate-800">
-            {isVi ? 'Đang tải bảng khiên Cambridge Flyers...' : 'Loading Cambridge Flyers Shields...'}
-          </p>
-        </div>
+      <div className="flex flex-col items-center justify-center min-h-[55vh] gap-3">
+        <div className="w-10 h-10 border-4 border-[#1E4DB7] border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {isVi ? 'Đang tải Flyers Dashboard...' : 'Loading Flyers Dashboard...'}
+        </p>
       </div>
     );
   }
 
-  // Parent access verification
   if (isParentMode && profile) {
     const parentEnabled = profile?.parentAccess?.enabled !== false;
     const expectedToken = profile?.parentAccess?.token;
     const tokenMismatch = Boolean(expectedToken && accessKey && expectedToken !== accessKey);
     if (!parentEnabled || tokenMismatch) {
       return (
-        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
               <Lock className="w-6 h-6" />
             </div>
             <h1 className="text-lg font-bold text-slate-900">
@@ -808,7 +718,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
             <p className="text-sm text-slate-600 leading-relaxed">
               {isVi
                 ? 'Liên kết theo dõi khiên Cambridge Flyers này hiện không còn hiệu lực hoặc đã được giáo viên cập nhật mã mới.'
-                : 'This Cambridge Flyers parent report link is paused or has been rotated. Please ask the teacher for the latest QR code.'}
+                : 'This parent report link is paused or has been updated. Please ask the teacher for the latest QR code.'}
             </p>
           </div>
         </div>
@@ -816,25 +726,19 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     }
   }
 
-  // Student record not found
   if (!profile) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+      <div className="min-h-[60vh] flex items-center justify-center p-6">
+        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-sm">
           <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
           <h1 className="text-lg font-bold text-slate-900">
             {isVi ? 'Không tìm thấy hồ sơ học sinh' : 'Student Record Not Found'}
           </h1>
-          <p className="text-sm text-slate-600">
-            {isVi
-              ? 'Vui lòng kiểm tra lại liên kết hoặc đăng nhập bằng tài khoản học sinh Cambridge Flyers.'
-              : 'Please verify the link or sign in with your Cambridge Flyers student account.'}
-          </p>
           {!isParentMode && (
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#005587] text-white text-xs font-semibold hover:bg-[#00446C] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E4DB7] text-white text-xs font-bold hover:bg-blue-800 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{isVi ? 'Về trang chủ' : 'Return Home'}</span>
@@ -851,75 +755,180 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
     profile?.displayName ||
     profile?.firstName ||
     'Flyers Student';
-  const studentId =
-    profile?.studentId ||
-    `FLY-${new Date().getFullYear()}-${String(targetUserId).slice(-4).toUpperCase()}`;
-  const initials = displayName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part: string) => part[0]?.toUpperCase())
-    .join('');
-
+  const firstName = displayName.split(' ')[0] || displayName;
+  const isViewingOtherStudent = Boolean(queryUserId && user?.uid && queryUserId !== user.uid);
+  const totalTests =
+    summary.readingWriting.entryCount +
+    summary.listening.entryCount +
+    summary.speaking.entryCount;
   const readiness = getFlyersReadiness(summary.totalShields, summary.papersAssessed);
 
-  // SVG Ring progress math
-  const ringRadius = 46;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringProgress = Math.min(1, summary.totalShields / summary.maxTotalShields);
-  const ringDashOffset = ringCircumference * (1 - ringProgress);
+  const renderPaperActivityTable = (
+    paperKey: FlyersPaperKey,
+    entries: FlyersActivityEntry[],
+    limitRows?: number
+  ) => {
+    const theme = PAPER_THEME[paperKey];
+    const meta = FLYERS_PAPER_META[paperKey];
+    const visibleEntries = limitRows ? entries.slice(0, limitRows) : entries;
 
-  const paperIcons: Record<FlyersPaperKey, React.ReactNode> = {
-    readingWriting: <BookOpen className="w-4 h-4 text-[#005587]" />,
-    listening: <Headphones className="w-4 h-4 text-[#0F766E]" />,
-    speaking: <Mic className="w-4 h-4 text-[#B45309]" />,
+    return (
+      <section key={paperKey} className="space-y-3 sm:space-y-4">
+        <div className={`flex items-center justify-between border-b pb-3 gap-3 ${theme.borderSection}`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+              {isVi ? meta.labelVi : meta.labelEn}
+            </h2>
+            <span className="text-xs font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+              · {entries.length} {isVi ? 'bài' : entries.length === 1 ? 'test' : 'tests'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 print:hidden">
+            {canAdminEdit && (
+              <button
+                type="button"
+                onClick={() => openAddEntryModal(paperKey)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E4DB7] hover:bg-blue-800 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isVi ? 'Thêm điểm' : 'Add Score'}</span>
+              </button>
+            )}
+            {limitRows && entries.length > limitRows && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(paperKey)}
+                className={`text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${theme.textAccent}`}
+              >
+                <span>{isVi ? 'Xem tất cả' : 'View All'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className={theme.tableWrapper}>
+          <div className="overflow-x-auto max-h-[380px]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10">
+                <tr className={theme.tableHeader}>
+                  <th className={`px-4 sm:px-6 py-3.5 text-[11px] sm:text-xs font-black uppercase tracking-wider ${theme.headerText}`}>
+                    {isVi ? 'Bài kiểm tra' : 'Test Name'}
+                  </th>
+                  <th className={`px-3 sm:px-5 py-3.5 text-[11px] sm:text-xs font-black uppercase tracking-wider ${theme.headerText}`}>
+                    {isVi ? 'Khiên' : 'Shields'}
+                  </th>
+                  <th className={`px-4 sm:px-5 py-3.5 text-[11px] sm:text-xs font-black uppercase tracking-wider hidden sm:table-cell ${theme.headerText}`}>
+                    {isVi ? 'Điểm' : 'Marks'}
+                  </th>
+                  <th className={`px-4 sm:px-6 py-3.5 text-[11px] sm:text-xs font-black uppercase tracking-wider text-right ${theme.headerText}`}>
+                    {isVi ? 'Ngày' : 'Date'}
+                  </th>
+                  {canAdminEdit && <th className="px-3 py-3.5 w-12 print:hidden" />}
+                </tr>
+              </thead>
+              <tbody className={`divide-y bg-white/75 ${theme.divider}`}>
+                {visibleEntries.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={canAdminEdit ? 5 : 4}
+                      className="px-6 py-8 text-center text-sm text-slate-400"
+                    >
+                      {isVi
+                        ? `Chưa có bài ${meta.labelVi.toLowerCase()} nào.`
+                        : `No ${meta.labelEn.toLowerCase()} tests recorded yet.`}
+                    </td>
+                  </tr>
+                ) : (
+                  visibleEntries.map((entry) => (
+                    <tr
+                      key={entry.id}
+                      onClick={() => setSelectedEntry(entry)}
+                      className={`group transition-colors cursor-pointer ${theme.rowHover}`}
+                    >
+                      <td className="px-4 sm:px-6 py-3.5 font-bold text-slate-900 text-xs sm:text-sm">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate">{entry.name}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 opacity-70 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                        </div>
+                      </td>
+                      <td className="px-3 sm:px-5 py-3.5 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <CambridgeShieldRow count={entry.shields} size={18} />
+                          <span className={`px-2 py-0.5 rounded-lg text-xs font-black tabular-nums ${theme.badgeBg}`}>
+                            {entry.shields}/5
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 sm:px-5 py-3.5 text-xs sm:text-sm font-bold text-slate-700 font-mono tabular-nums hidden sm:table-cell whitespace-nowrap">
+                        {entry.rawScore} / {entry.maxScore}
+                      </td>
+                      <td className="px-4 sm:px-6 py-3.5 text-right text-xs sm:text-sm font-medium text-slate-500 tabular-nums whitespace-nowrap">
+                        {entry.date}
+                      </td>
+                      {canAdminEdit && (
+                        <td
+                          className="px-3 py-3.5 text-right print:hidden"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {entry.source !== 'submission' && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEntry(entry)}
+                              title={isVi ? 'Xóa bài' : 'Delete entry'}
+                              className="text-slate-400 hover:text-red-600 p-1.5 rounded-full hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    );
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 pb-16">
-      {/* Top Bar: Parent Portal Banner / Student Language & Admin Return Bar */}
-      <div className="bg-white border-b border-slate-200 print:border-b print:bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="space-y-5 sm:space-y-8 pb-20 sm:pb-16 max-w-7xl mx-auto">
+      {/* Compact Utility Bar (Parent View / Admin Back + Language Toggle + Print) */}
+      {(isParentMode || (isAdmin && queryUserId)) && (
+        <div className="bg-white border border-slate-200/90 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-2xs print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
             {isAdmin && !isParentMode && queryUserId && (
               <button
                 type="button"
                 onClick={() => navigate('/admin')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0 print:hidden"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Admin</span>
               </button>
             )}
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#005587] tracking-tight truncate">
-                {isParentMode
-                  ? isVi
-                    ? 'ERA English · Báo Cáo Khiên Cambridge A2 Flyers Cho Phụ Huynh'
-                    : 'ERA English · Cambridge A2 Flyers Parent Shield Report'
-                  : isVi
-                  ? 'Cambridge English Qualifications · A2 Flyers'
-                  : 'Cambridge English Qualifications · A2 Flyers'}
-              </div>
-              <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate">
-                {isVi ? 'Đồng bộ trực tiếp' : 'Live sync'} ·{' '}
-                {formatSyncTime(summary.lastUpdatedAt || lastSyncedMs, isVi)}
-              </div>
-            </div>
+            <p className="text-xs sm:text-sm font-bold text-slate-700 truncate">
+              {isParentMode
+                ? isVi
+                  ? `Báo cáo Cambridge Flyers · ${displayName}`
+                  : `Cambridge Flyers Report · ${displayName}`
+                : isVi
+                ? `Hồ sơ Flyers · ${displayName}`
+                : `Flyers Profile · ${displayName}`}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 print:hidden">
-            {/* Language Toggle */}
-            <div
-              className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200"
-              role="group"
-              aria-label="Language toggle"
-            >
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80">
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  !isVi ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  !isVi ? 'bg-[#1E4DB7] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 English
@@ -927,300 +936,393 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
               <button
                 type="button"
                 onClick={() => setLang('vi')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  isVi ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isVi ? 'bg-[#1E4DB7] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Tiếng Việt
               </button>
             </div>
-
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>{isVi ? 'In báo cáo' : 'Print'}</span>
+              <span className="hidden sm:inline">{isVi ? 'In' : 'Print'}</span>
             </button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Main Content Container */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* Error / Live Update Notification Strip */}
-        {errorBanner && (
-          <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-sm text-red-800">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="text-red-600 hover:text-red-900 cursor-pointer"
-              aria-label="Dismiss alert"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {/* Alerts */}
+      {errorBanner && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-sm text-red-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorBanner}</span>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setErrorBanner(null)}
+            className="text-red-600 hover:text-red-900 cursor-pointer"
+            aria-label="Dismiss alert"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
-        {liveBanner && (
-          <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-semibold text-[#005587]">
-            <span>{liveBanner}</span>
-            <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-              {formatSyncTime(Date.now(), isVi)}
-            </span>
-          </div>
-        )}
+      {liveBanner && (
+        <div className="bg-blue-50 border border-blue-200 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold text-[#1E4DB7]">
+          {liveBanner}
+        </div>
+      )}
 
-        {/* Section 1: Student Identity & Overall Shield Ring */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Student Profile Card (8 cols) */}
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                {profile?.photoURL ? (
-                  <img
-                    src={profile.photoURL}
-                    alt={displayName}
-                    className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#005587] text-white font-bold text-xl flex items-center justify-center shrink-0">
-                    {initials || 'FL'}
-                  </div>
-                )}
+      {/* Hero Welcome Banner (IELTS Style) */}
+      <section className="flex flex-col lg:flex-row justify-between items-center gap-5 sm:gap-6 bg-gradient-to-br from-indigo-900 via-blue-900 to-slate-900 text-white p-5 sm:p-8 md:p-10 rounded-3xl sm:rounded-[2rem] shadow-xl relative overflow-hidden group text-center md:text-left">
+        <div className="absolute top-0 right-0 -mr-20 -mt-20 w-64 h-64 bg-blue-500 rounded-full blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity duration-700 pointer-events-none" />
+        <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-indigo-500 rounded-full blur-[100px] opacity-20 group-hover:opacity-40 transition-opacity duration-700 pointer-events-none" />
 
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#005587]">
-                    Cambridge A2 Flyers · {isVi ? 'Mã học sinh' : 'Candidate'} {studentId}
-                  </p>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight truncate mt-0.5">
-                    {displayName}
-                  </h1>
-                  <p className="text-sm text-slate-600 mt-1 line-clamp-2">
-                    {profile?.motto
-                      ? profile.motto
-                      : isVi
-                      ? 'Theo dõi trực tiếp kết quả khiên Cambridge A2 Flyers ở cả 3 kỹ năng.'
-                      : 'Tracking live Cambridge A2 Flyers shield progress across all three papers.'}
-                  </p>
-                </div>
+        <div className="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-4 sm:gap-6 md:gap-8 w-full min-w-0">
+          {/* Avatar */}
+          <div
+            onClick={() => {
+              if (canEditProfile) openEditProfile();
+            }}
+            title={canEditProfile ? 'Edit Profile Photo' : undefined}
+            className={`w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full bg-gradient-to-br from-sky-400 to-indigo-600 border-4 border-white/30 shadow-2xl overflow-hidden flex items-center justify-center shrink-0 mx-auto md:mx-0 relative ${
+              canEditProfile ? 'cursor-pointer group/avatar' : ''
+            }`}
+          >
+            {profile?.photoURL && !photoLoadError ? (
+              <img
+                src={profile.photoURL}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setPhotoLoadError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-2xl sm:text-3xl md:text-4xl font-black text-white select-none">
+                {displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
+            {canEditProfile && (
+              <div className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover/avatar:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold uppercase tracking-wider gap-1">
+                <Camera className="w-4 h-4" />
+                <span>Photo</span>
               </div>
-
-              {/* Action Controls */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
-                {canAdminEdit && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setIsParentQrOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <QrCode className="w-3.5 h-3.5" />
-                      <span>{isVi ? 'QR Phụ Huynh' : 'Parent QR'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsCredentialsOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Key className="w-3.5 h-3.5" />
-                      <span>{isVi ? 'Tài khoản' : 'Credentials'}</span>
-                    </button>
-                  </>
-                )}
-                {canEditProfile && (
-                  <button
-                    type="button"
-                    onClick={openEditProfile}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    <span>{isVi ? 'Sửa hồ sơ' : 'Edit Profile'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Quiet Academic Metadata Strip */}
-            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-slate-500">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span>
-                  {isVi ? 'Trình độ' : 'Level'}:{' '}
-                  <strong className="text-slate-800 font-semibold">{readiness.cefr}</strong>
-                </span>
-                <span>·</span>
-                <span>
-                  {isVi ? 'Số bài đã ghi nhận' : 'Tests Recorded'}:{' '}
-                  <strong className="text-slate-800 font-mono tabular-nums">
-                    {summary.readingWriting.entryCount +
-                      summary.listening.entryCount +
-                      summary.speaking.entryCount}
-                  </strong>
-                </span>
-                <span>·</span>
-                <span>
-                  {isVi ? 'Kỹ năng đã chấm' : 'Papers Assessed'}:{' '}
-                  <strong className="text-slate-800 font-mono tabular-nums">
-                    {summary.papersAssessed} / 3
-                  </strong>
-                </span>
-              </div>
-              {summary.lastUpdatedBy && (
-                <span className="text-slate-500">
-                  {isVi ? 'Cập nhật bởi' : 'Updated by'} {summary.lastUpdatedBy}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Overall Shield Ring Card (4 cols) */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 flex items-center gap-5">
-            <div className="relative w-28 h-28 shrink-0">
-              <svg className="w-28 h-28 -rotate-90" viewBox="0 0 112 112" aria-hidden="true">
-                <circle
-                  cx="56"
-                  cy="56"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="#E2E8F0"
-                  strokeWidth="8"
-                />
-                <circle
-                  cx="56"
-                  cy="56"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={summary.totalShields >= 10 ? '#005587' : '#334155'}
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringDashOffset}
-                  className="transition-all duration-500 ease-out"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums leading-none">
-                  {summary.totalShields}
-                </span>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums mt-1">
-                  / {summary.maxTotalShields} {isVi ? 'khiên' : 'shields'}
-                </span>
-              </div>
-            </div>
-
-            <div className="min-w-0 space-y-1.5">
-              <div className="text-xs font-semibold text-[#005587]">
-                {isVi ? 'Tổng Khiên Cambridge' : 'Total Cambridge Shields'}
-              </div>
-              <div className="text-base font-bold text-slate-900 leading-snug">
-                {isVi ? readiness.titleVi : readiness.titleEn}
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {isVi ? readiness.nextStepVi : readiness.nextStepEn}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: Official Cambridge Flyers Shield Statement (Dominant Focal Anchor) */}
-        <section
-          aria-labelledby="flyers-shield-statement-heading"
-          className="bg-white border border-slate-200 rounded-2xl overflow-hidden"
-        >
-          {/* Statement Header */}
-          <div className="px-6 py-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2
-                id="flyers-shield-statement-heading"
-                className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight"
-              >
-                {isVi
-                  ? 'Bảng Thành Tích Khiên Cambridge A2 Flyers'
-                  : 'Cambridge A2 Flyers Statement of Shields'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                {canAdminEdit
-                  ? isVi
-                    ? 'Nhấn trực tiếp vào 1–5 chiếc khiên ở mỗi kỹ năng để cập nhật trực tiếp cho học sinh và phụ huynh.'
-                    : 'Click any shield (1–5) on a paper row to publish a live override, or reset to Auto from test scores.'
-                  : isVi
-                  ? 'Kết quả khiên tự động đồng bộ trực tiếp khi có điểm bài kiểm tra mới hoặc cập nhật từ giáo viên.'
-                  : 'Shields sync automatically in real time whenever new test marks or teacher evaluations are recorded.'}
-              </p>
-            </div>
-
-            {canAdminEdit && (
-              <button
-                type="button"
-                onClick={() => setIsAddEntryOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 print:hidden"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{isVi ? 'Thêm điểm kiểm tra' : 'Add Test Score'}</span>
-              </button>
             )}
           </div>
 
-          {/* 3 Official Paper Rows (Certificate Alignment) */}
-          <div className="divide-y divide-slate-200">
+          <div className="flex flex-col items-center md:items-start w-full min-w-0">
+            {/* Eyebrow & Hero Action Controls */}
+            <div className="flex flex-wrap justify-center md:justify-start items-center gap-2 mb-2.5 print:hidden">
+              <span className="text-xs font-bold uppercase tracking-widest text-blue-200/90 mr-1">
+                Cambridge A2 Flyers
+              </span>
+
+              {canAdminEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsParentQrOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 rounded-xl transition-colors text-white text-xs font-bold shadow-sm cursor-pointer border border-indigo-300/30 whitespace-nowrap shrink-0"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>{isVi ? 'QR Phụ Huynh' : 'Parent QR'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCredentialsOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 rounded-xl transition-colors text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    <span>{isVi ? 'Tài khoản' : 'Credentials'}</span>
+                  </button>
+                </>
+              )}
+
+              {canEditProfile && (
+                <button
+                  type="button"
+                  onClick={openEditProfile}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors text-blue-100 hover:text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{isVi ? 'Sửa hồ sơ' : 'Edit Profile'}</span>
+                </button>
+              )}
+
+              {!isParentMode && !(isAdmin && queryUserId) && (
+                <button
+                  type="button"
+                  onClick={() => setLang(isVi ? 'en' : 'vi')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl transition-colors text-blue-100 hover:text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Languages className="w-3.5 h-3.5" />
+                  <span>{isVi ? 'EN' : 'VI'}</span>
+                </button>
+              )}
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl md:text-5xl font-extrabold text-white leading-tight mb-1.5 tracking-tight break-words max-w-full">
+              {isParentMode
+                ? isVi
+                  ? `Kết quả học tập của ${displayName}`
+                  : `${displayName}'s Progress`
+                : isViewingOtherStudent
+                ? `Viewing ${displayName}'s Dashboard`
+                : isVi
+                ? `Chào mừng trở lại, ${firstName}`
+                : `Welcome back, ${firstName}`}
+            </h1>
+
+            <p className="text-blue-100 text-xs sm:text-base font-medium max-w-xl leading-relaxed">
+              {profile?.motto ||
+                (isVi
+                  ? 'Theo dõi hành trình chinh phục 15 chiếc khiên Cambridge A2 Flyers.'
+                  : 'Track your Reading & Writing, Listening, and Speaking shields on your road to 15/15.')}
+            </p>
+          </div>
+        </div>
+
+        {/* Overall Shields Card (Matching IELTS Overall Band Card) */}
+        <div className="relative z-10 w-full sm:w-auto shrink-0 flex justify-center">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-amber-100 shadow-[0_12px_35px_rgba(0,0,0,0.18)] flex items-center justify-between gap-4 w-full sm:w-auto sm:min-w-[270px]">
+            <div className="flex items-center gap-3.5 min-w-0 text-left">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-b from-white to-amber-50 border border-amber-200/80 shadow-[0_4px_16px_rgba(245,158,11,0.16)] flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 32 32" className="w-7 h-7" fill="none" aria-hidden="true">
+                  <path
+                    d="M6 7.5C6 6.4 6.9 5.5 8 5.5H24C25.1 5.5 26 6.4 26 7.5V16.5C26 22.3 21.8 26.3 16 28.5C10.2 26.3 6 22.3 6 16.5V7.5Z"
+                    fill="#1E4DB7"
+                  />
+                  <path d="M14 7H18V15H24V19H18V26.2L16 27L14 26.2V19H8V15H14V7Z" fill="#F8FAFC" />
+                  <circle cx="16" cy="17" r="2.6" fill="#F59E0B" />
+                </svg>
+              </div>
+
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs sm:text-sm font-black uppercase tracking-tight text-[#1E4DB7] leading-tight">
+                  {isVi ? 'TỔNG KHIÊN FLYERS' : 'TOTAL SHIELDS'}
+                </span>
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate mt-0.5">
+                  {summary.totalShields > 0
+                    ? readiness.cefr
+                    : isVi
+                    ? 'Mục tiêu 15 khiên'
+                    : 'Target: 15 Shields'}
+                </span>
+              </div>
+            </div>
+
+            <div className="w-15 h-15 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-white via-white to-blue-50 border-2 border-blue-100 shadow-[0_6px_20px_rgba(30,77,183,0.12)] flex flex-col items-center justify-center shrink-0">
+              <span className="text-2xl sm:text-3xl font-black text-[#1E4DB7] tracking-tight tabular-nums leading-none">
+                {summary.totalShields}
+              </span>
+              <span className="text-[10px] font-bold text-slate-400 tabular-nums mt-0.5">
+                / 15
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* EraDollars Vault Card right under Hero on Overview (Matching IELTS) */}
+      {targetUserId && activeTab === 'overview' && (
+        <PhysicalMoneyVaultCard
+          userId={targetUserId}
+          isParentMode={isParentMode}
+          isAdmin={canAdminEdit}
+          isVi={isVi}
+        />
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 pb-3 pt-1 print:hidden">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide">
+          {[
+            { id: 'overview' as const, label: isVi ? 'Tổng quan' : 'Dashboard' },
+            { id: 'readingWriting' as const, label: isVi ? 'Đọc & Viết' : 'Reading & Writing' },
+            { id: 'listening' as const, label: isVi ? 'Nghe' : 'Listening' },
+            { id: 'speaking' as const, label: isVi ? 'Nói' : 'Speaking' },
+            { id: 'history' as const, label: isVi ? 'Lịch sử' : 'History' },
+            ...(!isParentMode
+              ? [{ id: 'calculator' as const, label: isVi ? 'Tính khiên' : 'Shield Calculator' }]
+              : []),
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#1E4DB7] text-white shadow-md hover:bg-blue-800'
+                    : 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {tab.id === 'calculator' && <Calculator className="w-3.5 h-3.5" />}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {canAdminEdit && (
+          <button
+            type="button"
+            onClick={() => openAddEntryModal()}
+            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isVi ? 'Thêm điểm' : 'Add Test Score'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* OVERVIEW TAB */}
+      {activeTab === 'overview' && (
+        <>
+          {/* 4-Column Colorful Skill Cards Strip (Matching IELTS) */}
+          <section className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
             {FLYERS_PAPER_ORDER.map((paperKey) => {
               const meta = FLYERS_PAPER_META[paperKey];
+              const theme = PAPER_THEME[paperKey];
               const resolved = summary[paperKey];
-              const isHighlighted = recentlyUpdated[paperKey];
-              const isSaving = savingPaper === paperKey;
-              const descriptor = getPaperDescriptor(paperKey, resolved.shields, isVi);
-
               return (
-                <div
+                <button
                   key={paperKey}
-                  className={`px-6 py-6 transition-colors duration-500 ${
-                    isHighlighted ? 'bg-sky-50/70' : 'bg-white'
-                  }`}
+                  type="button"
+                  onClick={() => setActiveTab(paperKey)}
+                  className={`text-left rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-2 sm:gap-3 group cursor-pointer ${theme.cardBg}`}
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-                    {/* Paper Title & Exam Structure */}
-                    <div className="md:w-64 shrink-0 space-y-1">
+                  <div
+                    className={`absolute -top-12 -right-12 w-28 h-28 rounded-full blur-2xl pointer-events-none transition-colors ${theme.ambientGlow}`}
+                  />
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 relative z-10">
+                    <div
+                      className={`w-10 h-10 sm:w-13 sm:h-13 rounded-xl sm:rounded-2xl bg-gradient-to-b flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${theme.squircleBg}`}
+                    >
+                      <SkillArtwork paper={paperKey} />
+                    </div>
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span
+                        className={`text-[11px] sm:text-sm font-black uppercase tracking-tight truncate leading-tight ${theme.titleColor}`}
+                      >
+                        {isVi ? meta.labelVi : meta.labelEn}
+                      </span>
+                      <span className="text-[10px] sm:text-xs font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
+                        {resolved.latestEntry
+                          ? `${resolved.latestEntry.rawScore}/${resolved.latestEntry.maxScore} ${
+                              isVi ? 'điểm' : 'marks'
+                            }`
+                          : isVi
+                          ? 'Khiên hiện tại'
+                          : 'Shields'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-12 h-12 sm:w-15 sm:h-15 rounded-full bg-gradient-to-br flex items-center justify-center shrink-0 relative z-10 ${theme.discBg}`}
+                  >
+                    <span className={`text-xl sm:text-2xl font-black tracking-tight tabular-nums ${theme.scoreColor}`}>
+                      {resolved.shields > 0 ? resolved.shields : '-'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+
+            {/* 4th Card: Practice Tests & A2 Milestone (Orange/Amber Theme) */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className="text-left rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-2 sm:gap-3 group cursor-pointer bg-gradient-to-b from-white via-orange-50/35 to-orange-50/75 border-2 border-orange-300/80 shadow-[0_8px_25px_rgba(249,115,22,0.08)] hover:shadow-[0_14px_34px_rgba(249,115,22,0.15)] hover:border-orange-400"
+            >
+              <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-2xl pointer-events-none transition-colors bg-orange-200/45 group-hover:bg-orange-200/65" />
+              <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 relative z-10">
+                <div className="w-10 h-10 sm:w-13 sm:h-13 rounded-xl sm:rounded-2xl bg-gradient-to-b from-white to-orange-100/90 border border-orange-200 shadow-[0_4px_16px_rgba(249,115,22,0.14)] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <svg viewBox="0 0 32 32" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" aria-hidden="true">
+                    <path
+                      d="M16 4L19.5 11.2L27.4 12.3L21.7 17.8L23 25.6L16 21.9L9 25.6L10.3 17.8L4.6 12.3L12.5 11.2L16 4Z"
+                      fill="#EA580C"
+                    />
+                  </svg>
+                </div>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="text-[11px] sm:text-sm font-black uppercase tracking-tight truncate leading-tight text-[#EA580C]">
+                    {isVi ? 'BÀI THI ĐÃ LÀM' : 'TESTS COMPLETED'}
+                  </span>
+                  <span className="text-[10px] sm:text-xs font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
+                    {summary.totalShields >= 10
+                      ? isVi
+                        ? 'Đạt chuẩn A2'
+                        : 'A2 Ready'
+                      : isVi
+                      ? `${summary.papersAssessed}/3 kỹ năng`
+                      : `${summary.papersAssessed}/3 papers`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-12 h-12 sm:w-15 sm:h-15 rounded-full bg-gradient-to-br from-white via-white to-orange-50/80 border-2 border-orange-200 shadow-[0_4px_16px_rgba(234,88,12,0.10)] flex items-center justify-center shrink-0 relative z-10">
+                <span className="text-xl sm:text-2xl font-black tracking-tight tabular-nums text-[#C2410C]">
+                  {totalTests}
+                </span>
+              </div>
+            </button>
+          </section>
+
+          {/* Interactive Cambridge Shields Showcase + Teacher Live Note */}
+          <section className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
+              {FLYERS_PAPER_ORDER.map((paperKey) => {
+                const meta = FLYERS_PAPER_META[paperKey];
+                const theme = PAPER_THEME[paperKey];
+                const resolved = summary[paperKey];
+                const isHighlighted = recentlyUpdated[paperKey];
+                const isSaving = savingPaper === paperKey;
+
+                return (
+                  <div
+                    key={paperKey}
+                    className={`p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors duration-300 ${
+                      isHighlighted ? 'bg-sky-50/70' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-sm font-black uppercase tracking-tight ${theme.titleColor}`}>
+                        {isVi ? meta.labelVi : meta.labelEn}
+                      </span>
                       <div className="flex items-center gap-2">
-                        {paperIcons[paperKey]}
-                        <h3 className="text-base font-bold text-slate-900">
-                          {isVi ? meta.labelVi : meta.labelEn}
-                        </h3>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {isVi ? meta.durationVi : meta.durationEn}
-                      </p>
-                      <div className="text-xs text-slate-500 pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        {resolved.mode === 'manual' ? (
-                          <span className="font-semibold text-[#005587]">
-                            {isVi ? 'Giáo viên cập nhật trực tiếp' : 'Teacher live override'}
-                          </span>
-                        ) : (
-                          <span>
-                            {isVi ? 'Tự động từ điểm thi' : 'Auto from test scores'}
-                          </span>
+                        {canAdminEdit && resolved.mode === 'manual' && (
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleResetPaperToAuto(paperKey)}
+                            title={
+                              isVi ? 'Quay về tính tự động từ điểm bài thi' : 'Reset to auto score'
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-600 cursor-pointer whitespace-nowrap shrink-0 print:hidden"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Auto</span>
+                          </button>
                         )}
-                        {resolved.latestEntry && (
-                          <>
-                            <span>·</span>
-                            <span className="font-mono tabular-nums text-slate-700">
-                              {isVi ? 'Gần nhất' : 'Latest'} {resolved.latestEntry.rawScore}/
-                              {resolved.latestEntry.maxScore}
-                            </span>
-                          </>
-                        )}
+                        <span className="text-sm font-black text-slate-900 font-mono tabular-nums">
+                          {resolved.shields}/5
+                        </span>
                       </div>
                     </div>
 
-                    {/* Official 5-Crest Row */}
-                    <div className="flex items-center justify-between md:justify-center gap-4 flex-1">
+                    <div className="flex justify-center py-1">
                       <CambridgeShieldRow
                         count={resolved.shields}
-                        size={42}
+                        size={40}
                         interactive={canAdminEdit}
                         disabled={isSaving}
                         label={isVi ? meta.labelVi : meta.labelEn}
@@ -1229,386 +1331,348 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       />
                     </div>
 
-                    {/* Numeric Tally & Teacher Auto-Reset */}
-                    <div className="flex items-center justify-between md:justify-end gap-4 md:w-44 shrink-0">
-                      <div className="text-left md:text-right">
-                        <div className="text-xl font-bold font-mono text-slate-900 tabular-nums">
-                          {resolved.shields} / 5
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                          {resolved.bestShields > 0
-                            ? `${isVi ? 'Cao nhất' : 'Best'}: ${resolved.bestShields}/5`
-                            : isVi
-                            ? 'Chưa có điểm'
-                            : 'Not assessed'}
+                    {resolved.shields > 0 && (
+                      <p className="text-xs text-slate-500 leading-relaxed text-center">
+                        {getPaperDescriptor(paperKey, resolved.shields, isVi)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Clean Teacher Live Note Strip */}
+            {(summary.teacherNote || canAdminEdit) && (
+              <div className="px-5 sm:px-6 py-3.5 bg-gradient-to-r from-slate-50 via-blue-50/30 to-slate-50 border-t border-slate-200/80 flex items-start justify-between gap-4">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <MessageSquare className="w-4 h-4 text-[#1E4DB7] shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-bold text-slate-800 mr-2">
+                      {isVi ? 'Nhận xét giáo viên:' : 'Teacher Note:'}
+                    </span>
+                    {editingNote && canAdminEdit ? (
+                      <div className="mt-2 space-y-2">
+                        <textarea
+                          rows={2}
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          placeholder={
+                            isVi
+                              ? 'Nhập nhận xét về tiến độ luyện thi Flyers...'
+                              : 'Write a quick note on the student’s Flyers progress...'
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={savingNote}
+                            onClick={handleSaveTeacherNote}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E4DB7] hover:bg-blue-800 text-white text-xs font-bold cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{savingNote ? 'Saving...' : isVi ? 'Lưu' : 'Save'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNote(false);
+                              setNoteDraft(summary.teacherNote || '');
+                            }}
+                            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer"
+                          >
+                            {isVi ? 'Hủy' : 'Cancel'}
+                          </button>
                         </div>
                       </div>
+                    ) : (
+                      <span className="text-xs sm:text-sm text-slate-600">
+                        {summary.teacherNote ||
+                          (isVi ? 'Chưa có nhận xét.' : 'No teacher note yet.')}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-                      {canAdminEdit && resolved.mode === 'manual' && (
-                        <button
-                          type="button"
-                          disabled={isSaving}
-                          onClick={() => handleResetPaperToAuto(paperKey)}
-                          title={
-                            isVi
-                              ? 'Quay về tính tự động từ điểm bài kiểm tra'
-                              : 'Revert to automatic shield from latest test score'
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0 print:hidden"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>Auto</span>
-                        </button>
+                {canAdminEdit && !editingNote && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingNote(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer whitespace-nowrap shrink-0 print:hidden"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>{summary.teacherNote ? (isVi ? 'Sửa' : 'Edit') : isVi ? 'Thêm' : 'Add Note'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Colorful Progress Bar Charts (Matching IELTS Progress Section) */}
+          <section className="space-y-4">
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+              {isVi ? 'Biểu đồ tiến độ' : 'Progress'}
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+              {FLYERS_PAPER_ORDER.map((paperKey) => {
+                const meta = FLYERS_PAPER_META[paperKey];
+                const theme = PAPER_THEME[paperKey];
+                const recent = summary.mergedActivities[paperKey].slice(0, 5).reverse();
+
+                return (
+                  <div
+                    key={paperKey}
+                    className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className={`font-bold text-sm uppercase tracking-widest ${theme.textAccent}`}>
+                        {isVi ? meta.labelVi : meta.labelEn}
+                      </h3>
+                      <span className="text-xs font-bold text-slate-400 tabular-nums">
+                        / 5
+                      </span>
+                    </div>
+
+                    <div className="flex items-end gap-2.5 h-32 sm:h-36 pt-6">
+                      {recent.length > 0 ? (
+                        recent.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setSelectedEntry(item)}
+                            title={`${item.name}: ${item.shields}/5`}
+                            className="flex-1 flex flex-col items-center justify-end relative h-full cursor-pointer group"
+                          >
+                            <div
+                              className={`w-full rounded-t-xl relative transition-all duration-300 shadow-2xs ${theme.barColor} ${theme.barHover}`}
+                              style={{ height: `${Math.max(16, (item.shields / 5) * 100)}%` }}
+                            >
+                              <span
+                                className={`absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-black tabular-nums whitespace-nowrap ${theme.textAccent}`}
+                              >
+                                {item.shields}
+                              </span>
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="text-slate-400 text-sm py-10 w-full text-center">
+                          {isVi ? 'Chưa có dữ liệu' : 'No data yet'}
+                        </div>
                       )}
                     </div>
                   </div>
-
-                  {/* Cambridge Can-Do Descriptor */}
-                  <p className="mt-3 text-xs text-slate-600 leading-relaxed md:pl-0">
-                    {descriptor}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Teacher Live Note Footer */}
-          <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                <MessageSquare className="w-4 h-4 text-[#005587] shrink-0 mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-slate-800">
-                    {isVi ? 'Nhận xét trực tiếp từ giáo viên' : 'Teacher Live Note'}
-                  </div>
-
-                  {editingNote && canAdminEdit ? (
-                    <div className="mt-2 space-y-2">
-                      <textarea
-                        rows={2}
-                        value={noteDraft}
-                        onChange={(e) => setNoteDraft(e.target.value)}
-                        placeholder={
-                          isVi
-                            ? 'Nhập nhận xét về tiến độ luyện thi Flyers của học sinh...'
-                            : 'Write a short live note on the student’s Flyers progress...'
-                        }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
-                      />
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={savingNote}
-                          onClick={handleSaveTeacherNote}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{savingNote ? 'Saving...' : isVi ? 'Lưu nhận xét' : 'Save Note'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingNote(false);
-                            setNoteDraft(summary.teacherNote || '');
-                          }}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
-                        >
-                          {isVi ? 'Hủy' : 'Cancel'}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      {summary.teacherNote
-                        ? summary.teacherNote
-                        : isVi
-                        ? 'Giáo viên chưa để lại ghi chú mới cho giai đoạn này.'
-                        : 'No teacher note recorded yet for this study period.'}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {canAdminEdit && !editingNote && (
-                <button
-                  type="button"
-                  onClick={() => setEditingNote(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0 print:hidden"
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>{summary.teacherNote ? (isVi ? 'Sửa' : 'Edit') : isVi ? 'Thêm' : 'Add Note'}</span>
-                </button>
-              )}
+                );
+              })}
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Section 3: Shield Progress Timeline + Interactive Shield Calculator */}
-        <section
-          className={`grid grid-cols-1 ${
-            isParentMode ? 'lg:grid-cols-1' : 'lg:grid-cols-12'
-          } gap-5`}
-        >
-          {/* Progress Chart */}
-          <div
-            className={`${
-              isParentMode ? 'lg:col-span-1' : 'lg:col-span-7'
-            } bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between`}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                  {isVi ? 'Biểu Đồ Tiến Bộ Khiên Flyers' : 'Shield Progress Timeline'}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {isVi
-                    ? 'Theo dõi biến động số khiên (0–5) qua các lần kiểm tra gần nhất.'
-                    : 'Tracks shield progression (0–5) across recent Flyers practice papers.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#005587]" />
-                  {isVi ? 'Đọc & Viết' : 'R&W'}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E]" />
-                  {isVi ? 'Nghe' : 'Listening'}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#B45309]" />
-                  {isVi ? 'Nói' : 'Speaking'}
-                </span>
-              </div>
-            </div>
-
-            {summary.timeline.length > 0 ? (
-              <FlyersShieldTimelineChart data={summary.timeline} isVi={isVi} />
-            ) : (
-              <div className="h-64 flex flex-col items-center justify-center text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/60 p-6">
-                <p className="text-sm font-semibold text-slate-700">
-                  {isVi ? 'Chưa có dữ liệu lịch sử khiên' : 'No Shield History Yet'}
-                </p>
-                <p className="text-xs text-slate-500 mt-1 max-w-xs">
-                  {isVi
-                    ? 'Khi bài kiểm tra Flyers đầu tiên được chấm điểm, biểu đồ tiến bộ sẽ hiển thị trực tiếp tại đây.'
-                    : 'As soon as the first Flyers test score or live shield is recorded, the progression timeline will appear here.'}
-                </p>
-              </div>
+          {/* Color-Themed Activity Tables per Skill (Matching IELTS) */}
+          <div className="space-y-8">
+            {FLYERS_PAPER_ORDER.map((paperKey) =>
+              renderPaperActivityTable(paperKey, summary.mergedActivities[paperKey], 5)
             )}
           </div>
+        </>
+      )}
 
-          {/* Interactive Flyers Shield Calculator (Hidden in Parent View) */}
-          {!isParentMode && (
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 print:hidden">
-              <FlyersShieldCalculator isVi={isVi} />
-            </div>
-          )}
-        </section>
+      {/* INDIVIDUAL SKILL TABS */}
+      {(activeTab === 'readingWriting' ||
+        activeTab === 'listening' ||
+        activeTab === 'speaking') && (
+        <div className="space-y-6">
+          {/* Interactive Skill Shield Card */}
+          {(() => {
+            const meta = FLYERS_PAPER_META[activeTab];
+            const theme = PAPER_THEME[activeTab];
+            const resolved = summary[activeTab];
+            const isSaving = savingPaper === activeTab;
+            return (
+              <section
+                className={`rounded-3xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 ${theme.cardBg}`}
+              >
+                <div className="flex items-center gap-4">
+                  <div
+                    className={`w-14 h-14 rounded-2xl bg-gradient-to-b flex items-center justify-center shrink-0 ${theme.squircleBg}`}
+                  >
+                    <SkillArtwork paper={activeTab} />
+                  </div>
+                  <div>
+                    <h2 className={`text-xl font-black uppercase tracking-tight ${theme.titleColor}`}>
+                      {isVi ? meta.labelVi : meta.labelEn}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                      {resolved.shields > 0
+                        ? getPaperDescriptor(activeTab, resolved.shields, isVi)
+                        : isVi
+                        ? meta.partsSummaryVi
+                        : meta.partsSummaryEn}
+                    </p>
+                  </div>
+                </div>
 
-        {/* Section 3B: Accumulated EraDollars Physical Money Vault */}
-        {targetUserId && (
-          <PhysicalMoneyVaultCard
-            userId={targetUserId}
-            isParentMode={isParentMode}
-            isAdmin={canAdminEdit}
-            isVi={isVi}
-          />
-        )}
+                <div className="flex flex-wrap items-center gap-4 shrink-0">
+                  <CambridgeShieldRow
+                    count={resolved.shields}
+                    size={38}
+                    interactive={canAdminEdit}
+                    disabled={isSaving}
+                    label={isVi ? meta.labelVi : meta.labelEn}
+                    onSelect={(nextVal) => handleLiveShieldSelect(activeTab, nextVal)}
+                  />
+                  <div className="flex items-center gap-2">
+                    <span className={`text-2xl font-black font-mono tabular-nums ${theme.scoreColor}`}>
+                      {resolved.shields}/5
+                    </span>
+                    {canAdminEdit && resolved.mode === 'manual' && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleResetPaperToAuto(activeTab)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Auto</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
-        {/* Section 4: 3-Paper Practice & Exam History Ledger */}
-        <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          <div className="px-6 py-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                {isVi ? 'Lịch Sử Bài Thi & Nhận Xét Flyers' : 'Flyers Practice & Exam History'}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {isVi
-                  ? 'Nhấn vào từng bài kiểm tra để xem điểm chi tiết và nhận xét của giáo viên.'
-                  : 'Select any test record to inspect raw marks, shields earned, and teacher feedback.'}
-              </p>
-            </div>
+          {renderPaperActivityTable(activeTab, summary.mergedActivities[activeTab])}
+        </div>
+      )}
 
-            <div className="flex flex-wrap items-center gap-2 print:hidden">
+      {/* HISTORY TAB */}
+      {activeTab === 'history' && (
+        <section className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              {isVi ? 'Tất cả bài kiểm tra Flyers' : 'All Flyers Tests'}
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder={isVi ? 'Tìm tên bài thi...' : 'Search tests...'}
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#005587] w-44 sm:w-52"
+                  placeholder={isVi ? 'Tìm bài thi...' : 'Search tests...'}
+                  className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7] w-44 sm:w-56"
                 />
               </div>
-              {canAdminEdit && (
-                <button
-                  type="button"
-                  onClick={() => setIsAddEntryOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isVi ? 'Ghi điểm mới' : 'Add Entry'}</span>
-                </button>
-              )}
+              <select
+                value={historyPaperFilter}
+                onChange={(e) => setHistoryPaperFilter(e.target.value as 'all' | FlyersPaperKey)}
+                className="bg-white border border-slate-200 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 text-slate-700 outline-none focus:border-[#1E4DB7]"
+              >
+                <option value="all">{isVi ? 'Tất cả kỹ năng' : 'All Papers'}</option>
+                {FLYERS_PAPER_ORDER.map((k) => (
+                  <option key={k} value={k}>
+                    {isVi ? FLYERS_PAPER_META[k].labelVi : FLYERS_PAPER_META[k].labelEn}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Paper Filter Tabs */}
-          <div className="px-6 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center gap-2 overflow-x-auto print:hidden">
-            {[
-              { id: 'all' as const, label: isVi ? 'Tất cả kỹ năng' : 'All Papers' },
-              ...FLYERS_PAPER_ORDER.map((k) => ({
-                id: k,
-                label: isVi ? FLYERS_PAPER_META[k].labelVi : FLYERS_PAPER_META[k].labelEn,
-              })),
-            ].map((tab) => {
-              const active = activePaperFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActivePaperFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                    active
-                      ? 'bg-[#005587] text-white border-[#005587]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Ledger Table / Rows */}
-          {filteredEntries.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <p className="text-sm font-semibold text-slate-700">
-                {isVi ? 'Chưa có bài kiểm tra nào trong mục này' : 'No Flyers test entries yet'}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                {canAdminEdit
-                  ? isVi
-                    ? 'Nhấn "Thêm điểm kiểm tra" để ghi nhận kết quả mới và tự động cập nhật khiên.'
-                    : 'Click "Add Entry" to log a Flyers practice score and update shields automatically.'
-                  : isVi
-                  ? 'Các bài kiểm tra hoàn thành sẽ tự động hiển thị tại đây.'
-                  : 'Completed Cambridge Flyers practice tests will appear here automatically.'}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider bg-slate-50/40">
-                    <th className="py-3 px-6">{isVi ? 'Bài kiểm tra' : 'Assessment'}</th>
-                    <th className="py-3 px-4">{isVi ? 'Kỹ năng' : 'Paper'}</th>
-                    <th className="py-3 px-4">{isVi ? 'Điểm thô' : 'Marks'}</th>
-                    <th className="py-3 px-4">{isVi ? 'Khiên' : 'Shields'}</th>
-                    <th className="py-3 px-4">{isVi ? 'Ngày' : 'Date'}</th>
-                    <th className="py-3 px-6 text-right print:hidden">
-                      {isVi ? 'Chi tiết' : 'Details'}
-                    </th>
+          <div className="overflow-x-auto max-h-[520px]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="px-5 sm:px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    {isVi ? 'Bài kiểm tra' : 'Test Name'}
+                  </th>
+                  <th className="px-4 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    {isVi ? 'Kỹ năng' : 'Paper'}
+                  </th>
+                  <th className="px-4 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden sm:table-cell">
+                    {isVi ? 'Điểm' : 'Marks'}
+                  </th>
+                  <th className="px-4 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    {isVi ? 'Khiên' : 'Shields'}
+                  </th>
+                  <th className="px-5 sm:px-6 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
+                    {isVi ? 'Ngày' : 'Date'}
+                  </th>
+                  {canAdminEdit && <th className="px-4 py-3.5 w-12 print:hidden" />}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={canAdminEdit ? 6 : 5} className="px-6 py-12 text-center text-sm text-slate-400">
+                      {isVi ? 'Không tìm thấy bài kiểm tra nào.' : 'No test records found.'}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredEntries.map((entry) => {
+                ) : (
+                  filteredEntries.map((entry) => {
                     const meta = FLYERS_PAPER_META[entry.paper];
+                    const theme = PAPER_THEME[entry.paper];
                     return (
                       <tr
                         key={entry.id}
                         onClick={() => setSelectedEntry(entry)}
-                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                        className="hover:bg-slate-50 transition-colors cursor-pointer bg-white"
                       >
-                        <td className="py-3.5 px-6">
-                          <div className="font-semibold text-slate-900">{entry.name}</div>
-                          <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
-                            <span>
-                              {entry.source === 'submission'
-                                ? isVi
-                                  ? 'Bài thi trực tuyến'
-                                  : 'Online submission'
-                                : isVi
-                                ? 'Giáo viên ghi nhận'
-                                : 'Teacher graded'}
-                            </span>
-                            {entry.time && (
-                              <>
-                                <span>·</span>
-                                <span className="font-mono tabular-nums">{entry.time}</span>
-                              </>
-                            )}
-                          </div>
+                        <td className="px-5 sm:px-6 py-4 text-xs sm:text-sm font-bold text-slate-900">
+                          {entry.name}
                         </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                            {paperIcons[entry.paper]}
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${theme.badgeBg}`}>
                             {isVi ? meta.labelVi : meta.labelEn}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-4 text-xs sm:text-sm font-mono font-bold text-slate-700 tabular-nums hidden sm:table-cell whitespace-nowrap">
                           {entry.rawScore} / {entry.maxScore}
                         </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
-                            <CambridgeShieldRow
-                              count={entry.shields}
-                              size={18}
-                              label={isVi ? meta.labelVi : meta.labelEn}
-                            />
+                            <CambridgeShieldRow count={entry.shields} size={18} />
                             <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">
                               {entry.shields}/5
                             </span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                        <td className="px-5 sm:px-6 py-4 text-right text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">
                           {entry.date}
                         </td>
-                        <td
-                          className="py-3.5 px-6 text-right whitespace-nowrap print:hidden"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            {entry.link && (
-                              <a
-                                href={entry.link}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={isVi ? 'Mở bài làm' : 'Open paper link'}
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-[#005587] hover:bg-slate-100 transition-colors"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEntry(entry)}
-                              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                            >
-                              {isVi ? 'Xem' : 'View'}
-                            </button>
-                            {canAdminEdit && entry.source !== 'submission' && (
+                        {canAdminEdit && (
+                          <td
+                            className="px-4 py-4 text-right print:hidden"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {entry.source !== 'submission' && (
                               <button
                                 type="button"
                                 onClick={() => handleDeleteEntry(entry)}
-                                title={isVi ? 'Xóa bài thi' : 'Delete entry'}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                className="text-slate-400 hover:text-red-600 p-1.5 rounded-full hover:bg-red-50 transition-colors cursor-pointer"
+                                title="Delete"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             )}
-                          </div>
-                        </td>
+                          </td>
+                        )}
                       </tr>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </section>
-      </main>
+      )}
+
+      {/* CALCULATOR TAB */}
+      {activeTab === 'calculator' && !isParentMode && (
+        <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 max-w-2xl">
+          <FlyersShieldCalculator isVi={isVi} />
+        </section>
+      )}
 
       {/* Modal 1: Teacher Add Test Score Entry */}
       {isAddEntryOpen && canAdminEdit && (
@@ -1618,20 +1682,12 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
           aria-modal="true"
           aria-labelledby="add-flyers-entry-title"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 my-8 space-y-5 shadow-xl">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 my-8 space-y-5 shadow-xl">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2
-                  id="add-flyers-entry-title"
-                  className="text-lg font-bold text-slate-900"
-                >
+                <h2 id="add-flyers-entry-title" className="text-lg font-bold text-slate-900">
                   {isVi ? 'Ghi nhận điểm kiểm tra Flyers' : 'Log Cambridge Flyers Test Score'}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {isVi
-                    ? 'Số khiên Cambridge được tự động quy đổi từ điểm thô và đồng bộ trực tiếp.'
-                    : 'Shields are calculated automatically from raw marks and synced live.'}
-                </p>
               </div>
               <button
                 type="button"
@@ -1644,7 +1700,6 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
             </div>
 
             <form onSubmit={handleAddTestEntry} className="space-y-4">
-              {/* Paper Selector */}
               <div className="grid grid-cols-3 gap-2">
                 {FLYERS_PAPER_ORDER.map((key) => {
                   const m = FLYERS_PAPER_META[key];
@@ -1654,9 +1709,9 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       key={key}
                       type="button"
                       onClick={() => setEntryPaper(key)}
-                      className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[#005587] text-white border-[#005587]'
+                          ? 'bg-[#1E4DB7] text-white border-[#1E4DB7]'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
@@ -1677,7 +1732,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                     value={entryName}
                     onChange={(e) => setEntryName(e.target.value)}
                     placeholder="e.g., Flyers Test 3 - Reading & Writing"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -1689,7 +1744,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       type="date"
                       value={entryDate}
                       onChange={(e) => setEntryDate(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                      className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                     />
                   </div>
                   <div>
@@ -1701,14 +1756,13 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       value={entryTime}
                       onChange={(e) => setEntryTime(e.target.value)}
                       placeholder="35 mins"
-                      className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                      className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Embedded Live Shield Calculator */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                 <FlyersShieldCalculator
                   initialPaper={entryPaper}
                   hideTabs
@@ -1733,7 +1787,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   value={entryLink}
                   onChange={(e) => setEntryLink(e.target.value)}
                   placeholder="https://..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
 
@@ -1750,7 +1804,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       ? 'Ghi chú điểm mạnh và kỹ năng cần luyện thêm...'
                       : 'Strengths and next steps for this paper...'
                   }
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
 
@@ -1759,7 +1813,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   type="checkbox"
                   checked={syncAutoOnSave}
                   onChange={(e) => setSyncAutoOnSave(e.target.checked)}
-                  className="rounded border-slate-300 text-[#005587] focus:ring-[#005587]"
+                  className="rounded border-slate-300 text-[#1E4DB7] focus:ring-[#1E4DB7]"
                 />
                 <span>
                   {isVi
@@ -1772,14 +1826,14 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                 <button
                   type="button"
                   onClick={() => setIsAddEntryOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   {isVi ? 'Hủy' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={savingEntry}
-                  className="px-4 py-2 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-[#1E4DB7] hover:bg-blue-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {savingEntry
                     ? isVi
@@ -1804,20 +1858,18 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
           onClick={() => setSelectedEntry(null)}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl"
+            className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-[#005587]">
+                <p className="text-xs font-bold text-[#1E4DB7]">
                   {isVi
                     ? FLYERS_PAPER_META[selectedEntry.paper].labelVi
                     : FLYERS_PAPER_META[selectedEntry.paper].labelEn}{' '}
                   · {selectedEntry.date}
                 </p>
-                <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-                  {selectedEntry.name}
-                </h3>
+                <h3 className="text-lg font-bold text-slate-900 mt-0.5">{selectedEntry.name}</h3>
               </div>
               <button
                 type="button"
@@ -1829,23 +1881,23 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="text-xs text-slate-500">{isVi ? 'Điểm đạt được' : 'Raw Marks'}</div>
-                <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                <div className="text-2xl font-black font-mono text-slate-900 tabular-nums">
                   {selectedEntry.rawScore} / {selectedEntry.maxScore}
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <CambridgeShieldRow count={selectedEntry.shields} size={30} />
-                <span className="text-xs font-mono font-bold text-[#005587] tabular-nums">
-                  {selectedEntry.shields} / 5 {isVi ? 'khiên Cambridge' : 'Cambridge shields'}
+                <span className="text-xs font-mono font-bold text-[#1E4DB7] tabular-nums">
+                  {selectedEntry.shields} / 5 {isVi ? 'khiên' : 'shields'}
                 </span>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-700">
+              <div className="text-xs font-bold text-slate-700">
                 {isVi ? 'Nhận xét chi tiết' : 'Feedback'}
               </div>
               <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap">
@@ -1860,7 +1912,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   href={selectedEntry.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#005587] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E4DB7] hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>{isVi ? 'Mở tệp bài làm' : 'Open Attached Paper'}</span>
@@ -1871,7 +1923,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
               <button
                 type="button"
                 onClick={() => setSelectedEntry(null)}
-                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
               >
                 {isVi ? 'Đóng' : 'Close'}
               </button>
@@ -1887,7 +1939,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
                 {isVi ? 'Chỉnh sửa hồ sơ Flyers' : 'Edit Flyers Profile'}
@@ -1910,7 +1962,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   type="text"
                   value={profileDraft.name}
                   onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
               <div>
@@ -1921,7 +1973,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   type="text"
                   value={profileDraft.nickname}
                   onChange={(e) => setProfileDraft((p) => ({ ...p, nickname: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
               <div>
@@ -1933,7 +1985,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   value={profileDraft.motto}
                   onChange={(e) => setProfileDraft((p) => ({ ...p, motto: e.target.value }))}
                   placeholder="Aiming for 15/15 Flyers Shields!"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
               <div>
@@ -1945,7 +1997,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                   value={profileDraft.photoURL}
                   onChange={(e) => setProfileDraft((p) => ({ ...p, photoURL: e.target.value }))}
                   placeholder="https://..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                 />
               </div>
 
@@ -1961,7 +2013,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       onChange={(e) =>
                         setProfileDraft((p) => ({ ...p, username: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                     />
                   </div>
                   <div>
@@ -1974,7 +2026,7 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                       onChange={(e) =>
                         setProfileDraft((p) => ({ ...p, password: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#005587]"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
                     />
                   </div>
                 </div>
@@ -1984,14 +2036,14 @@ export function Dashboard({ isShared = false, isParentView = false }: FlyersDash
                 <button
                   type="button"
                   onClick={() => setIsEditProfileOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   {isVi ? 'Hủy' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="px-4 py-2 rounded-lg bg-[#005587] hover:bg-[#00446C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-[#1E4DB7] hover:bg-blue-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
                   {savingProfile ? 'Saving...' : isVi ? 'Lưu thay đổi' : 'Save Changes'}
                 </button>

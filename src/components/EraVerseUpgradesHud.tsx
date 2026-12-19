@@ -113,7 +113,13 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
   useEffect(() => {
     const draw = () => {
       if (document.hidden) return;
-      if (!expanded && typeof window !== 'undefined' && window.innerWidth < 768) return;
+      if (
+        !expanded &&
+        typeof window !== 'undefined' &&
+        (window.innerWidth < 768 || window.innerHeight <= 500)
+      ) {
+        return;
+      }
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -271,13 +277,14 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
       }
     };
     draw();
-    const intervalId = window.setInterval(draw, 240);
+    const redrawMs = typeof window !== 'undefined' && window.innerWidth < 1024 ? 360 : 240;
+    const intervalId = window.setInterval(draw, redrawMs);
     return () => window.clearInterval(intervalId);
   }, [expanded, livePeers, trackedTargetId, playerPosRef]);
 
   if (!expanded) {
     return (
-      <div className="hidden md:flex flex-col bg-slate-950/92 border border-white/15 rounded-2xl p-2 shadow-2xl pointer-events-auto w-[176px]">
+      <div className="hidden md:flex eraverse-landscape-hide flex-col bg-slate-950/92 border border-white/15 rounded-2xl p-2 shadow-2xl pointer-events-auto w-[176px]">
         <div className="flex items-center justify-between px-1 pb-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
             <Compass className="w-3.5 h-3.5 text-sky-400" />
@@ -307,8 +314,8 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-3 sm:p-6 pointer-events-auto">
-      <div className="bg-slate-950 border border-white/15 rounded-3xl w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl text-white">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-2.5 sm:p-6 eraverse-safe-top eraverse-safe-bottom eraverse-safe-x pointer-events-auto">
+      <div className="bg-slate-950 border border-white/15 rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[92dvh] overflow-y-auto shadow-2xl text-white">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <Map className="w-5 h-5 text-sky-400" />

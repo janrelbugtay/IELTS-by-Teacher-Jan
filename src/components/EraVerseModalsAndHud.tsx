@@ -98,7 +98,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
       {!hideScoreboard && (inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
-        <div className="absolute top-14 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(95vw,29rem)]">
+        <div className="eraverse-landscape-scoreboard absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.75rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(94vw,29rem)]">
           {inSportsZone === 'football' ? (
             <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2 sm:gap-3">
@@ -138,8 +138,9 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
-                    Hold [F] Shoot/Curve • [Q] Pass/Call Messi • [G] Lob
+                  <div className="eraverse-landscape-hide text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
+                    <span className="hidden sm:inline">Hold [F] Shoot/Curve • [Q] Pass/Call Messi • [G] Lob</span>
+                    <span className="sm:hidden">Hold SHOOT • PASS • LOB</span>
                   </div>
                 </div>
                 <div className="text-center shrink-0 min-w-[54px]">
@@ -217,8 +218,9 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
-                  Click Court to Hit &amp; Aim • [G] Swing • WASD Move
+                <div className="eraverse-landscape-hide text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
+                  <span className="hidden sm:inline">Click Court to Hit &amp; Aim • [G] Swing • WASD Move</span>
+                  <span className="sm:hidden">Tap Court to Hit &amp; Aim • SWING</span>
                 </div>
               </div>
               <div className="text-center shrink-0 min-w-[50px]">
@@ -245,7 +247,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
       )}
 
       {/* Right-Side Action Buttons Cluster (Emotes, Jump, Crouch, Kick, Swing + Desktop Zoom) */}
-      <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-5 mb-[env(safe-area-inset-bottom)] z-20 flex flex-col items-end gap-1.5 sm:gap-2.5 pointer-events-auto">
+      <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] sm:bottom-6 sm:right-5 z-20 flex flex-col items-end gap-1.5 sm:gap-2.5 pointer-events-auto">
         {/* Compact Emote Controls Bar (2x2 compact grid on mobile so it never crosses into joystick/prompts) */}
         {onTriggerEmote && (
           <div className="flex flex-col items-end gap-1.5">
@@ -299,7 +301,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
         )}
 
         {/* Camera Zoom Slider on Tablet/Desktop (Mobile uses 2-finger pinch or Settings Zoom) */}
-        <div className="hidden sm:flex bg-slate-950/90 border border-amber-500/40 rounded-2xl px-3 py-2 items-center gap-2.5 shadow-xl">
+        <div className="hidden sm:flex eraverse-landscape-hide bg-slate-950/90 border border-amber-500/40 rounded-2xl px-3 py-2 items-center gap-2.5 shadow-xl">
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Zoom</span>
           <input
             type="range"
@@ -351,7 +353,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 ? 'Tap for Crisp Shot • Hold to Charge Curving Power Shot (Key: F)'
                 : 'Kick Football / Power Shot (Key: F)'
             }
-            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
+            className={`eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
               footballShotPower > 0
                 ? 'bg-amber-500 border-white text-slate-950 ring-4 ring-amber-400/50 scale-110'
                 : inSportsZone === 'football'
@@ -383,7 +385,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                   ? 'Call for Through-Ball from Messi GOAT (Key: Q)'
                   : 'Pass to Messi GOAT for 1-2 Play (Key: Q)'
               }
-              className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-sky-950/95 border-2 border-sky-400 text-sky-300 ring-2 sm:ring-4 ring-sky-400/35 hover:border-sky-200 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+              className="eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-sky-950/95 border-2 border-sky-400 text-sky-300 ring-2 sm:ring-4 ring-sky-400/35 hover:border-sky-200 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
             >
               <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
                 <path d="M4 12a1 1 0 0 1 1-1h11.59l-3.3-3.29a1 1 0 1 1 1.42-1.42l5 5a1 1 0 0 1 0 1.42l-5 5a1 1 0 1 1-1.42-1.42L16.59 13H5a1 1 0 0 1-1-1Z" />
@@ -397,7 +399,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               type="button"
               onClick={onJump}
               title="Jump / Header (Key: Space)"
-              className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+              className="eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#2a1505]/92 border-2 border-amber-500/85 hover:border-amber-300 text-amber-400 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
             >
               <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
                 <path d="M12 2a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 2Zm-4.5 6.2 3.2-1.2h2.8l3.5 2.2c.6.4.8 1.2.4 1.8-.4.6-1.2.8-1.8.4l-2.1-1.3-.6 3.4 3.4 3.2c.6.5.6 1.4.1 2-.5.6-1.4.6-2 .1l-3.2-3-2 4.2c-.3.7-1.1 1-1.8.7-.7-.3-1-1.1-.7-1.8l2.5-5.3.4-2.8-1.4.5c-.7.3-1.5-.1-1.7-.8-.3-.7.1-1.5.8-1.7Z" />
@@ -415,7 +417,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 ? 'Chip / Lob Pass Over Goalkeeper (Key: G)'
                 : 'Swing Tennis Racket / Power Return (Key: G)'
             }
-            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
+            className={`eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
               inSportsZone === 'tennis' || inSportsZone === 'pickleball' || inSportsZone === 'football'
                 ? 'bg-emerald-950/95 border-emerald-400 text-emerald-300 ring-2 sm:ring-4 ring-emerald-400/40 scale-105'
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
@@ -434,7 +436,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             type="button"
             onClick={onToggleCrouch}
             title="Crouch / Slide Posture (Key: C)"
-            className={`w-11 h-11 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
+            className={`eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
               isCrouching
                 ? 'bg-amber-500 text-slate-950 border-white ring-2 sm:ring-4 ring-amber-400/40'
                 : 'bg-[#2a1505]/92 border-amber-500/85 hover:border-amber-300 text-amber-400'
@@ -492,8 +494,8 @@ export const ProximityEnglishChat: React.FC<ProximityEnglishChatProps> = ({
   const isTeacher = nearbyPartner?.cohort.includes('TEACHER') || nearbyPartner?.name.toLowerCase().includes('jan');
 
   return (
-    <div className="absolute top-14 sm:top-20 left-2 sm:left-4 z-30 w-[calc(100vw-1rem)] sm:w-full max-w-md pointer-events-auto">
-      <div className="bg-slate-950/95 border border-sky-400/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden text-white max-h-[calc(100dvh-13.5rem)] sm:max-h-[75vh] flex flex-col">
+    <div className="eraverse-landscape-panel absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.75rem+env(safe-area-inset-top,0px))] left-[max(0.5rem,env(safe-area-inset-left,0px))] sm:left-4 z-30 w-[calc(100vw-1rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:w-full max-w-md pointer-events-auto">
+      <div className="bg-slate-950/95 border border-sky-400/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden text-white max-h-[calc(100dvh-13rem)] sm:max-h-[75dvh] flex flex-col">
         {/* Header */}
         <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 px-4 py-3 border-b border-white/15 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">

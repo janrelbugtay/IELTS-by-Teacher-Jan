@@ -2118,6 +2118,35 @@ function buildNaturalLocomotionClips(
     setD('LeftForeArm', -0.66 + bounce * 0.02, 0.14, 0);
   });
 
+  // 14. SIT: Upright, symmetric, skirt-safe relaxed seated posture with gentle living breathing & subtle head glance
+  const sitSpineFix = id === 'mike' ? 0.30 : id === 'annie' ? 0.06 : 0;
+  const sitUpPitch = id === 'mia' ? -1.48 : -1.58;
+  const sitKneeBend = id === 'mike' ? 1.56 : 1.72;
+  const sitArmOut = isGirl ? idleArmOut - 0.03 : idleArmOut;
+  const sitRForeIn = id === 'mia' ? 0.24 : 0.36;
+  result.sit = buildPeriodicClip(`${id}_natural_sit`, 3.4, 20, (t, setD, setHip) => {
+    const p = t * Math.PI * 2;
+    const breath = Math.sin(p * 2);
+    const glance = Math.sin(p);
+    setHip(0, -0.35 + breath * 0.002, -0.035);
+    setD('Hips', -0.02, 0, 0);
+    setD('Spine', 0.02 + sitSpineFix * 0.40, 0, 0);
+    setD('Spine1', 0.02 + sitSpineFix * 0.40 + breath * 0.015, glance * 0.012, 0);
+    setD('Spine2', 0.01 + sitSpineFix * 0.20 + breath * 0.012, 0, 0);
+    setD('Head', -0.02 - sitSpineFix * 0.32 - breath * 0.01, glance * 0.06, Math.cos(p) * 0.012);
+    setD('LeftUpLeg', sitUpPitch, 0.04, 0.05);
+    setD('LeftLeg', sitKneeBend, 0, 0);
+    setD('LeftFoot', -0.14, 0, 0);
+    setD('RightUpLeg', sitUpPitch, -0.04, -0.05 + miaRFootOut);
+    setD('RightLeg', sitKneeBend, 0, 0);
+    setD('RightFoot', -0.14, 0, 0);
+    if (mikeLShoulderFix !== 0) setD('LeftShoulder', 0, 0, mikeLShoulderFix);
+    setD('LeftArm', -0.34 + mikeLArmFixX, 0, sitArmOut);
+    setD('LeftForeArm', -0.78 - breath * 0.015, 0, -0.36);
+    setD('RightArm', -0.34, 0, -sitArmOut);
+    setD('RightForeArm', -0.78 - breath * 0.015, 0, sitRForeIn);
+  });
+
   return result;
 }
 
@@ -2260,12 +2289,6 @@ async function loadBaseGlbTemplate(id: BaseGlbModelId): Promise<CachedGlbTemplat
       const annieDance = pickClip(donor.animations, ['dance_03']);
       if (annieDance) {
         tpl.retargetedClips.dance = retargetClipWorldSpace(annieDance, donor.scene, tpl.scene, 'mike_natural_dance');
-      }
-    } else if (id === 'annie' && donor && !tpl.retargetedClips.sit) {
-      const mikeSit = pickClip(donor.animations, ['sit']);
-      if (mikeSit) {
-        const fullRetargetSit = retargetClipWorldSpace(mikeSit, donor.scene, tpl.scene, 'annie_retargeted_sit_full');
-        tpl.retargetedClips.sit = createPoseFromFrameZero(fullRetargetSit, 'annie_calm_sit');
       }
     }
   } catch (retargetErr) {
@@ -2674,8 +2697,6 @@ function attachBoneAccessories(
 // ============================================================================
 // 6. NATURAL ANIMATION CONTROLLER (ZERO STRETCHING, UPRIGHT WALK, CLEAN SIT)
 // ============================================================================
-const _breathEuler = new THREE.Euler();
-const _breathQuat = new THREE.Quaternion();
 
 export function createCustomizedGlbAvatar(
   opts: GlbAvatarInputOpts,
@@ -2699,12 +2720,7 @@ export function createCustomizedGlbAvatar(
   const actions: Partial<Record<GlbAnimState, THREE.AnimationAction>> = {};
   const ownedMaterials: THREE.Material[] = [];
 
-  let breathTime = (hashString(style.key) % 100) * 0.06;
   let rightHandBone: THREE.Object3D | null = null;
-  let breathBones: {
-    spine1: THREE.Object3D | null;
-    head: THREE.Object3D | null;
-  } | null = null;
 
   const playState = (nextState: GlbAnimState, forceRestart = false, moveSpeed?: number) => {
     const computeTimeScale = (state: GlbAnimState, speed?: number) => {
@@ -2721,6 +2737,7 @@ export function createCustomizedGlbAvatar(
       if (state === 'fish_reel') return 1.15;
       if (state === 'swing') return 1.12;
       if (
+        state === 'sit' ||
         state === 'wave' ||
         state === 'cheer' ||
         state === 'crouch' ||
@@ -2840,16 +2857,11 @@ export function createCustomizedGlbAvatar(
       const accMats = attachBoneAccessories(container, cloned, tpl, style, finalHeight);
       ownedMaterials.push(...accMats);
 
-      let spine1: THREE.Object3D | null = null;
-      let head: THREE.Object3D | null = null;
       let rHand: THREE.Object3D | null = null;
       cloned.traverse((obj) => {
         const n = obj.name.toLowerCase();
-        if (!spine1 && (n === 'mixamorigspine1' || n.endsWith(':spine1') || n === 'spine1')) spine1 = obj;
-        if (!head && (n === 'mixamorighead' || n.endsWith(':head') || n === 'head')) head = obj;
         if (!rHand && (n === 'mixamorigrighthand' || n.endsWith(':righthand') || n === 'righthand')) rHand = obj;
       });
-      breathBones = { spine1, head };
       rightHandBone = rHand;
 
       const clips = tpl.animations;
@@ -2858,6 +2870,7 @@ export function createCustomizedGlbAvatar(
         const naturalIdle = tpl.retargetedClips.idle ? mixer.clipAction(tpl.retargetedClips.idle) : null;
         const naturalWalk = tpl.retargetedClips.walk ? mixer.clipAction(tpl.retargetedClips.walk) : null;
         const naturalRun = tpl.retargetedClips.run ? mixer.clipAction(tpl.retargetedClips.run) : null;
+        const naturalSit = tpl.retargetedClips.sit ? mixer.clipAction(tpl.retargetedClips.sit) : null;
         const naturalWave = tpl.retargetedClips.wave ? mixer.clipAction(tpl.retargetedClips.wave) : null;
         const naturalCheer = tpl.retargetedClips.cheer ? mixer.clipAction(tpl.retargetedClips.cheer) : null;
         const naturalKick = tpl.retargetedClips.kick ? mixer.clipAction(tpl.retargetedClips.kick) : null;
@@ -2877,7 +2890,7 @@ export function createCustomizedGlbAvatar(
           actions.idle = naturalIdle || mixer.clipAction(createPoseFromFrameZero(agreeClip, 'mia_calm_idle'));
           actions.walk = naturalWalk || mixer.clipAction(pickClip(clips, ['walk'])!);
           actions.run = naturalRun || mixer.clipAction(pickClip(clips, ['run', 'walk'])!);
-          actions.sit = mixer.clipAction(createPoseFromFrameZero(sitClip, 'mia_calm_sit'));
+          actions.sit = naturalSit || mixer.clipAction(createPoseFromFrameZero(sitClip, 'mia_calm_sit'));
           actions.wave = naturalWave || mixer.clipAction(pickClip(clips, ['greet', 'heart_pose'])!);
           actions.dance = mixer.clipAction(pickClip(clips, ['dance_03', 'dance_01'])!);
           actions.cheer = naturalCheer || mixer.clipAction(pickClip(clips, ['heart_pose', 'dance_03'])!);
@@ -2898,7 +2911,7 @@ export function createCustomizedGlbAvatar(
           actions.idle = naturalIdle || mixer.clipAction(createPoseFromFrameZero(calmBaseClip, 'mike_calm_idle'));
           actions.walk = naturalWalk || mixer.clipAction(pickClip(clips, ['run'])!);
           actions.run = naturalRun || mixer.clipAction(pickClip(clips, ['run'])!);
-          actions.sit = mixer.clipAction(createPoseFromFrameZero(sitClip, 'mike_calm_sit'));
+          actions.sit = naturalSit || mixer.clipAction(createPoseFromFrameZero(sitClip, 'mike_calm_sit'));
           actions.wave = naturalWave || mixer.clipAction(clapClip);
           actions.dance = mixer.clipAction(tpl.retargetedClips.dance || clapClip);
           actions.cheer = naturalCheer || mixer.clipAction(clapClip);
@@ -2918,7 +2931,7 @@ export function createCustomizedGlbAvatar(
           actions.idle = naturalIdle || annieFallbackIdle;
           actions.walk = naturalWalk || mixer.clipAction(pickClip(clips, ['walk'])!);
           actions.run = naturalRun || mixer.clipAction(pickClip(clips, ['run', 'walk'])!);
-          actions.sit = tpl.retargetedClips.sit ? mixer.clipAction(tpl.retargetedClips.sit) : actions.idle;
+          actions.sit = naturalSit || actions.idle;
           actions.wave = naturalWave || mixer.clipAction(pickClip(clips, ['greet', 'walk'])!);
           actions.dance = mixer.clipAction(pickClip(clips, ['dance_03', 'greet'])!);
           actions.cheer = naturalCheer || mixer.clipAction(pickClip(clips, ['laugh', 'greet'])!);
@@ -2951,27 +2964,8 @@ export function createCustomizedGlbAvatar(
     getRightHandBone: () => rightHandBone,
     update: (dt: number) => {
       const clampedDt = Math.min(dt, 0.10);
-      breathTime += clampedDt;
       if (mixer) {
         mixer.update(clampedDt);
-      }
-
-      // Subtle living breathing & head look-around on static seated poses (idle already has full-body breathing!)
-      if (mixer && activeAction && activeState === 'sit' && breathBones) {
-        if (breathBones.spine1) {
-          _breathEuler.set(Math.sin(breathTime * 1.85) * 0.018, 0, Math.sin(breathTime * 0.85) * 0.009);
-          _breathQuat.setFromEuler(_breathEuler);
-          breathBones.spine1.quaternion.multiply(_breathQuat);
-        }
-        if (breathBones.head) {
-          _breathEuler.set(
-            Math.sin(breathTime * 1.15) * 0.016,
-            Math.sin(breathTime * 0.62) * 0.075,
-            Math.cos(breathTime * 0.88) * 0.015
-          );
-          _breathQuat.setFromEuler(_breathEuler);
-          breathBones.head.quaternion.multiply(_breathQuat);
-        }
       }
     },
     dispose: () => {

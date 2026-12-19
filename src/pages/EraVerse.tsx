@@ -234,6 +234,19 @@ import {
 } from '../utils/eraverseTownShops3D';
 import { EraVerseMegaStadiumModal } from '../components/EraVerseMegaStadiumModal';
 import { sanitizeEquippedGearByOwnership } from '../data/eraShopCatalog';
+import {
+  computeResponsiveCameraFov,
+  detectDeviceGpuProfile,
+  isPhoneViewport,
+  LiveFpsGovernor,
+  loadSavedGraphicsMode,
+  PERF_TIERS,
+  resolvePixelRatioForTier,
+  resolveTierForMode,
+  saveGraphicsMode,
+  type GraphicsQualityMode,
+  type PerfTierConfig
+} from '../utils/eraverseMobilePerf';
 
 const isVocabHuntShop = (id: string) => isEraTownShopBuilding(id) && id !== 'reading';
 
@@ -701,7 +714,7 @@ const soundEngine = new EraSoundEngine();
 // TYPES & VIBRANT ARCHITECTURAL BUILDINGS
 // ============================================================================
 
-type GraphicsQuality = 'high' | 'medium' | 'low';
+type GraphicsQuality = GraphicsQualityMode;
 
 interface BuildingZone {
   id: string;
@@ -2136,10 +2149,11 @@ export function EraVerse() {
 
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => {
     if (typeof window === 'undefined') return 'high';
-    const isMobile =
-      window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
-    return isMobile ? 'low' : 'high';
+    return loadSavedGraphicsMode(isPhoneViewport());
   });
+  const [activePerfTierLabel, setActivePerfTierLabel] = useState<string>(() =>
+    typeof window !== 'undefined' && isPhoneViewport() ? 'Auto' : 'Ultra'
+  );
   const [audioEnabled, setAudioEnabled] = useState<boolean>(true);
   const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
@@ -3920,50 +3934,51 @@ export function EraVerse() {
     const container = canvasMountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = (() => {
-      try {
-        const probeCanvas = document.createElement('canvas');
-        const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch (_e) {
-        return false;
-      }
-    })();
+    const gpuProfile = detectDeviceGpuProfile();
+    const isSoftwareGl = gpuProfile.isSoftwareGl;
+    const isMobileDevice = gpuProfile.isPhoneOrMobile;
+    const lowPerfDevice = isSoftwareGl || isMobileDevice;
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const isMobileDevice =
-      window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
-    const lowPerfDevice = isSoftwareGl || isMobileDevice;
+    let currentQuality: GraphicsQuality = loadSavedGraphicsMode(isMobileDevice);
+    const fpsGovernor = new LiveFpsGovernor(gpuProfile.initialAutoTier, 0, gpuProfile.maxAutoTier);
+    let activeTier: PerfTierConfig = resolveTierForMode(
+      currentQuality,
+      gpuProfile,
+      fpsGovernor.getTierIndex()
+    );
+    setActivePerfTierLabel(activeTier.label);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xa5dff9);
-    scene.fog = new THREE.FogExp2(0xa5dff9, lowPerfDevice ? 0.0034 : 0.0019);
+    scene.fog = new THREE.FogExp2(0xa5dff9, activeTier.fogDensity);
 
     // Preload Mia, Mike & Annie base GLB templates once so all students spawn fast & smoothly
     preloadStudentGlbTemplates();
     const createdGlbAvatars = new Set<GlbAvatarController>();
 
-    const camera = new THREE.PerspectiveCamera(55, width / height, 0.2, lowPerfDevice ? 260 : 480);
+    const initialAspect = width / Math.max(1, height);
+    const camera = new THREE.PerspectiveCamera(
+      computeResponsiveCameraFov(initialAspect, false, false),
+      initialAspect,
+      0.2,
+      activeTier.cameraFar
+    );
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !lowPerfDevice,
       powerPreference: 'high-performance'
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(lowPerfDevice ? 1 : Math.min(window.devicePixelRatio, 1.25));
+    renderer.setPixelRatio(resolvePixelRatioForTier(activeTier, isSoftwareGl, isMobileDevice));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = !lowPerfDevice;
+    renderer.toneMappingExposure = activeTier.exposure;
+    renderer.shadowMap.enabled = !isSoftwareGl && activeTier.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = !lowPerfDevice;
+    renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
 
     const onContextLost = (ev: Event) => {
       ev.preventDefault();
@@ -3984,7 +3999,6 @@ export function EraVerse() {
     pmremGenerator.dispose();
 
     const maxAnisotropy = lowPerfDevice ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    let currentQuality: GraphicsQuality = lowPerfDevice ? 'low' : 'high';
 
     // 1. Bright Stylized Campus Lighting Rig + Dynamic Sky Dome, Clouds, Petals & Soft Shadows
     const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x22c55e, 0.92);
@@ -3993,12 +4007,12 @@ export function EraVerse() {
 
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.48);
     sunLight.position.set(75, 115, 75);
-    sunLight.castShadow = !lowPerfDevice;
-    sunLight.shadow.mapSize.width = lowPerfDevice ? 512 : 1024;
-    sunLight.shadow.mapSize.height = lowPerfDevice ? 512 : 1024;
+    sunLight.castShadow = !isSoftwareGl && activeTier.shadowsEnabled;
+    sunLight.shadow.mapSize.width = activeTier.shadowMapSize;
+    sunLight.shadow.mapSize.height = activeTier.shadowMapSize;
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 260;
-    const shadowBound = 105;
+    sunLight.shadow.camera.far = isMobileDevice ? 210 : 260;
+    const shadowBound = isMobileDevice ? 82 : 105;
     sunLight.shadow.camera.left = -shadowBound;
     sunLight.shadow.camera.right = shadowBound;
     sunLight.shadow.camera.top = shadowBound;
@@ -4017,8 +4031,20 @@ export function EraVerse() {
       sunLight,
       hemiLight,
       rimLight,
-      isSoftwareGl
+      isSoftwareGl,
+      {
+        enableShadows: activeTier.shadowsEnabled,
+        shadowMapSize: activeTier.shadowMapSize,
+        fogDensityOverride: activeTier.fogDensity,
+        isMobile: isMobileDevice
+      }
     );
+    dynamicSky.setPerformanceOptions({
+      fogDensity: activeTier.fogDensity,
+      showPetals: activeTier.showPetals,
+      showSeabirds: activeTier.showSeabirds,
+      skyUpdateMod: activeTier.skyUpdateMod
+    });
     const questBeacon = createQuestBeacon3D(scene);
 
     // Spatial 3D Procedural Audio Engine
@@ -4707,6 +4733,10 @@ export function EraVerse() {
         });
       }
       scene.add(roadGroup);
+      roadGroup.updateMatrixWorld(true);
+      roadGroup.traverse((n) => {
+        n.matrixAutoUpdate = false;
+      });
 
       // For buildings with a Back Door, add a paved rear entrance walkway connecting cleanly to the rear sidewalk/promenade
       if (b.hasBackDoor) {
@@ -6711,66 +6741,92 @@ export function EraVerse() {
       { seatX: -190.35, seatZ: -13.2, rotY: -Math.PI / 2, label: 'Sky Cafe Chair #12' }
     ];
 
+    // Shared tree materials & mobile-simplified meshes (cuts hundreds of redundant GPU shader/material instances & triangles)
+    const sharedTreeCurbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78, metalness: 0.05 });
+    const sharedTreeSoilMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.95 });
+    const sharedTreeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3410, roughness: 0.88 });
+    const sharedAlpineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+    const sharedFoliageMats: Record<number, THREE.MeshStandardMaterial> = {
+      0x15803d: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.62 }),
+      0x16a34a: new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.58 }),
+      0x22c55e: new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.52 }),
+      0x4ade80: new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.48 })
+    };
+
     const createStylizedTree = (tx: number, tz: number, scale = 1, addCollider = true) => {
       const tree = new THREE.Group();
       tree.position.set(tx, 0, tz);
+      const treeCastShadow = !lowPerfDevice;
 
       if (addCollider) {
         // Landscaped circular stone planter curb & dark soil bed so campus trees sit naturally grounded
+        const curbSegs = lowPerfDevice ? 10 : 18;
         const curb = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.18 * scale, 1.26 * scale, 0.22 * scale, 18),
-          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78, metalness: 0.05 })
+          new THREE.CylinderGeometry(1.18 * scale, 1.26 * scale, 0.22 * scale, curbSegs),
+          sharedTreeCurbMat
         );
         curb.position.y = 0.11 * scale;
         curb.receiveShadow = true;
 
         const soil = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.02 * scale, 1.02 * scale, 0.25 * scale, 16),
-          new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.95 })
+          new THREE.CylinderGeometry(1.02 * scale, 1.02 * scale, 0.25 * scale, curbSegs),
+          sharedTreeSoilMat
         );
         soil.position.y = 0.12 * scale;
         tree.add(curb, soil);
 
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3410, roughness: 0.88 });
         const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.32 * scale, 0.52 * scale, 2.9 * scale, 12),
-          trunkMat
+          new THREE.CylinderGeometry(0.32 * scale, 0.52 * scale, 2.9 * scale, lowPerfDevice ? 7 : 12),
+          sharedTreeTrunkMat
         );
         trunk.position.y = 1.45 * scale;
-        trunk.castShadow = true;
+        trunk.castShadow = treeCastShadow;
         tree.add(trunk);
 
-        // Secondary organic branches supporting lush park canopy
-        [-1, 1].forEach((dir) => {
-          const branch = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11 * scale, 0.18 * scale, 1.25 * scale, 8),
-            trunkMat
-          );
-          branch.position.set(dir * 0.42 * scale, 2.45 * scale, dir * 0.12 * scale);
-          branch.rotation.z = -dir * 0.58;
-          tree.add(branch);
-        });
+        // Secondary organic branches supporting lush park canopy (desktop full detail)
+        if (!lowPerfDevice) {
+          [-1, 1].forEach((dir) => {
+            const branch = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.11 * scale, 0.18 * scale, 1.25 * scale, 8),
+              sharedTreeTrunkMat
+            );
+            branch.position.set(dir * 0.42 * scale, 2.45 * scale, dir * 0.12 * scale);
+            branch.rotation.z = -dir * 0.58;
+            tree.add(branch);
+          });
+        }
 
-        const foliageClusters = [
-          { x: 0, y: 3.55, z: 0, r: 1.85, sy: 0.86, col: 0x15803d, rough: 0.62 },
-          { x: -0.78, y: 3.25, z: 0.45, r: 1.28, sy: 0.84, col: 0x16a34a, rough: 0.58 },
-          { x: 0.82, y: 3.35, z: -0.42, r: 1.32, sy: 0.84, col: 0x16a34a, rough: 0.58 },
-          { x: 0.15, y: 4.55, z: 0.18, r: 1.38, sy: 0.88, col: 0x22c55e, rough: 0.52 },
-          { x: -0.25, y: 5.25, z: -0.15, r: 0.92, sy: 0.9, col: 0x4ade80, rough: 0.48 }
-        ];
+        const foliageClusters = lowPerfDevice
+          ? [
+              { x: 0, y: 3.65, z: 0, r: 2.0, sy: 0.88, col: 0x15803d },
+              { x: -0.68, y: 3.3, z: 0.38, r: 1.32, sy: 0.85, col: 0x16a34a },
+              { x: 0.55, y: 4.45, z: -0.25, r: 1.38, sy: 0.88, col: 0x22c55e }
+            ]
+          : [
+              { x: 0, y: 3.55, z: 0, r: 1.85, sy: 0.86, col: 0x15803d },
+              { x: -0.78, y: 3.25, z: 0.45, r: 1.28, sy: 0.84, col: 0x16a34a },
+              { x: 0.82, y: 3.35, z: -0.42, r: 1.32, sy: 0.84, col: 0x16a34a },
+              { x: 0.15, y: 4.55, z: 0.18, r: 1.38, sy: 0.88, col: 0x22c55e },
+              { x: -0.25, y: 5.25, z: -0.15, r: 0.92, sy: 0.9, col: 0x4ade80 }
+            ];
+        const foliageDetail = lowPerfDevice ? 0 : 1;
         foliageClusters.forEach((fc) => {
           const puff = new THREE.Mesh(
-            new THREE.DodecahedronGeometry(fc.r * scale, 1),
-            new THREE.MeshStandardMaterial({ color: fc.col, roughness: fc.rough })
+            new THREE.DodecahedronGeometry(fc.r * scale, foliageDetail),
+            sharedFoliageMats[fc.col]
           );
           puff.scale.set(1, fc.sy, 1);
           puff.position.set(fc.x * scale, fc.y * scale, fc.z * scale);
-          puff.castShadow = true;
-          puff.receiveShadow = true;
+          puff.castShadow = treeCastShadow;
+          puff.receiveShadow = !lowPerfDevice;
           tree.add(puff);
         });
 
         scene.add(tree);
+        tree.updateMatrixWorld(true);
+        tree.traverse((n) => {
+          n.matrixAutoUpdate = false;
+        });
         colliders.push({
           minX: tx - 1.1 * scale,
           maxX: tx + 1.1 * scale,
@@ -6780,25 +6836,30 @@ export function EraVerse() {
       } else {
         // Lightweight alpine spruce silhouette for distant mountain slopes
         const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.36 * scale, 0.54 * scale, 2.8 * scale, 10),
-          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
+          new THREE.CylinderGeometry(0.36 * scale, 0.54 * scale, 2.8 * scale, lowPerfDevice ? 6 : 10),
+          sharedAlpineTrunkMat
         );
         trunk.position.y = 1.4 * scale;
-        trunk.castShadow = true;
+        trunk.castShadow = treeCastShadow;
         tree.add(trunk);
 
-        const leafColors = [0x15803d, 0x16a34a, 0x22c55e];
-        [0, 1, 2].forEach((layer) => {
+        const leafColors = lowPerfDevice ? [0x15803d, 0x22c55e] : [0x15803d, 0x16a34a, 0x22c55e];
+        const coneSegs = lowPerfDevice ? 6 : 12;
+        leafColors.forEach((col, layer) => {
           const crown = new THREE.Mesh(
-            new THREE.ConeGeometry((2.4 - layer * 0.45) * scale, (2.6 - layer * 0.35) * scale, 12),
-            new THREE.MeshStandardMaterial({ color: leafColors[layer], roughness: 0.62 })
+            new THREE.ConeGeometry((2.4 - layer * 0.52) * scale, (2.8 - layer * 0.35) * scale, coneSegs),
+            sharedFoliageMats[col]
           );
-          crown.position.y = (3.1 + layer * 1.3) * scale;
-          crown.castShadow = true;
+          crown.position.y = (3.1 + layer * (lowPerfDevice ? 1.65 : 1.3)) * scale;
+          crown.castShadow = treeCastShadow;
           tree.add(crown);
         });
 
         scene.add(tree);
+        tree.updateMatrixWorld(true);
+        tree.traverse((n) => {
+          n.matrixAutoUpdate = false;
+        });
       }
     };
 
@@ -14550,8 +14611,28 @@ export function EraVerse() {
               child.position.y = 2.95;
             }
           });
+          hwRig.glb.setAnimState('sit', true);
+          hwRig.glb.container.position.y = -0.02;
           interiorGroup.add(hwRig.root);
           addInteriorPerson(tc.x, tc.z + 1.02, 0.75);
+          interiorNpcActors.push({
+            profile: prof,
+            rig: hwRig,
+            role: 'seated_student',
+            state: 'at_spot',
+            targetX: tc.x,
+            targetZ: tc.z + 1.02,
+            spotX: tc.x,
+            spotZ: tc.z + 1.02,
+            timer: 14 + tIdx * 3.5,
+            walkPhase: tIdx * 1.1,
+            handRaiseTimer: 0,
+            smoothRotY: Math.PI,
+            greetWaveTimer: 0,
+            greetCooldown: 5 + tIdx * 2,
+            emoteType: 'none',
+            emoteTimer: 0
+          });
         });
       } else if (building.id === 'dashboard') {
         // ====================================================================
@@ -15843,6 +15924,8 @@ export function EraVerse() {
       distance: 14.0,
       isDragging: false,
       startedOnCanvas: false,
+      activePointerId: null as number | null,
+      isPinching: false,
       lastX: 0,
       lastY: 0,
       downX: 0,
@@ -16141,33 +16224,12 @@ export function EraVerse() {
       },
       setGraphicsQuality: (q: GraphicsQuality) => {
         currentQuality = q;
-        if (q === 'high') {
-          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.35));
-          renderer.shadowMap.enabled = !isSoftwareGl;
-          sunLight.castShadow = !isSoftwareGl;
-          renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
-          camera.far = 480;
-          camera.updateProjectionMatrix();
-          renderer.toneMappingExposure = 0.96;
-          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
-        } else if (q === 'medium') {
-          renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.05));
-          renderer.shadowMap.enabled = !isSoftwareGl && !isMobileDevice;
-          sunLight.castShadow = renderer.shadowMap.enabled;
-          renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
-          camera.far = 360;
-          camera.updateProjectionMatrix();
-          renderer.toneMappingExposure = 0.94;
-          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0028);
-        } else {
-          renderer.setPixelRatio(1);
-          renderer.shadowMap.enabled = false;
-          sunLight.castShadow = false;
-          camera.far = 250;
-          camera.updateProjectionMatrix();
-          renderer.toneMappingExposure = 0.92;
-          scene.fog = new THREE.FogExp2(0xa5dff9, 0.0036);
+        saveGraphicsMode(q);
+        if (q === 'auto') {
+          fpsGovernor.resetToTier(gpuProfile.initialAutoTier);
         }
+        const nextTier = resolveTierForMode(q, gpuProfile, fpsGovernor.getTierIndex());
+        applyPerfTier(nextTier);
       },
       setSkyPreset: (mode) => {
         soundEngine.playUiClick();
@@ -17828,6 +17890,9 @@ export function EraVerse() {
     const domElem = renderer.domElement;
 
     const onPointerDown = (e: PointerEvent) => {
+      if (camState.isPinching) return;
+      if (camState.activePointerId !== null && camState.activePointerId !== e.pointerId) return;
+      camState.activePointerId = e.pointerId;
       camState.isDragging = true;
       camState.startedOnCanvas = true;
       camState.lastX = e.clientX;
@@ -17837,22 +17902,26 @@ export function EraVerse() {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!camState.isDragging) return;
+      if (!camState.isDragging || camState.isPinching) return;
+      if (camState.activePointerId !== null && e.pointerId !== camState.activePointerId) return;
       const dx = e.clientX - camState.lastX;
       const dy = e.clientY - camState.lastY;
       camState.lastX = e.clientX;
       camState.lastY = e.clientY;
-      camState.yaw -= dx * 0.0065;
-      camState.pitch = Math.max(-0.65, Math.min(1.15, camState.pitch + dy * 0.0065));
+      const lookSens = e.pointerType === 'touch' ? 0.0072 : 0.0065;
+      camState.yaw -= dx * lookSens;
+      camState.pitch = Math.max(-0.65, Math.min(1.15, camState.pitch + dy * lookSens));
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (camState.activePointerId !== null && e.pointerId !== camState.activePointerId) return;
       const movedDist = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
-      const wasCanvasClick = camState.startedOnCanvas;
+      const wasCanvasClick = camState.startedOnCanvas && !camState.isPinching;
       camState.isDragging = false;
       camState.startedOnCanvas = false;
+      camState.activePointerId = null;
 
-      if (wasCanvasClick && movedDist < 10) {
+      if (wasCanvasClick && movedDist < (e.pointerType === 'touch' ? 14 : 10)) {
         const rect = domElem.getBoundingClientRect();
         mouseVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         mouseVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -18008,7 +18077,11 @@ export function EraVerse() {
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
+      if (e.touches.length >= 2) {
+        camState.isPinching = true;
+        camState.isDragging = false;
+        camState.startedOnCanvas = false;
+        camState.activePointerId = null;
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         camState.pinchStartDist = Math.hypot(dx, dy);
@@ -18020,29 +18093,92 @@ export function EraVerse() {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.hypot(dx, dy);
-        const delta = (camState.pinchStartDist - dist) * 0.04;
+        const delta = (camState.pinchStartDist - dist) * 0.042;
         camState.pinchStartDist = dist;
         camState.distance = Math.max(6.5, Math.min(26, camState.distance + delta));
         setZoomSliderValue(Math.round(camState.distance));
       }
     };
 
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        camState.isPinching = false;
+        camState.pinchStartDist = 0;
+      }
+    };
+
     domElem.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     domElem.addEventListener('wheel', onWheel, { passive: false });
     domElem.addEventListener('touchstart', onTouchStart, { passive: true });
     domElem.addEventListener('touchmove', onTouchMove, { passive: true });
+    domElem.addEventListener('touchend', onTouchEnd, { passive: true });
+    domElem.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    const applyPerfTier = (tier: PerfTierConfig) => {
+      activeTier = tier;
+      setActivePerfTierLabel(tier.label);
+      renderer.setPixelRatio(resolvePixelRatioForTier(tier, isSoftwareGl, isMobileDevice));
+      const wantShadows = !isSoftwareGl && tier.shadowsEnabled;
+      const sizeChanged = sunLight.shadow.mapSize.width !== tier.shadowMapSize;
+      renderer.shadowMap.enabled = wantShadows;
+      sunLight.castShadow = wantShadows;
+      if (wantShadows) {
+        if (sizeChanged) {
+          sunLight.shadow.mapSize.set(tier.shadowMapSize, tier.shadowMapSize);
+          if (sunLight.shadow.map) {
+            sunLight.shadow.map.dispose();
+            sunLight.shadow.map = null;
+          }
+        }
+        renderer.shadowMap.needsUpdate = true;
+      }
+      if (camera.far !== tier.cameraFar) {
+        camera.far = tier.cameraFar;
+        camera.updateProjectionMatrix();
+      }
+      renderer.toneMappingExposure = tier.exposure;
+      dynamicSky.setPerformanceOptions({
+        fogDensity: tier.fogDensity,
+        showPetals: tier.showPetals,
+        showSeabirds: tier.showSeabirds,
+        skyUpdateMod: tier.skyUpdateMod
+      });
+      // Toggle distant stadium & tennis crowd visibility on ultra-fast mobile tier
+      for (let i = 0; i < stadiumSpectators.length; i++) {
+        stadiumSpectators[i].visible = tier.showSpectators;
+      }
+      for (let i = 0; i < tennisSpectators.length; i++) {
+        tennisSpectators[i].visible = tier.showSpectators;
+      }
+    };
+    applyPerfTier(activeTier);
 
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      camera.aspect = w / h;
+      if (w <= 0 || h <= 0) return;
+      const nextAspect = w / h;
+      camera.aspect = nextAspect;
+      camera.fov = computeResponsiveCameraFov(
+        nextAspect,
+        cableCarSim.phase === 'paragliding',
+        playerState.sprinting
+      );
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      renderer.setPixelRatio(resolvePixelRatioForTier(activeTier, isSoftwareGl, isMobileDevice));
+    };
+    const onOrientationChange = () => {
+      window.setTimeout(onResize, 80);
+      window.setTimeout(onResize, 260);
     };
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.visualViewport?.addEventListener('resize', onResize);
 
     // Freeze transforms on strictly static campus geometry to cut per-frame scene-graph CPU overhead
     const freezeStaticSubtree = (obj: THREE.Object3D | null | undefined) => {
@@ -18054,8 +18190,10 @@ export function EraVerse() {
     };
     freezeStaticSubtree(groundMesh);
     freezeStaticSubtree(plazaDisc);
+    freezeStaticSubtree(monthlyPlazaDisc);
     freezeStaticSubtree(westPromenadeGroup);
     freezeStaticSubtree(eastPromenadeGroup);
+    freezeStaticSubtree(footballPitch);
 
     if (!isSoftwareGl && !isMobileDevice) {
       renderer.compile(scene, camera);
@@ -18092,9 +18230,6 @@ export function EraVerse() {
     let lastHoloSignature = '';
     let lastMonthlyBoardSig = '';
     let tickFrameCount = 0;
-    let avgFrameMs = 16.7;
-    let slowFrameStreak = 0;
-    let autoDowngradedPerf = false;
     let cachedOcclusionSafeDist: number | null = null;
     let cachedOcclusionBuildingId: string | null = null;
 
@@ -18132,29 +18267,16 @@ export function EraVerse() {
       const dt = Math.min(rawDt, 0.05);
       const elapsed = clock.getElapsedTime();
 
-      // Adaptive performance guard: if sustained frame time stays sluggish (>48ms / <21 FPS), automatically step down shadows & pixelRatio once
-      if (!isSoftwareGl && !autoDowngradedPerf && currentQuality !== 'low' && tickFrameCount > 30) {
-        const frameMs = Math.min(rawDt * 1000, 120);
-        avgFrameMs = avgFrameMs * 0.92 + frameMs * 0.08;
-        if (avgFrameMs > 48) {
-          slowFrameStreak++;
-          if (slowFrameStreak > 75) {
-            autoDowngradedPerf = true;
-            currentQuality = 'low';
-            renderer.setPixelRatio(1);
-            renderer.shadowMap.enabled = false;
-            sunLight.castShadow = false;
-            camera.far = 250;
-            camera.updateProjectionMatrix();
-            setGraphicsQuality('low');
-          }
-        } else {
-          slowFrameStreak = Math.max(0, slowFrameStreak - 2);
+      // Live GPU + FPS Governor: continuously step dynamic resolution, draw distance, shadows & freeze budgets
+      if (!isSoftwareGl && currentQuality === 'auto') {
+        const nextTierIdx = fpsGovernor.sample(rawDt);
+        if (nextTierIdx !== null && nextTierIdx !== activeTier.index) {
+          applyPerfTier(PERF_TIERS[nextTierIdx]);
         }
       }
 
-      // Check Holographic Fountain Leaderboard texture updates every 30 frames (avoid per-frame array/string allocations)
-      if (tickFrameCount % 30 === 1) {
+      // Check Holographic Fountain Leaderboard texture updates at tier-throttled cadence
+      if (tickFrameCount % activeTier.holoCheckMod === 1) {
         const currentHoloSig = `${dashboardDataRef.current.classCohortLabel}:${dashboardDataRef.current.myStats.name}:${dashboardDataRef.current.classStudents.map((s) => `${s.id}-${s.overall}-${s.reading}-${s.listening}-${s.writing}-${s.speaking}`).join('|')}`;
         if (currentHoloSig !== lastHoloSignature) {
           lastHoloSignature = currentHoloSig;
@@ -18213,22 +18335,32 @@ export function EraVerse() {
         }
       }
 
-      const isLowPerfFrame = currentQuality === 'low' || isMobileDevice;
+      const isLowPerfFrame = activeTier.index <= 2 || isMobileDevice;
+      const effectFreezeDist = activeTier.effectFreezeDist;
+      const effectFreezeDistSq = effectFreezeDist * effectFreezeDist;
+      const fxMod = activeTier.skyUpdateMod;
 
-      // Animate Holographic Projected Class Leaderboard Screen above Central Fountain (when near center)
-      if (!activeInteriorBuilding && playerState.x * playerState.x + playerState.z * playerState.z < 90 * 90) {
+      // Animate Holographic Projected Class Leaderboard Screen above Central Fountain (frozen when distant)
+      if (
+        !activeInteriorBuilding &&
+        playerState.x * playerState.x + playerState.z * playerState.z < effectFreezeDistSq &&
+        (fxMod <= 1 || tickFrameCount % fxMod === 0)
+      ) {
         holoScreenGroup.position.y = 8.55 + Math.sin(elapsed * 2.0) * 0.14;
         holoBeamCone.material.opacity = 0.14 + Math.sin(elapsed * 3.5) * 0.05;
       }
       // Hologram screen hover & projection beam pulse for the West Quad General Monthly EraDollars Fountain Monument
-      if (!activeInteriorBuilding && Math.hypot(playerState.x + 92, playerState.z) < 90) {
-        monthlyBoardMonument.screenGroup.position.y = 8.55 + Math.sin(elapsed * 2.0) * 0.14;
-        (monthlyBoardMonument.beamCone.material as THREE.MeshBasicMaterial).opacity =
-          0.14 + Math.sin(elapsed * 3.5) * 0.05;
+      if (!activeInteriorBuilding && (fxMod <= 1 || tickFrameCount % fxMod === 0)) {
+        const mbDx = playerState.x + 92;
+        if (mbDx * mbDx + playerState.z * playerState.z < effectFreezeDistSq) {
+          monthlyBoardMonument.screenGroup.position.y = 8.55 + Math.sin(elapsed * 2.0) * 0.14;
+          (monthlyBoardMonument.beamCone.material as THREE.MeshBasicMaterial).opacity =
+            0.14 + Math.sin(elapsed * 3.5) * 0.05;
+        }
       }
 
-      if (!activeInteriorBuilding && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
-        const cloudDt = isLowPerfFrame ? dt * 2 : dt;
+      if (!activeInteriorBuilding && (fxMod <= 1 || tickFrameCount % fxMod === 0)) {
+        const cloudDt = dt * fxMod;
         for (let ci = 0; ci < clouds.length; ci++) {
           const cl = clouds[ci];
           cl.group.position.x += cl.speed * cloudDt;
@@ -18236,11 +18368,16 @@ export function EraVerse() {
         }
       }
 
-      // Animate Four-Horizon World Elements (run port & boat animations every frame near the beach/ocean)
+      // Animate Four-Horizon World Elements with distance-based freezing on phones
       if (!activeInteriorBuilding) {
         const isNearOceanOrIslands =
           playerState.z > 55 || boatSim.phase === 'sailing' || boatSim.currentZone !== 'beach';
-        if (playerState.z > -15 && (isNearOceanOrIslands || !isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        const oceanActive =
+          isNearOceanOrIslands ||
+          playerState.z > activeTier.oceanFreezeZ ||
+          playerState.x > activeTier.oceanFreezeX;
+        const oceanStepMod = isNearOceanOrIslands ? (activeTier.index === 0 ? 2 : 1) : fxMod;
+        if (oceanActive && (oceanStepMod <= 1 || tickFrameCount % oceanStepMod === 0)) {
           for (let wIdx = 0; wIdx < oceanWaveLayers.length; wIdx++) {
             const wl = oceanWaveLayers[wIdx];
             wl.mesh.position.y = wl.baseY + Math.sin(elapsed * wl.speed + wIdx * 1.3) * wl.amp;
@@ -18254,31 +18391,38 @@ export function EraVerse() {
           }
           portAndIslands.update(
             elapsed,
-            dt,
+            dt * oceanStepMod,
             boatSim.activeBoatKey,
             Boolean(purchasedBoatTicketRef.current)
           );
         }
 
-        if (playerState.x < -30) {
+        // West Mountain Waterfall & Mist Rings: freeze when player is outside range
+        if (playerState.x < -55 && (fxMod <= 1 || tickFrameCount % fxMod === 0)) {
+          const wfDt = dt * fxMod;
           for (let wi = 0; wi < waterfallRibbons.length; wi++) {
             const wr = waterfallRibbons[wi];
-            wr.mesh.position.y -= wr.speed * dt;
+            wr.mesh.position.y -= wr.speed * wfDt;
             if (wr.mesh.position.y < 3.5) {
               wr.mesh.position.y = 30.5;
             }
           }
-          for (let mi = 0; mi < waterfallMistRings.length; mi++) {
-            const mr = waterfallMistRings[mi];
-            const pulse = ((elapsed * 1.4 + mr.phase) % 3.0) / 3.0;
-            const sc = 0.75 + pulse * 1.35;
-            mr.mesh.scale.set(sc, sc, 1);
-            const mat = mr.mesh.material as THREE.MeshBasicMaterial;
-            mat.opacity = (1 - pulse) * 0.75;
+          if (activeTier.showDistantDecor || playerState.x < -115) {
+            for (let mi = 0; mi < waterfallMistRings.length; mi++) {
+              const mr = waterfallMistRings[mi];
+              const pulse = ((elapsed * 1.4 + mr.phase) % 3.0) / 3.0;
+              const sc = 0.75 + pulse * 1.35;
+              mr.mesh.scale.set(sc, sc, 1);
+              const mat = mr.mesh.material as THREE.MeshBasicMaterial;
+              mat.opacity = (1 - pulse) * 0.75;
+            }
           }
         }
 
-        if (playerState.x < 10 || cableCarSim.phase !== 'idle') {
+        // West Mountain Cable Car Gondolas: freeze when far away & not riding
+        const cableActive = cableCarSim.phase !== 'idle' || playerState.x < (activeTier.index <= 1 ? -45 : 10);
+        const cableMod = cableCarSim.phase !== 'idle' ? 1 : fxMod;
+        if (cableActive && (cableMod <= 1 || tickFrameCount % cableMod === 0)) {
           for (let gi = 0; gi < cableCarGondolas.length; gi++) {
             const cc = cableCarGondolas[gi];
             const t = (Math.sin(elapsed * 0.22 + cc.phaseOffset) + 1) * 0.5;
@@ -18287,16 +18431,22 @@ export function EraVerse() {
           }
         }
 
-        if (tickFrameCount % 2 === 0) {
+        // Swaying palm crowns: skip completely on Ultra-Fast Tier 0; distance-throttle on higher tiers
+        if (activeTier.index >= 1 && tickFrameCount % Math.max(2, fxMod) === 0) {
           for (let pi = 0; pi < swayingPalmCrowns.length; pi++) {
             const pc = swayingPalmCrowns[pi];
+            if (activeTier.index <= 2) {
+              const pdx = pc.group.position.x - playerState.x;
+              const pdz = pc.group.position.z - playerState.z;
+              if (pdx * pdx + pdz * pdz > effectFreezeDistSq) continue;
+            }
             pc.group.rotation.z = Math.sin(elapsed * 1.6 + pc.phase) * 0.06;
             pc.group.rotation.x = Math.cos(elapsed * 1.3 + pc.phase) * 0.04;
           }
         }
 
-        // Animate 3D Tropical Fish only when near East Beach Fishing Pier
-        if (playerState.x > 30 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        // Animate 3D Tropical Fish only when near East Beach Fishing Pier (frozen when distant)
+        if (playerState.x > activeTier.oceanFreezeX && (fxMod <= 1 || tickFrameCount % fxMod === 0)) {
           for (let fi = 0; fi < eastLagoonFishes.length; fi++) {
             const lf = eastLagoonFishes[fi];
             const ang = elapsed * lf.speed + lf.phase;
@@ -19069,8 +19219,20 @@ export function EraVerse() {
       // ============================================================================
       playerFishingPole.group.visible = isPoleEquipped;
 
-      // Update living ocean marine life (schooling fish + uncatchable sharks, dolphins, whales)
-      oceanWildlife.update(elapsed, dt, !activeInteriorBuilding);
+      // Distance-gate & throttle ocean marine life so 44 ocean creatures cost zero CPU/GPU inland
+      const oceanWildlifeInRange =
+        !activeInteriorBuilding &&
+        (boatSim.phase !== 'idle' ||
+          boatSim.currentZone !== 'beach' ||
+          playerState.z > activeTier.oceanFreezeZ ||
+          playerState.x > activeTier.oceanFreezeX);
+      if (!oceanWildlifeInRange) {
+        if (oceanWildlife.group.visible) {
+          oceanWildlife.update(elapsed, dt, false);
+        }
+      } else if (fxMod <= 1 || tickFrameCount % fxMod === 0) {
+        oceanWildlife.update(elapsed, dt * fxMod, true);
+      }
 
       // Cancel active cast if player walks far away from casting spot
       if (
@@ -20185,13 +20347,13 @@ export function EraVerse() {
           }
         }
 
-        // Animate Mega Battle Stadium Arena only when within viewing range
+        // Animate Mega Battle Stadium Arena only when within tier viewing range
         const distMegaEntrance = Math.hypot(
           playerState.x - CAMPUS_MEGA_STADIUM_ENTRANCE.x,
           playerState.z - CAMPUS_MEGA_STADIUM_ENTRANCE.z
         );
-        if (distMegaEntrance < 120 && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
-          campusMegaStadium.update(elapsed, isLowPerfFrame ? dt * 2 : dt);
+        if (distMegaEntrance < activeTier.effectFreezeDist + 24 && (fxMod <= 1 || tickFrameCount % fxMod === 0)) {
+          campusMegaStadium.update(elapsed, dt * fxMod);
         }
         const isNearMega = distMegaEntrance < 12.5;
         if (isNearMega !== lastNearMegaStadium) {
@@ -21022,10 +21184,11 @@ export function EraVerse() {
         }
 
         // Animate Corner Flags fluttering & 3D Spectators only when near Football Pitch
+        const fbRange = Math.min(95, activeTier.effectFreezeDist + 16);
         const nearFootballPitch =
-          Math.abs(playerState.x - PITCH_CENTER.x) < 95 &&
-          Math.abs(playerState.z - PITCH_CENTER.z) < 85;
-        if (nearFootballPitch && tickFrameCount % 2 === 0) {
+          Math.abs(playerState.x - PITCH_CENTER.x) < fbRange &&
+          Math.abs(playerState.z - PITCH_CENTER.z) < fbRange;
+        if (nearFootballPitch && tickFrameCount % Math.max(2, fxMod) === 0) {
           for (let idx = 0; idx < footballCornerFlags.length; idx++) {
             footballCornerFlags[idx].rotation.y = Math.sin(elapsed * 6 + idx) * 0.28;
           }
@@ -21054,8 +21217,8 @@ export function EraVerse() {
           posAttr.needsUpdate = true;
         }
 
-        // 3D Spectators cheering & tracking the ball across the East–West pitch
-        if (nearFootballPitch && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        // 3D Spectators cheering & tracking the ball across the East–West pitch (frozen on Ultra-Fast Tier 0)
+        if (activeTier.showSpectators && nearFootballPitch && (fxMod <= 1 || tickFrameCount % Math.max(2, fxMod) === 0)) {
           for (let i = 0; i < stadiumSpectators.length; i++) {
             const s = stadiumSpectators[i];
             if (keeperGoalCooldown > 0) {
@@ -21357,8 +21520,8 @@ export function EraVerse() {
           );
         }
 
-        // Animate Grandstand Spectators only when near Era Tennis Court
-        if (nearTennisCourt && (!isLowPerfFrame || tickFrameCount % 2 === 0)) {
+        // Animate Grandstand Spectators only when near Era Tennis Court & enabled by tier
+        if (activeTier.showSpectators && nearTennisCourt && (fxMod <= 1 || tickFrameCount % Math.max(2, fxMod) === 0)) {
           for (let i = 0; i < tennisSpectators.length; i++) {
             const spec = tennisSpectators[i];
             if (tennisScoreCooldown > 0) {
@@ -21440,27 +21603,37 @@ export function EraVerse() {
       }
 
       if (!activeInteriorBuilding) {
+      let animatedNpcBudgetUsed = 0;
+      const maxVisibleNpcDist = activeTier.npcMaxVisibleDist;
+      const npcNearDist = activeTier.npcNearAnimDist;
+      const npcMidDist = activeTier.npcMidAnimDist;
+      const npcFarMod = activeTier.npcFarSkipMod;
+      const npcFrameBudget = activeTier.npcMaxActivePerFrame;
       npcActors.forEach((npc, idx) => {
         const distToPlayerNpc = Math.hypot(
           playerState.x - npc.rig.root.position.x,
           playerState.z - npc.rig.root.position.z
         );
-        // Distance-cull far campus characters so skinned GLB rendering stays silky smooth
-        const maxVisibleNpcDist = isLowPerfFrame ? 58 : 74;
+        // Aggressively distance-cull & freeze far skinned GLB NPCs on mobile GPUs
         if (distToPlayerNpc > maxVisibleNpcDist) {
           npc.rig.root.visible = false;
           npc.racketMesh.visible = false;
           return;
         }
         const npcSkipMod =
-          distToPlayerNpc > (isLowPerfFrame ? 36 : 48)
-            ? 3
-            : distToPlayerNpc > (isLowPerfFrame ? 20 : 28)
+          distToPlayerNpc > npcMidDist
+            ? npcFarMod
+            : distToPlayerNpc > npcNearDist
             ? 2
             : 1;
         if (npcSkipMod > 1 && (tickFrameCount + idx) % npcSkipMod !== 0) {
           return;
         }
+        // Cap per-frame skinned skeleton updates on mobile while always keeping closest classmates smooth
+        if (distToPlayerNpc > 12 && animatedNpcBudgetUsed >= npcFrameBudget) {
+          return;
+        }
+        animatedNpcBudgetUsed++;
         const isFarNpc = npcSkipMod > 1;
         const stepDt = dt * npcSkipMod;
 
@@ -22692,8 +22865,11 @@ export function EraVerse() {
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, camDamp, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, camDamp, dt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, camDamp, dt);
-        const targetFov =
-          cableCarSim.phase === 'paragliding' ? 63 : playerState.sprinting ? 59 : 55;
+        const targetFov = computeResponsiveCameraFov(
+          camera.aspect,
+          cableCarSim.phase === 'paragliding',
+          playerState.sprinting
+        );
         if (Math.abs(camera.fov - targetFov) > 0.08) {
           camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
           camera.updateProjectionMatrix();
@@ -22706,9 +22882,19 @@ export function EraVerse() {
       const activeZoneId = activeInteriorBuilding ? activeInteriorBuilding.id : 'campus';
       dynamicSky.update(dt, elapsed, playerState.x, playerState.z, isIndoorNow);
       if (!isIndoorNow) {
-        const northThrottle = isLowPerfFrame || playerState.z > 20 ? 2 : 1;
-        if (northThrottle === 1 || tickFrameCount % northThrottle === 0) {
-          northAvenueDistrict.update(dt * northThrottle, elapsed, playerState.x, playerState.z, playerState.y);
+        const northNear = playerState.z < 18 || activeTier.index >= 3;
+        if (northNear) {
+          const northThrottle = playerState.z > -35 ? Math.max(2, activeTier.trafficUpdateMod) : activeTier.trafficUpdateMod;
+          if (northThrottle <= 1 || tickFrameCount % northThrottle === 0) {
+            northAvenueDistrict.update(
+              dt * northThrottle,
+              elapsed,
+              playerState.x,
+              playerState.z,
+              playerState.y,
+              activeTier.trafficFreezeDist
+            );
+          }
         }
       }
       questBeacon.update(elapsed, isIndoorNow);
@@ -22739,15 +22925,16 @@ export function EraVerse() {
         sitting: playerState.isSitting
       });
 
-      spatialAudio.updateSpatialZones(playerState.x, playerState.y, playerState.z, isIndoorNow);
+      if (activeTier.audioUpdateMod <= 1 || tickFrameCount % activeTier.audioUpdateMod === 0) {
+        spatialAudio.updateSpatialZones(playerState.x, playerState.y, playerState.z, isIndoorNow);
+      }
       playerPosForMinimapRef.current.x = playerState.x;
       playerPosForMinimapRef.current.z = playerState.z;
       playerPosForMinimapRef.current.rotY = playerState.rotY;
 
-      // Refresh shadow map at a throttled cadence (cuts shadow-pass GPU cost by 66-75% with zero visible pop)
+      // Refresh shadow map at a GPU-tiered throttled cadence
       if (renderer.shadowMap.enabled && !isIndoorNow) {
-        const shadowMod = currentQuality === 'high' ? 3 : 4;
-        if (tickFrameCount % shadowMod === 0) {
+        if (tickFrameCount % activeTier.shadowMod === 0) {
           renderer.shadowMap.needsUpdate = true;
         }
       }
@@ -22772,10 +22959,15 @@ export function EraVerse() {
       domElem.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       domElem.removeEventListener('wheel', onWheel);
       domElem.removeEventListener('touchstart', onTouchStart);
       domElem.removeEventListener('touchmove', onTouchMove);
+      domElem.removeEventListener('touchend', onTouchEnd);
+      domElem.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.visualViewport?.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       createdGlbAvatars.forEach((g) => g.dispose());
@@ -22952,15 +23144,15 @@ export function EraVerse() {
         isFullscreen
           ? 'fixed inset-0 z-50 h-[100dvh] w-screen'
           : isAdmin
-          ? 'h-[calc(100dvh-80px)]'
+          ? 'h-[100dvh] lg:h-[calc(100dvh-80px)]'
           : 'h-[100dvh]'
       } overflow-hidden bg-slate-950 select-none`}
     >
       {/* 1. ISOLATED THREE.JS WEBGL CANVAS */}
       <div ref={canvasMountRef} className="w-full h-full cursor-grab active:cursor-grabbing touch-none" />
 
-      {/* 2. UNIFIED RESPONSIVE TOP HUD BAR (MOBILE-FIRST, ZERO OVERLAP, ZERO BACKDROP-BLUR) */}
-      <div className="absolute top-2 sm:top-4 inset-x-2 sm:inset-x-4 z-20 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+      {/* 2. UNIFIED RESPONSIVE TOP HUD BAR (PORTRAIT & LANDSCAPE SAFE-AREA, ZERO OVERLAP, ZERO BACKDROP-BLUR) */}
+      <div className="eraverse-safe-x absolute top-[max(0.5rem,env(safe-area-inset-top,0px))] sm:top-[max(0.85rem,env(safe-area-inset-top,0px))] inset-x-2 sm:inset-x-4 z-20 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
         {/* Left Scrollable Action & Wallet Strip (flex-1 min-w-0 guarantees zero collision with right controls) */}
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pointer-events-auto">
           {/* Compact Interactive Wallet: Click to open ERA Bank & Wallet (Shows $∞ for Admin Teacher Jan) */}
@@ -23026,7 +23218,7 @@ export function EraVerse() {
             </button>
           )}
 
-          {/* Mobile Quick Quests & Map Triggers */}
+          {/* Mobile Portrait & Landscape Quick Quests & Map Triggers */}
           <button
             type="button"
             onClick={() => {
@@ -23035,7 +23227,7 @@ export function EraVerse() {
               setShowChatModal(false);
               setShowQuestsModal(true);
             }}
-            className="md:hidden min-h-[40px] flex items-center gap-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-amber-400/45 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+            className="lg:hidden min-h-[42px] flex items-center gap-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-amber-400/45 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span>Quests</span>
@@ -23049,7 +23241,7 @@ export function EraVerse() {
               setShowChatModal(false);
               setShowMinimapExpanded(true);
             }}
-            className="md:hidden min-h-[40px] flex items-center gap-1 bg-slate-950/95 hover:bg-slate-800 text-sky-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-sky-400/40 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
+            className="lg:hidden min-h-[42px] flex items-center gap-1 bg-slate-950/95 hover:bg-slate-800 text-sky-200 font-extrabold text-[11px] px-2.5 py-1.5 rounded-2xl border border-sky-400/40 shadow-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Map</span>
           </button>
@@ -23087,16 +23279,16 @@ export function EraVerse() {
             </button>
           )}
 
-          {/* West Mountain Cable Car ($5 Ticket Booth) & Summit Skywalk Button */}
+          {/* West Mountain Cable Car ($5 Ticket Booth) & Summit Skywalk Button (auto-compact on small phones unless active) */}
           {!insideBuilding && (
             <button
               type="button"
               onClick={() => gameActionsRef.current?.teleportToCableCarStation()}
-              className={`min-h-[44px] flex items-center gap-1.5 font-extrabold text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`${
                 isAtMountainSummit || cableCarRidePhase !== 'idle' || nearCableCarStation
-                  ? 'bg-amber-400 text-slate-950 border-yellow-200'
-                  : 'bg-slate-950/95 hover:bg-amber-950/95 text-amber-200 border-amber-400/35'
-              }`}
+                  ? 'flex bg-amber-400 text-slate-950 border-yellow-200'
+                  : 'hidden sm:flex bg-slate-950/95 hover:bg-amber-950/95 text-amber-200 border-amber-400/35'
+              } min-h-[42px] sm:min-h-[44px] items-center gap-1.5 font-extrabold text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0`}
               title="West Mountain Cable Car & $5 Ticket Booth — Ride up to the Summit Glass Skywalk & see the City from above!"
             >
               <span className="text-sm sm:text-base leading-none">🚡</span>
@@ -23259,7 +23451,7 @@ export function EraVerse() {
             ? getBookshopVocabPictureDataUrl(item.id)
             : getTownShopVocabPictureDataUrl(item);
         return (
-          <div className="absolute top-14 sm:top-20 inset-x-0 z-20 flex justify-center pointer-events-none px-2.5 sm:px-3">
+          <div className="eraverse-landscape-scoreboard eraverse-safe-x absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.75rem+env(safe-area-inset-top,0px))] inset-x-0 z-20 flex justify-center pointer-events-none px-2.5 sm:px-3">
             <div className="pointer-events-auto w-full max-w-2xl bg-slate-950/95 border-2 border-amber-400/80 rounded-2xl shadow-2xl px-3 py-2 sm:px-4 sm:py-3 text-white">
               {currentVocabTarget ? (
                 bookshopHudMinimized ? (
@@ -23546,7 +23738,7 @@ export function EraVerse() {
 
       {/* TOP-RIGHT SETTINGS & STUDENT ACCOUNT PANEL */}
       {showSettingsModal && (
-        <div className="absolute top-14 sm:top-20 right-2 sm:right-4 z-30 w-[min(21rem,calc(100vw-1rem))] max-h-[calc(100dvh-13.5rem)] sm:max-h-[calc(100dvh-5.5rem)] overflow-y-auto bg-slate-950/95 border border-white/20 rounded-3xl p-4 sm:p-5 text-white shadow-2xl pointer-events-auto">
+        <div className="eraverse-landscape-panel absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.75rem+env(safe-area-inset-top,0px))] right-[max(0.5rem,env(safe-area-inset-right,0px))] sm:right-4 z-30 w-[min(22rem,calc(100vw-1rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)))] max-h-[calc(100dvh-12.5rem)] sm:max-h-[calc(100dvh-5.5rem)] overflow-y-auto bg-slate-950/95 border border-white/20 rounded-3xl p-4 sm:p-5 text-white shadow-2xl pointer-events-auto">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
             <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-blue-400" />
@@ -23646,17 +23838,25 @@ export function EraVerse() {
               />
             </div>
 
-            {/* Graphics Quality Selector */}
+            {/* Graphics Quality & Adaptive Mobile FPS Selector */}
             <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                Graphics Quality & Character Detail
-              </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Graphics &amp; FPS Boost
+                </label>
+                {graphicsQuality === 'auto' && (
+                  <span className="text-[10px] font-bold text-emerald-300 whitespace-nowrap">
+                    Auto · {activePerfTierLabel}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
-                    { id: 'high', label: 'High', desc: 'Ultra Sharp' },
-                    { id: 'medium', label: 'Medium', desc: 'Balanced' },
-                    { id: 'low', label: 'Low', desc: 'Fast FPS' }
+                    { id: 'auto', label: 'Auto', desc: 'Smart FPS' },
+                    { id: 'low', label: 'Fast', desc: 'Max FPS' },
+                    { id: 'medium', label: 'Balanced', desc: 'Smooth' },
+                    { id: 'high', label: 'High', desc: 'Sharp' }
                   ] as const
                 ).map((q) => (
                   <button
@@ -23667,14 +23867,16 @@ export function EraVerse() {
                       setGraphicsQuality(q.id);
                       gameActionsRef.current?.setGraphicsQuality(q.id);
                       showToast(
-                        `Graphics Quality: ${q.label.toUpperCase()}`,
-                        q.id === 'high'
-                          ? 'High-detail sculpted characters, ultra sharpness & PBR materials enabled!'
+                        `Graphics Mode: ${q.label.toUpperCase()}`,
+                        q.id === 'auto'
+                          ? 'Auto-tuning resolution, draw distance & shadows to your phone GPU and live FPS.'
+                          : q.id === 'low'
+                          ? 'Maximum FPS mode enabled with lightweight rendering and distance freezing.'
                           : `Switched to ${q.label} graphics mode.`,
                         '#3B82F6'
                       );
                     }}
-                    className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                    className={`min-h-[44px] p-2 rounded-xl border text-center transition-colors cursor-pointer ${
                       graphicsQuality === q.id
                         ? 'bg-blue-600 border-blue-400 text-white shadow-lg'
                         : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
@@ -23740,7 +23942,7 @@ export function EraVerse() {
               </button>
             </div>
 
-            {/* Quick Campus Life Shortcuts (Especially Handy on Mobile) */}
+            {/* Quick Campus Life & Phone Shortcuts */}
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -23748,7 +23950,7 @@ export function EraVerse() {
                   setShowSettingsModal(false);
                   setShowPetsModal(true);
                 }}
-                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-amber-300 cursor-pointer"
+                className="min-h-[40px] py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-amber-300 cursor-pointer"
               >
                 Pets
               </button>
@@ -23756,11 +23958,11 @@ export function EraVerse() {
                 type="button"
                 onClick={() => {
                   setShowSettingsModal(false);
-                  gameActionsRef.current?.fastTravelToLandmark('dashboard');
+                  gameActionsRef.current?.teleportToCableCarStation();
                 }}
-                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-emerald-300 cursor-pointer"
+                className="min-h-[40px] py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-amber-200 cursor-pointer"
               >
-                My Dashboard
+                Cable Car
               </button>
               <button
                 type="button"
@@ -23768,10 +23970,42 @@ export function EraVerse() {
                   setShowSettingsModal(false);
                   setShowWordGoalModal(true);
                 }}
-                className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-sky-300 cursor-pointer"
+                className="min-h-[40px] py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-sky-300 cursor-pointer"
               >
                 Word Goal
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  gameActionsRef.current?.fastTravelToLandmark('dashboard');
+                }}
+                className="min-h-[40px] py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-emerald-300 cursor-pointer"
+              >
+                My Hall
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  navigate('/');
+                }}
+                className="min-h-[40px] py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-bold text-slate-200 cursor-pointer"
+              >
+                Exit Home
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingsModal(false);
+                    setShowCharactersModal(true);
+                  }}
+                  className="min-h-[40px] py-2 px-2 rounded-xl bg-blue-600/30 hover:bg-blue-600/45 border border-blue-400/40 text-xs font-bold text-blue-200 cursor-pointer"
+                >
+                  Roster
+                </button>
+              )}
             </div>
 
             {/* Dynamic Sky Atmosphere Presets */}
@@ -23814,11 +24048,11 @@ export function EraVerse() {
         </div>
       )}
 
-      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK WITH SPRINT RING (ZERO REACT RE-RENDERS VIA DIRECT DOM REFS) */}
-      <div className="xl:hidden absolute bottom-3 left-3 sm:bottom-6 sm:left-6 mb-[env(safe-area-inset-bottom)] z-20 flex items-center pointer-events-auto">
+      {/* 4. MOBILE & TABLET VIRTUAL THUMBSTICK WITH SPRINT RING (PORTRAIT & LANDSCAPE SAFE-AREA) */}
+      <div className="xl:hidden absolute bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:bottom-6 sm:left-6 z-20 flex items-center pointer-events-auto">
         <div
           ref={joystickRingRef}
-          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-950/85 border-2 border-white/25 shadow-2xl flex items-center justify-center touch-none transition-colors"
+          className="eraverse-landscape-joy relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-slate-950/85 border-2 border-white/25 shadow-2xl flex items-center justify-center touch-none transition-colors"
           onPointerDown={(e) => {
             e.stopPropagation();
             const el = e.currentTarget as HTMLElement;
@@ -23842,8 +24076,11 @@ export function EraVerse() {
               dx = (dx / dist) * maxR;
               dy = (dy / dist) * maxR;
             }
-            touchJoystickRef.current.dx = dx / maxR;
-            touchJoystickRef.current.dy = dy / maxR;
+            const normX = dx / maxR;
+            const normY = dy / maxR;
+            const deadzone = 0.08;
+            touchJoystickRef.current.dx = Math.abs(normX) < deadzone ? 0 : normX;
+            touchJoystickRef.current.dy = Math.abs(normY) < deadzone ? 0 : normY;
             if (joystickThumbRef.current) {
               joystickThumbRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
             }
@@ -23901,7 +24138,7 @@ export function EraVerse() {
 
       {/* 6. PROXIMITY INTERACTION PROMPTS (CLEANLY ABOVE MOBILE THUMB CONTROLS & CLEAR OF DESKTOP DOCK) */}
       {nearBuildingPrompt && !insideBuilding && !showSettingsModal && !showChatModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -23925,7 +24162,7 @@ export function EraVerse() {
 
       {/* 6A. CAMPUS BIKE-SHARE MOUNT / DISMOUNT PROMPT ALONG NORTH CAMPUS AVENUE */}
       {!insideBuilding && !nearBuildingPrompt && !showSettingsModal && !showChatModal && (nearBikeRack || sharedBikeColor) && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -23961,7 +24198,7 @@ export function EraVerse() {
           cableCarRidePhase !== 'idle' ||
           isAtMountainSummit ||
           activeTelescopeView !== null) && (
-          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
             {/* Active Panoramic Telescope City Overlook Bar */}
             {activeTelescopeView !== null && (
               <div className="bg-slate-950/95 border-2 border-sky-400/80 rounded-2xl px-4 py-3 text-white shadow-2xl flex flex-wrap items-center gap-2.5 pointer-events-auto">
@@ -24396,7 +24633,7 @@ export function EraVerse() {
 
       {/* Ferry Boat Sailing Banner */}
       {boatRideState.active && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-sky-400/45 rounded-2xl px-4 py-2.5 text-white shadow-2xl flex items-center gap-2.5 text-xs font-extrabold">
             <span>⛵</span>
             <span>Sailing to {boatRideState.destinationName}...</span>
@@ -24412,7 +24649,7 @@ export function EraVerse() {
         !insideBuilding &&
         !showSettingsModal &&
         !showChatModal && (
-          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex flex-col items-center gap-2 pointer-events-none px-3 sm:px-4 md:pr-44">
             {/* Refined Fishing & Fish Bag Control Dock */}
             {(() => {
               const realBagFish = caughtFishBasket.filter((f) => !f.isTrash && f.price > 0);
@@ -24581,7 +24818,7 @@ export function EraVerse() {
       {nearFacultyEmployee && insideBuilding?.id === 'faculty_hq' && !showSettingsModal && !showChatModal && (() => {
         const station = getFacultyStationMeta(nearFacultyEmployee);
         return (
-          <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+          <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
             <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -24609,7 +24846,7 @@ export function EraVerse() {
       })()}
 
       {isSittingAtDesk && insideBuilding && !showSettingsModal && !showChatModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-emerald-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -24630,7 +24867,7 @@ export function EraVerse() {
       )}
 
       {nearMonthlyBoardPrompt && !insideBuilding && !showSettingsModal && !showChatModal && !dashboardHallModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-emerald-400/50 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate">
@@ -24653,7 +24890,7 @@ export function EraVerse() {
       )}
 
       {!isSittingAtDesk && nearClassroomDesk && !nearFacultyEmployee && insideBuilding && !showSettingsModal && !showChatModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-amber-400/40 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,28rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -24674,7 +24911,7 @@ export function EraVerse() {
       )}
 
       {!isSittingAtDesk && !nearClassroomDesk && nearBoardPrompt && !nearFacultyEmployee && insideBuilding && !showSettingsModal && !showChatModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-10 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="bg-slate-950/95 border border-white/20 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl flex items-center gap-3 sm:gap-4 pointer-events-auto max-w-[min(94vw,30rem)]">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 truncate">
@@ -25635,7 +25872,7 @@ export function EraVerse() {
 
       {/* MEGA STADIUM ARENA ENTRANCE PROMPT (CLEANLY ABOVE MOBILE CONTROLS, ZERO OVERLAP) */}
       {nearMegaStadium && !showMegaStadiumModal && !insideBuilding && !showSettingsModal && !showChatModal && (
-        <div className="absolute bottom-[154px] md:bottom-20 inset-x-0 z-20 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
+        <div className="absolute eraverse-landscape-prompt bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 inset-x-0 z-20 flex justify-center pointer-events-none px-3 sm:px-4 md:pr-44">
           <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3 px-3.5 py-2.5 sm:px-4 rounded-2xl bg-slate-950/95 border-2 border-pink-500/80 shadow-2xl text-white max-w-[min(94vw,30rem)]">
             <div className="text-left min-w-0">
               <div className="text-[11px] sm:text-xs font-black text-pink-300 tracking-wide truncate">

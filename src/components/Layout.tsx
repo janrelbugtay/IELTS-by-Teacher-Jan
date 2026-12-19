@@ -91,6 +91,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {!hideTopRibbon && (
       <header 
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 print:hidden ${
+          location.pathname === '/eraverse' ? 'hidden lg:block ' : ''
+        }${
           isScrolled || isParentRoute ? 'bg-white/95 backdrop-blur-md shadow-[0_4px_30px_rgba(0,0,0,0.03)] border-b border-[#E2E8F0]' : 'bg-transparent'
         }`}
       >
@@ -401,7 +403,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ? location.pathname === '/eraverse'
               ? 'm-0 p-0'
               : 'max-w-[1400px] p-4 sm:p-6 lg:p-8'
-            : location.pathname === '/' || location.pathname === '/eraverse' || location.pathname === '/3d-characters'
+            : location.pathname === '/eraverse'
+            ? 'm-0 p-0 lg:mt-20'
+            : location.pathname === '/' || location.pathname === '/3d-characters'
             ? 'mt-20'
             : 'mt-20 max-w-[1400px] p-4 sm:p-6 lg:p-8'
         }`}

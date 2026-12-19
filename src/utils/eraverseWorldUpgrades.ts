@@ -8,9 +8,17 @@ import {
 
 export type SkyPresetMode = 'morning' | 'noon' | 'golden' | 'twilight' | 'auto';
 
+export interface SkyPerfOptions {
+  fogDensity?: number;
+  showPetals?: boolean;
+  showSeabirds?: boolean;
+  skyUpdateMod?: number;
+}
+
 export interface DynamicSkyController {
   setPreset: (mode: SkyPresetMode) => void;
   getPreset: () => SkyPresetMode;
+  setPerformanceOptions: (opts: SkyPerfOptions) => void;
   update: (dt: number, elapsed: number, playerX: number, playerZ: number, isIndoor: boolean) => void;
   dispose: () => void;
 }
@@ -136,23 +144,37 @@ export function createDynamicSkyAndAtmosphere(
   sunLight: THREE.DirectionalLight,
   hemiLight: THREE.HemisphereLight,
   rimLight: THREE.DirectionalLight,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  options?: {
+    enableShadows?: boolean;
+    shadowMapSize?: number;
+    fogDensityOverride?: number;
+    isMobile?: boolean;
+  }
 ): DynamicSkyController {
-  // Fast hardware-filtered PCF shadow map with stable campus frustum
+  const isLightDevice = isSoftwareGl || Boolean(options?.isMobile);
+  const wantShadows = options?.enableShadows !== undefined ? options.enableShadows : !isSoftwareGl;
+  const shadowSize = options?.shadowMapSize ?? (isLightDevice ? 512 : 1024);
+
+  // Respect GPU-tiered mobile shadow policy (never force shadows on budget/throttled phones)
+  renderer.shadowMap.enabled = !isSoftwareGl && wantShadows;
+  sunLight.castShadow = !isSoftwareGl && wantShadows;
   if (!isSoftwareGl) {
-    renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     sunLight.shadow.bias = -0.0004;
     sunLight.shadow.normalBias = 0.03;
-    const tightBound = 105;
+    const tightBound = isLightDevice ? 82 : 105;
     sunLight.shadow.camera.left = -tightBound;
     sunLight.shadow.camera.right = tightBound;
     sunLight.shadow.camera.top = tightBound;
     sunLight.shadow.camera.bottom = -tightBound;
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 260;
+    sunLight.shadow.camera.far = isLightDevice ? 210 : 260;
     sunLight.shadow.camera.updateProjectionMatrix();
+    if (renderer.shadowMap.enabled) {
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
   scene.add(sunLight.target);
 
@@ -189,7 +211,7 @@ export function createDynamicSkyAndAtmosphere(
   scene.add(sunGroup);
 
   // Twilight Starfield (Points)
-  const starCount = isSoftwareGl ? 100 : 220;
+  const starCount = isLightDevice ? 80 : 220;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
@@ -220,12 +242,12 @@ export function createDynamicSkyAndAtmosphere(
     opacity: 0.86,
     fog: false
   });
-  const puffGeo = new THREE.SphereGeometry(1, 8, 6);
+  const puffGeo = new THREE.SphereGeometry(1, isLightDevice ? 6 : 8, isLightDevice ? 5 : 6);
   const cloudEntries: Array<{ group: THREE.Group; speed: number; baseY: number }> = [];
-  const cloudCount = isSoftwareGl ? 6 : 8;
+  const cloudCount = isLightDevice ? 5 : 8;
   for (let i = 0; i < cloudCount; i++) {
     const cg = new THREE.Group();
-    const puffs = 3;
+    const puffs = isLightDevice ? 2 : 3;
     for (let p = 0; p < puffs; p++) {
       const m = new THREE.Mesh(puffGeo, cloudMat);
       const sx = 8 + ((i * 7 + p * 5) % 8);
@@ -245,7 +267,7 @@ export function createDynamicSkyAndAtmosphere(
   scene.add(cloudsGroup);
 
   // Drifting Campus Blossom Petals around Central Plaza (InstancedMesh, zero GC)
-  const petalCount = isSoftwareGl ? 10 : 18;
+  const petalCount = isLightDevice ? 10 : 18;
   const petalGeo = new THREE.PlaneGeometry(0.24, 0.16);
   const petalMat = new THREE.MeshBasicMaterial({
     color: 0xfce7f3,
@@ -277,7 +299,7 @@ export function createDynamicSkyAndAtmosphere(
     height: number;
     speed: number;
   }> = [];
-  const birdCount = isSoftwareGl ? 3 : 4;
+  const birdCount = isLightDevice ? 2 : 4;
   for (let i = 0; i < birdCount; i++) {
     const bRoot = new THREE.Group();
     const lw = new THREE.Mesh(wingGeo, birdMat);
@@ -304,6 +326,10 @@ export function createDynamicSkyAndAtmosphere(
   let autoCyclePhase = 0.25; // Start at bright campus noon
 
   let currentPalette: SkyPalette = SKY_PALETTES.noon;
+  let fogDensityOverride: number | null = options?.fogDensityOverride ?? null;
+  let allowPetals = !isLightDevice;
+  let allowSeabirds = !isSoftwareGl;
+  let skyUpdateMod = isLightDevice ? 3 : 1;
 
   const applyPalette = (p: SkyPalette) => {
     currentPalette = p;
@@ -311,7 +337,13 @@ export function createDynamicSkyAndAtmosphere(
     skyTex.needsUpdate = true;
 
     scene.background = new THREE.Color(p.fogHex);
-    scene.fog = new THREE.FogExp2(p.fogHex, p.fogDensity);
+    const activeFogDensity = fogDensityOverride !== null ? Math.max(p.fogDensity, fogDensityOverride) : p.fogDensity;
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.setHex(p.fogHex);
+      scene.fog.density = activeFogDensity;
+    } else {
+      scene.fog = new THREE.FogExp2(p.fogHex, activeFogDensity);
+    }
 
     sunLight.color.setHex(p.sunColor);
     sunLight.intensity = p.sunIntensity;
@@ -347,6 +379,29 @@ export function createDynamicSkyAndAtmosphere(
     }
   };
 
+  const setPerformanceOptions = (opts: SkyPerfOptions) => {
+    if (opts.fogDensity !== undefined) {
+      fogDensityOverride = opts.fogDensity;
+      const activeFogDensity = Math.max(currentPalette.fogDensity, opts.fogDensity);
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.density = activeFogDensity;
+      } else {
+        scene.fog = new THREE.FogExp2(currentPalette.fogHex, activeFogDensity);
+      }
+    }
+    if (opts.showPetals !== undefined) {
+      allowPetals = opts.showPetals;
+      if (!allowPetals) petals.visible = false;
+    }
+    if (opts.showSeabirds !== undefined) {
+      allowSeabirds = opts.showSeabirds;
+      if (!allowSeabirds) birdGroup.visible = false;
+    }
+    if (opts.skyUpdateMod !== undefined) {
+      skyUpdateMod = Math.max(1, opts.skyUpdateMod);
+    }
+  };
+
   let skyFrameTick = 0;
 
   const update = (dt: number, elapsed: number, playerX: number, playerZ: number, isIndoor: boolean) => {
@@ -375,9 +430,9 @@ export function createDynamicSkyAndAtmosphere(
       renderer.toneMappingExposure = isIndoor ? 0.96 : currentPalette.exposure;
     }
 
-    // Drift stylized clouds
-    if (!isIndoor && (!isSoftwareGl || skyFrameTick % 2 === 0)) {
-      const cloudStep = isSoftwareGl ? dt * 2 : dt;
+    // Drift stylized clouds (throttled cleanly on mobile tiers)
+    if (!isIndoor && (skyUpdateMod <= 1 || skyFrameTick % skyUpdateMod === 0)) {
+      const cloudStep = dt * skyUpdateMod;
       for (let i = 0; i < cloudEntries.length; i++) {
         const c = cloudEntries[i];
         c.group.position.x += c.speed * cloudStep;
@@ -385,10 +440,10 @@ export function createDynamicSkyAndAtmosphere(
       }
     }
 
-    // Blossom petals in Central Plaza (only animate when near Central Plaza, throttled on every 2nd frame)
-    const nearPlaza = !isIndoor && playerX * playerX + playerZ * playerZ < 55 * 55;
+    // Blossom petals in Central Plaza (disabled on lower mobile tiers & frozen when away from plaza)
+    const nearPlaza = allowPetals && !isIndoor && playerX * playerX + playerZ * playerZ < 50 * 50;
     petals.visible = nearPlaza;
-    if (nearPlaza && skyFrameTick % 2 === 0) {
+    if (nearPlaza && skyFrameTick % Math.max(2, skyUpdateMod) === 0) {
       for (let i = 0; i < petalCount; i++) {
         const s = petalSeeds[i];
         const y = ((s.y - elapsed * s.speed) % 11 + 11) % 11 + 0.6;
@@ -403,9 +458,9 @@ export function createDynamicSkyAndAtmosphere(
     }
 
     // Soaring coastal gulls over East Beach Lagoon (X ~ 115, Z ~ 18)
-    const nearEastBeach = !isIndoor && playerX > 35;
+    const nearEastBeach = allowSeabirds && !isIndoor && playerX > 42;
     birdGroup.visible = nearEastBeach;
-    if (nearEastBeach && (!isSoftwareGl || skyFrameTick % 2 === 0)) {
+    if (nearEastBeach && (skyUpdateMod <= 1 || skyFrameTick % skyUpdateMod === 0)) {
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i];
         const a = b.angleOffset + elapsed * b.speed;
@@ -440,6 +495,7 @@ export function createDynamicSkyAndAtmosphere(
   return {
     setPreset,
     getPreset: () => activePreset,
+    setPerformanceOptions,
     update,
     dispose
   };

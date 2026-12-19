@@ -99,3 +99,42 @@ html.theme-picture .bg-white, html.theme-picture .bg-slate-50 {
   background-color: rgba(255, 255, 255, 0.4) !important;
   backdrop-filter: blur(8px);
 }
+
+/* EraVerse Phone View: Safe-area notch padding & short-landscape compact layout */
+.eraverse-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.eraverse-safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.eraverse-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .eraverse-landscape-hide {
+    display: none !important;
+  }
+  .eraverse-landscape-prompt {
+    bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px)) !important;
+    padding-left: calc(6.5rem + env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(7.25rem + env(safe-area-inset-right, 0px)) !important;
+  }
+  .eraverse-landscape-joy {
+    width: 5.25rem !important;
+    height: 5.25rem !important;
+  }
+  .eraverse-landscape-panel {
+    top: calc(3.25rem + env(safe-area-inset-top, 0px)) !important;
+    max-height: calc(100dvh - 4rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .eraverse-landscape-scoreboard {
+    top: calc(3.1rem + env(safe-area-inset-top, 0px)) !important;
+  }
+  .eraverse-landscape-action-btn {
+    width: 2.75rem !important;
+    height: 2.75rem !important;
+  }
+}
+

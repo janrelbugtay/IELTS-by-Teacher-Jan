@@ -54,7 +54,14 @@ export const NORTH_BIKE_SHARE_RACKS: BikeShareRackSpec[] = [
 export interface NorthAvenueHandle {
   group: THREE.Group;
   racks: BikeShareRackSpec[];
-  update: (dt: number, elapsed: number, playerX: number, playerZ: number, playerY: number) => void;
+  update: (
+    dt: number,
+    elapsed: number,
+    playerX: number,
+    playerZ: number,
+    playerY: number,
+    maxActiveDist?: number
+  ) => void;
   dispose: () => void;
 }
 
@@ -1356,12 +1363,34 @@ export function buildNorthCampusAvenueDistrict(
 
   const _pose = { x: 0, z: 0, fx: 1, fz: 0 };
 
-  const update = (dt: number, _elapsed: number, playerX: number, playerZ: number, playerY: number) => {
+  const update = (
+    dt: number,
+    _elapsed: number,
+    playerX: number,
+    playerZ: number,
+    playerY: number,
+    maxActiveDist = 260
+  ) => {
     const safeDt = Math.min(dt, 0.08);
     const playerOnGround = playerY < 6;
+    const freezeDistSq = maxActiveDist * maxActiveDist;
+    const hideDistSq = (maxActiveDist * 1.15) * (maxActiveDist * 1.15);
 
     for (let i = 0; i < trafficCars.length; i++) {
       const car = trafficCars[i];
+      const curPosX = car.group.position.x;
+      const curPosZ = car.group.position.z;
+      const pdx = curPosX - playerX;
+      const pdz = curPosZ - playerZ;
+      const playerDistSq = pdx * pdx + pdz * pdz;
+
+      // Freeze distant cars & hide far-off vehicles on mobile tiers to save draw calls & CPU
+      if (playerDistSq > freezeDistSq) {
+        car.group.visible = playerDistSq <= hideDistSq;
+        continue;
+      }
+      car.group.visible = true;
+
       let cx: number;
       let cz: number;
       let fx: number;
@@ -1382,7 +1411,7 @@ export function buildNorthCampusAvenueDistrict(
 
       // Pedestrian yielding: smoothly brake when player steps into lane ahead of vehicle
       let shouldYield = false;
-      if (playerOnGround) {
+      if (playerOnGround && playerDistSq < 196) {
         const dx = playerX - cx;
         const dz = playerZ - cz;
         const forwardDist = dx * fx + dz * fz;
@@ -1397,6 +1426,7 @@ export function buildNorthCampusAvenueDistrict(
         for (let j = 0; j < trafficCars.length; j++) {
           if (i === j) continue;
           const other = trafficCars[j];
+          if (!other.group.visible) continue;
           const odx = other.group.position.x - cx;
           const odz = other.group.position.z - cz;
           const fwd = odx * fx + odz * fz;
