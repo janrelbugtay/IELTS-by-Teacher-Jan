@@ -1298,9 +1298,16 @@ Requirements:
     avatar: Record<string, unknown>;
     ws: WebSocket;
     lastSeen: number;
+    lastSeq: number;
+    dirty: boolean;
   }
 
   const eraversePeers = new Map<string, EraVersePeerRecord>();
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const clampEraCoord = (v: unknown, min: number, max: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? round2(Math.max(min, Math.min(max, n))) : 0;
+  };
 
   const serializeEraVersePeer = (p: EraVersePeerRecord) => ({
     peerId: p.peerId,
@@ -1334,6 +1341,156 @@ Requirements:
     });
   };
 
+  // Authoritative 25 Hz (40ms) zone-filtered compact movement batcher for ultra low-latency sync
+  setInterval(() => {
+    if (eraversePeers.size < 2) {
+      eraversePeers.forEach((p) => {
+        p.dirty = false;
+      });
+      return;
+    }
+
+    const dirtyByZone = new Map<string, Array<[string, number, number, number, number, number]>>();
+    eraversePeers.forEach((p) => {
+      if (!p.dirty) return;
+      p.dirty = false;
+      const flags = (p.moving ? 1 : 0) | (p.sprinting ? 2 : 0) | (p.sitting ? 4 : 0);
+      let list = dirtyByZone.get(p.zone);
+      if (!list) {
+        list = [];
+        dirtyByZone.set(p.zone, list);
+      }
+      list.push([p.peerId, p.x, p.y, p.z, p.rotY, flags]);
+    });
+
+    if (dirtyByZone.size === 0) return;
+
+    dirtyByZone.forEach((tuples, zone) => {
+      const raw = JSON.stringify({ type: "eraverse:batch", z: zone, p: tuples });
+      eraversePeers.forEach((recipient) => {
+        if (recipient.zone !== zone) return;
+        if (tuples.length === 1 && tuples[0][0] === recipient.peerId) return;
+        if (recipient.ws.readyState === WebSocket.OPEN) {
+          try {
+            recipient.ws.send(raw);
+          } catch {}
+        }
+      });
+    });
+  }, 40);
+
+  // =========================================================================
+  // LOW-LATENCY MULTIPLAYER HAMSTER PAINTBALL ROOMS (30 Hz / 33ms relay)
+  // =========================================================================
+  interface PaintballPeerRecord {
+    peerId: string;
+    name: string;
+    team: "red" | "blue";
+    skinIdx: number;
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    stance: number; // 0=stand, 1=crouch, 2=crawl
+    hp: number;
+    shield: number;
+    kos: number;
+    alive: boolean;
+    dirty: boolean;
+    ws: WebSocket;
+  }
+
+  interface PaintballRoomState {
+    roomId: string;
+    hostPeerId: string;
+    redScore: number;
+    blueScore: number;
+    peers: Map<string, PaintballPeerRecord>;
+  }
+
+  const paintballRooms = new Map<string, PaintballRoomState>();
+
+  const serializePbPeer = (p: PaintballPeerRecord) => ({
+    peerId: p.peerId,
+    name: p.name,
+    team: p.team,
+    skinIdx: p.skinIdx,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    rotY: p.rotY,
+    stance: p.stance,
+    hp: p.hp,
+    shield: p.shield,
+    kos: p.kos,
+    alive: p.alive,
+  });
+
+  const broadcastPbRoom = (
+    room: PaintballRoomState,
+    payload: Record<string, unknown>,
+    excludePeerId?: string
+  ) => {
+    const raw = JSON.stringify(payload);
+    room.peers.forEach((p) => {
+      if (p.peerId === excludePeerId) return;
+      if (p.ws.readyState === WebSocket.OPEN) {
+        try {
+          p.ws.send(raw);
+        } catch {}
+      }
+    });
+  };
+
+  const leavePaintballRoom = (roomId: string | null, peerId: string) => {
+    if (!roomId) return;
+    const room = paintballRooms.get(roomId);
+    if (!room) return;
+    if (!room.peers.delete(peerId)) return;
+    if (room.peers.size === 0) {
+      paintballRooms.delete(roomId);
+      return;
+    }
+    if (room.hostPeerId === peerId) {
+      room.hostPeerId = Array.from(room.peers.keys())[0] || "";
+    }
+    broadcastPbRoom(room, {
+      type: "pb:leave",
+      peerId,
+      hostPeerId: room.hostPeerId,
+    });
+  };
+
+  // 30 Hz (33ms) ultra-low-latency paintball player position & aim batcher
+  setInterval(() => {
+    paintballRooms.forEach((room) => {
+      if (room.peers.size < 2) {
+        room.peers.forEach((p) => {
+          p.dirty = false;
+        });
+        return;
+      }
+      const tuples: Array<[string, number, number, number, number, number, number, number]> = [];
+      room.peers.forEach((p) => {
+        if (!p.dirty) return;
+        p.dirty = false;
+        // [peerId, x, y, z, rotY, stanceAndAlive, hp, shield]
+        const flags = (p.stance & 3) | (p.alive ? 4 : 0);
+        tuples.push([p.peerId, p.x, p.y, p.z, p.rotY, flags, p.hp, p.shield]);
+      });
+      if (tuples.length === 0) return;
+      const raw = JSON.stringify({ type: "pb:batch", p: tuples });
+      room.peers.forEach((recipient) => {
+        if (tuples.length === 1 && tuples[0][0] === recipient.peerId) return;
+        if (recipient.ws.readyState === WebSocket.OPEN) {
+          try {
+            recipient.ws.send(raw);
+          } catch {}
+        }
+      });
+    });
+  }, 33);
+
   // Heartbeat sweep to clean up stale EraVerse sockets
   setInterval(() => {
     const now = Date.now();
@@ -1347,17 +1504,203 @@ Requirements:
 
   eraverseWss.on("connection", (ws) => {
     const peerId = `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    let activePbRoomId: string | null = null;
 
     ws.on("message", (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
         const type = String(msg?.type || "");
 
-        if (type === "eraverse:join") {
-          const clampCoord = (v: unknown, min: number, max: number) => {
-            const n = Number(v);
-            return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : 0;
+        // ---- Hamster Paintball Live Multiplayer Events ----
+        if (type === "pb:join") {
+          const roomId = String(msg.roomId || "stadium:teams").slice(0, 48);
+          if (activePbRoomId && activePbRoomId !== roomId) {
+            leavePaintballRoom(activePbRoomId, peerId);
+          }
+          let room = paintballRooms.get(roomId);
+          if (!room) {
+            room = {
+              roomId,
+              hostPeerId: peerId,
+              redScore: 0,
+              blueScore: 0,
+              peers: new Map(),
+            };
+            paintballRooms.set(roomId, room);
+          }
+          const isTeams = roomId.endsWith(":teams");
+          let redCount = 0;
+          let blueCount = 0;
+          room.peers.forEach((ep) => {
+            if (ep.team === "red") redCount++;
+            else blueCount++;
+          });
+          const team: "red" | "blue" = isTeams
+            ? msg.team === "blue"
+              ? "blue"
+              : redCount <= blueCount
+              ? "red"
+              : "blue"
+            : "red";
+
+          const pbPeer: PaintballPeerRecord = {
+            peerId,
+            name: String(msg.name || "Player").trim().slice(0, 24) || "Player",
+            team,
+            skinIdx: Math.max(0, Math.min(5, Number(msg.skinIdx) || 0)),
+            x: clampEraCoord(msg.x, -62, 62),
+            y: clampEraCoord(msg.y, -2, 32),
+            z: clampEraCoord(msg.z, -52, 52),
+            rotY: Number.isFinite(Number(msg.rotY)) ? round2(Number(msg.rotY)) : 0,
+            stance: 0,
+            hp: 100,
+            shield: 100,
+            kos: 0,
+            alive: true,
+            dirty: false,
+            ws,
           };
+          room.peers.set(peerId, pbPeer);
+          if (!room.hostPeerId || !room.peers.has(room.hostPeerId)) {
+            room.hostPeerId = peerId;
+          }
+          activePbRoomId = roomId;
+
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: "pb:snapshot",
+                selfPeerId: peerId,
+                roomId,
+                hostPeerId: room.hostPeerId,
+                assignedTeam: team,
+                redScore: room.redScore,
+                blueScore: room.blueScore,
+                peers: Array.from(room.peers.values()).map(serializePbPeer),
+              })
+            );
+          }
+          broadcastPbRoom(
+            room,
+            {
+              type: "pb:join",
+              peer: serializePbPeer(pbPeer),
+              hostPeerId: room.hostPeerId,
+            },
+            peerId
+          );
+          return;
+        }
+
+        if (type === "pb:leave") {
+          leavePaintballRoom(activePbRoomId, peerId);
+          activePbRoomId = null;
+          return;
+        }
+
+        if (type === "pb:move" && activePbRoomId) {
+          const room = paintballRooms.get(activePbRoomId);
+          const p = room?.peers.get(peerId);
+          if (!room || !p) return;
+          if (Number.isFinite(Number(msg.x))) p.x = clampEraCoord(msg.x, -62, 62);
+          if (Number.isFinite(Number(msg.y))) p.y = clampEraCoord(msg.y, -2, 32);
+          if (Number.isFinite(Number(msg.z))) p.z = clampEraCoord(msg.z, -52, 52);
+          if (Number.isFinite(Number(msg.rotY))) p.rotY = round2(Number(msg.rotY));
+          if (Number.isFinite(Number(msg.st))) p.stance = Math.max(0, Math.min(2, Number(msg.st) | 0));
+          if (Number.isFinite(Number(msg.hp))) p.hp = Math.max(0, Math.min(100, Math.round(Number(msg.hp))));
+          if (Number.isFinite(Number(msg.sh))) p.shield = Math.max(0, Math.min(100, Math.round(Number(msg.sh))));
+          p.alive = msg.al !== 0;
+          p.dirty = true;
+          return;
+        }
+
+        if (type === "pb:fire" && activePbRoomId) {
+          const room = paintballRooms.get(activePbRoomId);
+          const p = room?.peers.get(peerId);
+          if (!room || !p) return;
+          // Zero-latency immediate relay of paintball shots!
+          broadcastPbRoom(
+            room,
+            {
+              type: "pb:fire",
+              peerId,
+              name: p.name,
+              team: p.team,
+              ox: round2(Number(msg.ox) || p.x),
+              oy: round2(Number(msg.oy) || p.y + 1.3),
+              oz: round2(Number(msg.oz) || p.z),
+              vx: round2(Number(msg.vx) || 0),
+              vy: round2(Number(msg.vy) || 0),
+              vz: round2(Number(msg.vz) || 0),
+              color: Number(msg.color) || (p.team === "red" ? 0xf43f5e : 0x38bdf8),
+            },
+            peerId
+          );
+          return;
+        }
+
+        if (type === "pb:bot_sync" && activePbRoomId) {
+          const room = paintballRooms.get(activePbRoomId);
+          if (!room || room.hostPeerId !== peerId) return;
+          if (!Array.isArray(msg.b)) return;
+          broadcastPbRoom(room, { type: "pb:bot_sync", b: msg.b.slice(0, 10) }, peerId);
+          return;
+        }
+
+        if (type === "pb:score" && activePbRoomId) {
+          const room = paintballRooms.get(activePbRoomId);
+          const p = room?.peers.get(peerId);
+          if (!room || !p) return;
+          const addRed = Math.max(0, Math.min(150, Number(msg.addRed) || 0));
+          const addBlue = Math.max(0, Math.min(150, Number(msg.addBlue) || 0));
+          room.redScore += addRed;
+          room.blueScore += addBlue;
+          if (msg.koBotId) {
+            broadcastPbRoom(
+              room,
+              {
+                type: "pb:ko",
+                killerId: peerId,
+                killerName: p.name,
+                killerTeam: p.team,
+                botId: String(msg.koBotId).slice(0, 32),
+                botName: String(msg.botName || "AI Hamster").slice(0, 28),
+                redScore: room.redScore,
+                blueScore: room.blueScore,
+              },
+              peerId
+            );
+          } else {
+            broadcastPbRoom(room, {
+              type: "pb:score",
+              redScore: room.redScore,
+              blueScore: room.blueScore,
+            });
+          }
+          return;
+        }
+
+        if (type === "pb:hit_peer" && activePbRoomId) {
+          const room = paintballRooms.get(activePbRoomId);
+          const attacker = room?.peers.get(peerId);
+          const targetId = String(msg.targetPeerId || "");
+          const target = room?.peers.get(targetId);
+          if (!room || !attacker || !target) return;
+          broadcastPbRoom(
+            room,
+            {
+              type: "pb:hit_peer",
+              attackerId: peerId,
+              attackerName: attacker.name,
+              attackerTeam: attacker.team,
+              targetPeerId: targetId,
+              dmg: Math.max(5, Math.min(40, Number(msg.dmg) || 28)),
+            }
+          );
+          return;
+        }
+
+        if (type === "eraverse:join") {
           const record: EraVersePeerRecord = {
             peerId,
             userId: String(msg.userId || peerId).slice(0, 96),
@@ -1365,10 +1708,10 @@ Requirements:
             role: String(msg.role || "Student").slice(0, 32),
             cohort: String(msg.cohort || "IELTS").slice(0, 32),
             zone: String(msg.zone || "campus").slice(0, 48),
-            x: clampCoord(msg.x, -260, 260),
-            y: clampCoord(msg.y, -10, 140),
-            z: clampCoord(msg.z, -260, 260),
-            rotY: Number.isFinite(Number(msg.rotY)) ? Number(msg.rotY) : 0,
+            x: clampEraCoord(msg.x, -260, 580),
+            y: clampEraCoord(msg.y, -10, 140),
+            z: clampEraCoord(msg.z, -260, 580),
+            rotY: Number.isFinite(Number(msg.rotY)) ? round2(Number(msg.rotY)) : 0,
             moving: Boolean(msg.moving),
             sprinting: Boolean(msg.sprinting),
             sitting: Boolean(msg.sitting),
@@ -1378,6 +1721,8 @@ Requirements:
             avatar: typeof msg.avatar === "object" && msg.avatar ? msg.avatar : {},
             ws,
             lastSeen: Date.now(),
+            lastSeq: 0,
+            dirty: false,
           };
           eraversePeers.set(peerId, record);
 
@@ -1396,15 +1741,47 @@ Requirements:
           const peer = eraversePeers.get(peerId);
           if (!peer) return;
           peer.lastSeen = Date.now();
+
+          if (typeof msg.seq === "number" && Number.isFinite(msg.seq)) {
+            if (msg.seq <= peer.lastSeq && peer.lastSeq - msg.seq < 1000) return;
+            peer.lastSeq = msg.seq;
+          }
+
+          const prevZone = peer.zone;
           if (typeof msg.zone === "string") peer.zone = msg.zone.slice(0, 48);
-          if (Number.isFinite(Number(msg.x))) peer.x = Math.max(-260, Math.min(260, Number(msg.x)));
-          if (Number.isFinite(Number(msg.y))) peer.y = Math.max(-10, Math.min(140, Number(msg.y)));
-          if (Number.isFinite(Number(msg.z))) peer.z = Math.max(-260, Math.min(260, Number(msg.z)));
-          if (Number.isFinite(Number(msg.rotY))) peer.rotY = Number(msg.rotY);
-          peer.moving = Boolean(msg.moving);
-          peer.sprinting = Boolean(msg.sprinting);
-          peer.sitting = Boolean(msg.sitting);
-          broadcastEraVerse({ type: "eraverse:peer_update", peer: serializeEraVersePeer(peer) }, peerId);
+          if (Number.isFinite(Number(msg.x))) peer.x = clampEraCoord(msg.x, -260, 580);
+          if (Number.isFinite(Number(msg.y))) peer.y = clampEraCoord(msg.y, -10, 140);
+          if (Number.isFinite(Number(msg.z))) peer.z = clampEraCoord(msg.z, -260, 580);
+          if (Number.isFinite(Number(msg.rotY))) peer.rotY = round2(Number(msg.rotY));
+
+          if (typeof msg.f === "number") {
+            peer.moving = (msg.f & 1) !== 0;
+            peer.sprinting = (msg.f & 2) !== 0;
+            peer.sitting = (msg.f & 4) !== 0;
+          } else {
+            peer.moving = Boolean(msg.moving);
+            peer.sprinting = Boolean(msg.sprinting);
+            peer.sitting = Boolean(msg.sitting);
+          }
+
+          if (peer.zone !== prevZone) {
+            // Immediate lightweight zone-change notification so rooms update instantly
+            broadcastEraVerse(
+              {
+                type: "eraverse:peer_zone",
+                peerId,
+                zone: peer.zone,
+                x: peer.x,
+                y: peer.y,
+                z: peer.z,
+                rotY: peer.rotY,
+              },
+              peerId
+            );
+            peer.dirty = false;
+          } else {
+            peer.dirty = true;
+          }
         } else if (type === "eraverse:profile") {
           const peer = eraversePeers.get(peerId);
           if (!peer) return;
@@ -1432,6 +1809,7 @@ Requirements:
     });
 
     ws.on("close", () => {
+      leavePaintballRoom(activePbRoomId, peerId);
       if (eraversePeers.delete(peerId)) {
         broadcastEraVerse({ type: "eraverse:peer_leave", peerId });
       }

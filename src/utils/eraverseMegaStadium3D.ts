@@ -1606,9 +1606,11 @@ export function buildHamsterFighter3D(
     leftLeg,
     rightLeg,
     markerGroup,
+    markerBaseZ: 0.68,
     muzzleTip,
     muzzleFlash,
     shieldBubble,
+    teamRing,
     plateSprite,
     updateNameplate,
     recoil: 0

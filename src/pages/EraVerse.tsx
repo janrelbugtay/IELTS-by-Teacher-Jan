@@ -62,6 +62,13 @@ import {
   createCatchShowcaseRig,
   createOceanWildlifeSystem
 } from '../utils/eraverseFishingWildlife3D';
+import { EraVerseCameraOcclusionSystem } from '../utils/eraverseCameraOcclusion';
+import {
+  WorldZoneStreamer,
+  createLightweightAvatarProxy,
+  getGlbSlotBudgetForTier,
+  mergeStaticGroupMeshesByMaterial
+} from '../utils/eraversePerfOptimizers';
 import {
   Headphones,
   BookOpen,
@@ -1987,7 +1994,7 @@ const INTERIOR_ORIGIN = { x: 500, y: 0, z: 500 };
 // Reusable module-scope math vectors to prevent GC spikes
 const _camTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
-const _rayDir = new THREE.Vector3();
+const _safeCamPos = new THREE.Vector3();
 
 export function EraVerse() {
   const { user, userCourse, isAdmin, signOut } = useAuth();
@@ -4074,6 +4081,13 @@ export function EraVerse() {
     mpClient.onPeerUpdate = (peer) => {
       peerManager.upsertPeer(peer);
     };
+    mpClient.onPeerBatch = (zone, tuples) => {
+      peerManager.applyCompactBatch(zone, tuples);
+    };
+    mpClient.onPeerZone = (peerId, zone, x, y, z, rotY) => {
+      peerManager.applyPeerZone(peerId, zone, x, y, z, rotY);
+      syncLivePeerHud();
+    };
     mpClient.onPeerLeave = (peerId) => {
       peerManager.removePeer(peerId);
       syncLivePeerHud();
@@ -4553,7 +4567,14 @@ export function EraVerse() {
       holoScreenBack,
       ...monthlyBoardMonument.clickableMeshes
     ];
-    const allBuildingOccluderMeshes: THREE.Mesh[] = [];
+    const cameraOcclusion = new EraVerseCameraOcclusionSystem();
+    const worldZoneStreamer = new WorldZoneStreamer();
+    const forceWakeMountainSet = new Set<string>(['west_mountain']);
+    const forceWakeBeachPortSet = new Set<string>(['south_beach', 'port_and_islands']);
+    const disposableMergedGeos: THREE.BufferGeometry[] = [];
+    const disposableInstancedMeshes: THREE.InstancedMesh[] = [];
+    cameraOcclusion.registerFadeProp(monumentGroup);
+    cameraOcclusion.registerFadeProp(monthlyBoardMonument.group);
 
     const curbMatShared = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.15 });
 
@@ -4831,7 +4852,7 @@ export function EraVerse() {
 
       bGroup.add(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
       clickableBuildingMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
-      allBuildingOccluderMeshes.push(rearBody, frontLeftWing, frontRightWing, frontTopLintel);
+      const thisBuildingWallMeshes: THREE.Mesh[] = [rearBody, frontLeftWing, frontRightWing, frontTopLintel];
 
       if (b.hasBackDoor) {
         const backDir = -b.frontDir;
@@ -4855,7 +4876,7 @@ export function EraVerse() {
 
         bGroup.add(backLeftWing, backRightWing, backTopLintel);
         clickableBuildingMeshes.push(backLeftWing, backRightWing, backTopLintel);
-        allBuildingOccluderMeshes.push(backLeftWing, backRightWing, backTopLintel);
+        thisBuildingWallMeshes.push(backLeftWing, backRightWing, backTopLintel);
       }
 
       const roofMat = new THREE.MeshStandardMaterial({
@@ -4873,7 +4894,7 @@ export function EraVerse() {
       cornice.userData = { buildingId: b.id };
       bGroup.add(cornice);
       clickableBuildingMeshes.push(cornice);
-      allBuildingOccluderMeshes.push(cornice);
+      thisBuildingWallMeshes.push(cornice);
 
       const upperDeck = new THREE.Mesh(
         new THREE.BoxGeometry(b.w - 2.8, 1.6, b.d - 2.8),
@@ -5348,6 +5369,14 @@ export function EraVerse() {
       }
 
       scene.add(bGroup);
+      bGroup.updateMatrixWorld(true);
+      cameraOcclusion.registerSolidWall(thisBuildingWallMeshes, {
+        x: b.x,
+        z: b.z,
+        radius: Math.hypot(b.w * 0.5, b.d * 0.5) + 1.2,
+        buildingId: b.id,
+        closeFadeMaterials: buildingWallMaterials
+      });
 
       // Split collider around the doorway opening(s) so the player can walk smoothly through the open sliding doors
       const doorOpeningHalfW = 2.0;
@@ -5698,6 +5727,7 @@ export function EraVerse() {
       });
 
       scene.add(gGroup);
+      cameraOcclusion.registerFadeProp(gGroup);
     };
     createDetailedGoal(-1); // [0] West Goal (X = -110, defended by Ally Keeper Sam)
     createDetailedGoal(1);  // [1] East Goal (X = -66, defended by Keeper Max — Player's Target!)
@@ -5763,6 +5793,7 @@ export function EraVerse() {
       head.add(glow);
       tower.add(head);
       scene.add(tower);
+      cameraOcclusion.registerFadeProp(tower);
     });
 
     // Open-air pitch layout: no side grandstands, spectator bleachers, barriers, or entrance signage
@@ -6527,6 +6558,7 @@ export function EraVerse() {
 
     tennisCourtGroup.add(tennisStandGroup);
     scene.add(tennisCourtGroup);
+    cameraOcclusion.registerDistrictSubtree(tennisCourtGroup, 'auto');
 
     // 6. Active Yellow Tennis Ball Mesh
     const pickleBallMesh = new THREE.Mesh(
@@ -6671,6 +6703,16 @@ export function EraVerse() {
     // 5B. MEGA BATTLE STADIUM ARENA (Hamster Paintball Champions Colosseum — right next to Era Tennis Court!)
     const campusMegaStadium = buildCampusMegaStadiumLandmark();
     scene.add(campusMegaStadium.group);
+    cameraOcclusion.registerDistrictSubtree(campusMegaStadium.group, 'auto');
+    worldZoneStreamer.registerZone({
+      id: 'mega_stadium',
+      roots: [campusMegaStadium.group],
+      minX: 35,
+      maxX: 120,
+      minZ: 10,
+      maxZ: 95,
+      extraPad: 22
+    });
     colliders.push(...campusMegaStadium.colliders);
     let lastNearMegaStadium = false;
 
@@ -6823,7 +6865,9 @@ export function EraVerse() {
         });
 
         scene.add(tree);
+        disposableMergedGeos.push(...mergeStaticGroupMeshesByMaterial(tree));
         tree.updateMatrixWorld(true);
+        cameraOcclusion.registerFadeProp(tree, { x: tx, z: tz, radius: 2.35 * scale });
         tree.traverse((n) => {
           n.matrixAutoUpdate = false;
         });
@@ -6856,32 +6900,62 @@ export function EraVerse() {
         });
 
         scene.add(tree);
+        disposableMergedGeos.push(...mergeStaticGroupMeshesByMaterial(tree));
         tree.updateMatrixWorld(true);
+        cameraOcclusion.registerFadeProp(tree, { x: tx, z: tz, radius: 2.3 * scale });
         tree.traverse((n) => {
           n.matrixAutoUpdate = false;
         });
       }
     };
 
-    // A. NORTH HORIZON (-Z): ERA Town Village Green Tree & Garden Border (No inaccessible decorative skyscrapers)
+    // A. NORTH HORIZON (-Z): ERA Town Village Green Tree & Garden Border (InstancedMesh batched: 96 draw calls -> 2)
     const buildNorthCitySkyline = () => {
       const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
       const flowerColors = [0xf43f5e, 0xfacc15, 0xa855f7, 0x38bdf8, 0xfb923c];
+      const txValues: number[] = [];
       for (let tx = -138; tx <= 74; tx += 14) {
+        txValues.push(tx);
         createStylizedTree(tx, -140, 1.05 + ((Math.abs(tx) % 3) * 0.12));
-        const hedge = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.1, 1.8), hedgeMat);
-        hedge.position.set(tx + 7, 0.55, -139.5);
-        hedge.castShadow = true;
-        scene.add(hedge);
-        for (let f = -2; f <= 2; f++) {
-          const blossom = new THREE.Mesh(
-            new THREE.SphereGeometry(0.22, 8, 8),
-            new THREE.MeshBasicMaterial({ color: flowerColors[Math.abs(tx + f) % flowerColors.length] })
-          );
-          blossom.position.set(tx + 7 + f * 1.6, 1.15, -138.8);
-          scene.add(blossom);
-        }
       }
+
+      const hedgeGeo = new THREE.BoxGeometry(8.5, 1.1, 1.8);
+      const hedgeInst = new THREE.InstancedMesh(hedgeGeo, hedgeMat, txValues.length);
+      hedgeInst.castShadow = !lowPerfDevice;
+
+      const blossomGeo = new THREE.SphereGeometry(0.22, 7, 7);
+      const blossomMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const blossomInst = new THREE.InstancedMesh(blossomGeo, blossomMat, txValues.length * 5);
+
+      const dummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+      let bIdx = 0;
+
+      txValues.forEach((tx, hIdx) => {
+        dummy.position.set(tx + 7, 0.55, -139.5);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        hedgeInst.setMatrixAt(hIdx, dummy.matrix);
+
+        for (let f = -2; f <= 2; f++) {
+          dummy.position.set(tx + 7 + f * 1.6, 1.15, -138.8);
+          dummy.updateMatrix();
+          blossomInst.setMatrixAt(bIdx, dummy.matrix);
+          tmpColor.setHex(flowerColors[Math.abs(tx + f) % flowerColors.length]);
+          blossomInst.setColorAt(bIdx, tmpColor);
+          bIdx++;
+        }
+      });
+
+      hedgeInst.instanceMatrix.needsUpdate = true;
+      hedgeInst.computeBoundingSphere();
+      blossomInst.instanceMatrix.needsUpdate = true;
+      if (blossomInst.instanceColor) blossomInst.instanceColor.needsUpdate = true;
+      blossomInst.computeBoundingSphere();
+
+      scene.add(hedgeInst);
+      scene.add(blossomInst);
+      disposableInstancedMeshes.push(hedgeInst, blossomInst);
     };
     buildNorthCitySkyline();
 
@@ -6892,6 +6966,16 @@ export function EraVerse() {
       maxAnisotropy,
       createStylizedTree
     );
+    cameraOcclusion.registerDistrictSubtree(northAvenueDistrict.group, 'auto');
+    worldZoneStreamer.registerZone({
+      id: 'north_avenue',
+      roots: [northAvenueDistrict.group],
+      minX: -165,
+      maxX: 125,
+      minZ: -155,
+      maxZ: -55,
+      extraPad: 20
+    });
 
     // B. WEST HORIZON (-X): Layered Snow-Capped Alpine Mountain Range, Natural Gorge Waterfall, Cable Car, Summit Sky Cafe & Paraglider
     const buildWestMountainRange = () => {
@@ -8194,6 +8278,7 @@ export function EraVerse() {
       cableCarSim.playerGondola = playerGondola;
 
       const scenicGondola = createDetailedGondolaCabin(false);
+      scenicGondola.userData.noCameraFade = true;
       mtnGroup.add(scenicGondola);
       cableCarGondolas.push({
         group: scenicGondola,
@@ -8210,6 +8295,16 @@ export function EraVerse() {
       });
 
       scene.add(mtnGroup);
+      cameraOcclusion.registerDistrictSubtree(mtnGroup, 'auto', new Set(cableCarGondolas.map((g) => g.group)));
+      worldZoneStreamer.registerZone({
+        id: 'west_mountain',
+        roots: [mtnGroup],
+        minX: -260,
+        maxX: -145,
+        minZ: -145,
+        maxZ: 145,
+        extraPad: 45
+      });
     };
     buildWestMountainRange();
 
@@ -8775,9 +8870,17 @@ export function EraVerse() {
           crownGroup.add(frondPivot);
         }
 
+        // Merge palm trunk rings (6 -> 2 draw calls) & swaying crown fronds/coconuts (28 -> 5 draw calls)
+        disposableMergedGeos.push(
+          ...mergeStaticGroupMeshesByMaterial(palm, {
+            skipPredicate: (m) => m.material instanceof THREE.MeshBasicMaterial
+          }),
+          ...mergeStaticGroupMeshesByMaterial(crownGroup)
+        );
         palm.add(crownGroup);
         swayingPalmCrowns.push({ group: crownGroup, phase: (px + pz) * 0.25 });
         beachGroup.add(palm);
+        cameraOcclusion.registerFadeProp(palm, { x: px, z: pz, radius: 3.4 * sc });
 
         colliders.push({
           minX: px - 0.65,
@@ -9096,6 +9199,7 @@ export function EraVerse() {
         });
 
         beachGroup.add(spot);
+        cameraOcclusion.registerFadeProp(spot, { x: ux, z: uz, radius: 2.7 });
         colliders.push({
           minX: ux - 2.2,
           maxX: ux + 2.2,
@@ -9528,11 +9632,35 @@ export function EraVerse() {
       );
 
       scene.add(beachGroup);
+      cameraOcclusion.registerDistrictSubtree(beachGroup, 'auto');
+      worldZoneStreamer.registerZone({
+        id: 'south_beach',
+        roots: [beachGroup],
+        minX: -165,
+        maxX: 135,
+        minZ: 74,
+        maxZ: 225,
+        extraPad: 18
+      });
     };
     buildSouthBeachAndOcean();
 
     // Build 3D Mainland 3-Slip Island Port, Boarding Gate, 6 Color-Coded Boats (with 3D Boat Drivers) & 3 Tropical Fishing Islands
     const portAndIslands = buildPortAndIslands3D(scene, maxAnisotropy, lowPerfDevice);
+    cameraOcclusion.registerDistrictSubtree(
+      portAndIslands.group,
+      'auto',
+      new Set(Object.values(portAndIslands.boats).map((b) => b.group))
+    );
+    worldZoneStreamer.registerZone({
+      id: 'port_and_islands',
+      roots: [portAndIslands.group],
+      minX: -160,
+      maxX: 185,
+      minZ: 120,
+      maxZ: 280,
+      extraPad: 22
+    });
     colliders.push(...portAndIslands.portColliders);
 
     // Animated 3D Port Attendant Sam standing next to the Harbor Ticket Booth to collect boat fares & unlock the boarding gate
@@ -10128,9 +10256,14 @@ export function EraVerse() {
           });
           crown.add(frond);
         }
+        disposableMergedGeos.push(
+          ...mergeStaticGroupMeshesByMaterial(pGroup),
+          ...mergeStaticGroupMeshesByMaterial(crown)
+        );
         pGroup.add(crown);
         swayingPalmCrowns.push({ group: crown, phase: (px + pz) * 0.22 });
         eastGroup.add(pGroup);
+        cameraOcclusion.registerFadeProp(pGroup, { x: px, z: pz, radius: 3.2 * sc });
         colliders.push({ minX: px - 0.65, maxX: px + 0.65, minZ: pz - 0.65, maxZ: pz + 0.65 });
       };
 
@@ -10192,6 +10325,7 @@ export function EraVerse() {
         });
 
         eastGroup.add(uGroup);
+        cameraOcclusion.registerFadeProp(uGroup, { x: ux, z: uz, radius: 2.5 });
         colliders.push({ minX: ux - 1.6, maxX: ux + 1.6, minZ: uz - 2.1, maxZ: uz + 2.1 });
       });
 
@@ -10203,6 +10337,16 @@ export function EraVerse() {
       );
 
       scene.add(eastGroup);
+      cameraOcclusion.registerDistrictSubtree(eastGroup, 'auto');
+      worldZoneStreamer.registerZone({
+        id: 'east_lagoon',
+        roots: [eastGroup],
+        minX: 90,
+        maxX: 220,
+        minZ: -115,
+        maxZ: 145,
+        extraPad: 18
+      });
     };
     buildEastBeachAndFishingClub();
 
@@ -10330,6 +10474,7 @@ export function EraVerse() {
       name: string;
       cohort: string;
       hideNameplate?: boolean;
+      lazyGlb?: boolean;
       gender?: string;
       hairStyle?: string;
       bodyType?: string;
@@ -10349,6 +10494,157 @@ export function EraVerse() {
       shadowDisc.rotation.x = -Math.PI / 2;
       shadowDisc.position.y = 0.02;
       root.add(shadowDisc);
+
+      if (opts.lazyGlb) {
+        // Lightweight lazy-GLB path for roaming campus NPCs:
+        // Articulated low-poly chibi humanoid (with arms, legs, shoes, hair & eyes) until nearby GLB mounts!
+        const proxyRig = createLightweightAvatarProxy({
+          shirtColor: opts.topColor || opts.shirtColor,
+          pantsColor: opts.bottomColor || opts.pantsColor,
+          skinColor: opts.skinTone || opts.skinColor,
+          hairColor: opts.hairColor,
+          shoeColor: opts.shoeColor,
+          gender: opts.gender,
+          scale: 1.0
+        });
+        const proxyGroup = proxyRig.root;
+        root.add(proxyGroup);
+
+        const glbMountContainer = new THREE.Group();
+        root.add(glbMountContainer);
+
+        let activeRealGlb: GlbAvatarController | null = null;
+        let pendingState: GlbAnimState = 'idle';
+        let pendingMoveSpeed = 0;
+
+        const glbInputOpts = {
+          id: opts.id,
+          name: opts.name,
+          fullName: opts.fullName,
+          cohort: opts.cohort,
+          gender: opts.gender,
+          shirtColor: opts.shirtColor,
+          topColor: opts.topColor,
+          hairColor: opts.hairColor,
+          skinColor: opts.skinColor,
+          skinTone: opts.skinTone,
+          eyeColor: opts.eyeColor,
+          pantsColor: opts.pantsColor,
+          bottomColor: opts.bottomColor,
+          shoeColor: opts.shoeColor,
+          hatType: opts.hatType,
+          hatStyle: opts.hatStyle,
+          accessoryType: opts.accessoryType,
+          glassesStyle: opts.glassesStyle,
+          bagType: opts.bagType,
+          allowShopGear: Boolean(opts.hideNameplate || opts.allowShopGear),
+          vehicleType: opts.vehicleType,
+          rideStyle: opts.rideStyle,
+          bodyType: opts.bodyType
+        };
+
+        const ensureGlbActive = (): boolean => {
+          if (activeRealGlb) return false;
+          const mounted = createCustomizedGlbAvatar(glbInputOpts, {
+            targetHeight: 3.24,
+            priority: 'normal',
+            onReady: () => {
+              if (activeRealGlb === mounted) {
+                proxyGroup.visible = false;
+              }
+            }
+          });
+          createdGlbAvatars.add(mounted);
+          glbMountContainer.add(mounted.container);
+          mounted.setAnimState(pendingState, false, pendingMoveSpeed);
+          if (mounted.isLoaded()) {
+            proxyGroup.visible = false;
+          }
+          activeRealGlb = mounted;
+          return true;
+        };
+
+        const releaseGlb = () => {
+          if (!activeRealGlb) return;
+          glbMountContainer.remove(activeRealGlb.container);
+          activeRealGlb.dispose();
+          createdGlbAvatars.delete(activeRealGlb);
+          activeRealGlb = null;
+          proxyGroup.visible = true;
+        };
+
+        const lazyGlbWrapper: GlbAvatarController = {
+          style: {
+            key: String(opts.id || opts.name || 'npc'),
+            gender: opts.gender === 'girl' ? 'girl' : 'boy',
+            baseModel: 'mike',
+            skinHex: opts.skinColor || '#f5c29b',
+            eyeHex: '#1e293b',
+            hairHex: opts.hairColor || '#1e293b',
+            topHex: opts.shirtColor || '#2563eb',
+            bottomHex: opts.pantsColor || '#1e293b',
+            shoeHex: '#0f172a',
+            accentHex: '#38bdf8',
+            eyewear: 'none',
+            headwear: 'none',
+            backGear: 'none',
+            blushStrength: 0,
+            heightScale: 1,
+            widthScale: 1
+          },
+          container: glbMountContainer,
+          isLoaded: () => Boolean(activeRealGlb && activeRealGlb.isLoaded()),
+          setAnimState: (state: GlbAnimState, forceRestart?: boolean, moveSpeed?: number) => {
+            pendingState = state;
+            if (typeof moveSpeed === 'number') pendingMoveSpeed = moveSpeed;
+            if (activeRealGlb) {
+              activeRealGlb.setAnimState(state, forceRestart, moveSpeed);
+            }
+          },
+          getRightHandBone: () => (activeRealGlb ? activeRealGlb.getRightHandBone() : null),
+          update: (delta: number) => {
+            if (activeRealGlb) {
+              if (proxyGroup.visible && activeRealGlb.isLoaded()) {
+                proxyGroup.visible = false;
+              }
+              activeRealGlb.update(delta);
+            } else {
+              proxyGroup.visible = true;
+            }
+          },
+          dispose: () => {
+            releaseGlb();
+          }
+        };
+
+        if (!opts.hideNameplate) {
+          const nameplate = createNameplateSprite(opts.name, opts.cohort);
+          root.add(nameplate);
+        }
+
+        const vehicleDummy = new THREE.Group();
+        const hairDummy = new THREE.Group();
+
+        return {
+          root,
+          glb: lazyGlbWrapper,
+          ensureGlbActive,
+          releaseGlb,
+          isGlbActive: () => activeRealGlb !== null,
+          proxyGroup,
+          hipsGroup: proxyRig.hipsGroup,
+          defaultHipsY: proxyRig.defaultHipsY,
+          vehicleGroup: vehicleDummy,
+          bodyGroup: proxyRig.bodyGroup,
+          leftLeg: proxyRig.leftLeg,
+          rightLeg: proxyRig.rightLeg,
+          leftArm: proxyRig.leftArm,
+          rightArm: proxyRig.rightArm,
+          headGroup: proxyRig.headGroup,
+          eyelids: [] as THREE.Mesh[],
+          hairSwayGroup: hairDummy
+        };
+      }
 
       const built = buildRealisticCharacter3D(
         {
@@ -10415,6 +10711,10 @@ export function EraVerse() {
       return {
         root,
         glb,
+        ensureGlbActive: () => false,
+        releaseGlb: () => {},
+        isGlbActive: () => true,
+        proxyGroup: null as THREE.Group | null,
         hipsGroup: built.hipsGroup,
         defaultHipsY: built.hipsGroup.position.y,
         vehicleGroup: built.vehicleGroup,
@@ -10753,6 +11053,7 @@ export function EraVerse() {
     const npcHitboxGeo = new THREE.CylinderGeometry(0.75, 0.75, 3.3, 8);
     const npcHitboxMat = new THREE.MeshBasicMaterial({ visible: false });
     const npcGroup = new THREE.Group();
+    npcGroup.visible = false;
     scene.add(npcGroup);
 
     const pickNextBuildingForNpc = (prof: IeltsCharacterProfile, idx: number): BuildingZone => {
@@ -10838,6 +11139,7 @@ export function EraVerse() {
           accessoryType: prof.accessoryType,
           name: prof.name,
           cohort: prof.cohort,
+          lazyGlb: true,
           gender: prof.gender,
           hairStyle: prof.hairStyle,
           bodyType: prof.bodyType,
@@ -11494,6 +11796,10 @@ export function EraVerse() {
           interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
           interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.85;
         }
+        const excludeNpcRoots: THREE.Object3D[] = [];
+        cached.interiorNpcActors.forEach((a) => excludeNpcRoots.push(a.rig.root));
+        cached.facultyNpcActors.forEach((a) => excludeNpcRoots.push(a.rig.root));
+        cameraOcclusion.setActiveInteriorRoom(cached.roomRoot, excludeNpcRoots);
         return;
       }
 
@@ -14286,10 +14592,9 @@ export function EraVerse() {
           });
         });
 
-        // 4. Seat Classmates at Their Own Assigned Chairs (always keep the logged-in player's assigned chair open!)
-        const candidateSeatIndices = useFourRows
-          ? [0, 2, 5, 7, 8, 10, 13, 15]
-          : [0, 2, 5, 7, 8, 10];
+        // 4. Seat ALL unplayed classmates at their assigned classroom chairs first!
+        // Only the character currently being played by a live user can stand and move.
+        const candidateSeatIndices = assignedDesks.map((_, i) => i);
 
         candidateSeatIndices.forEach((deskIdx, idx) => {
           const assigned = assignedDesks[deskIdx];
@@ -14329,6 +14634,8 @@ export function EraVerse() {
               child.position.y = 2.95;
             }
           });
+          stRig.glb.setAnimState('sit', true);
+          stRig.glb.container.position.y = -0.02;
           interiorGroup.add(stRig.root);
           addInteriorPerson(seatX, seatZ, 0.72);
 
@@ -15785,66 +16092,8 @@ export function EraVerse() {
             createSpeechBubbleSprite
           });
         } else {
-          // For non-classroom hub rooms (EraGames, Era Gallery, Dashboard Hall, Practice Tests, Homework),
-          // also spawn dynamic IELTS 1 & IELTS 2 classmates walking in & out of the room and interacting!
-          const studentPool = npcActors
-            .map((n) => n.profile)
-            .filter((p) => p.cohort === 'IELTS 1' || p.cohort === 'IELTS 2');
-          const hubVisitorTargets = [
-            { x: -5.4, z: -3.2, prefName: 'Nhi' },
-            { x: 5.4, z: -3.2, prefName: 'Dan' },
-            { x: -3.8, z: 3.5, prefName: 'Tracy' },
-            { x: 3.8, z: 3.5, prefName: 'Vinh' }
-          ];
-          hubVisitorTargets.forEach((hv, hIdx) => {
-            const prof =
-              studentPool.find((p) => p.name.toLowerCase() === hv.prefName.toLowerCase()) ||
-              studentPool[(hIdx + 8) % Math.max(1, studentPool.length)] ||
-              DEFAULT_IELTS_CHARACTERS[(hIdx + 8) % DEFAULT_IELTS_CHARACTERS.length];
-            const hvRig = buildCharacterAvatar({
-              shirtColor: prof.shirtColor,
-              hairColor: prof.hairColor,
-              skinColor: prof.skinColor,
-              hatType: prof.hatType,
-              accessoryType: prof.accessoryType,
-              name: `${prof.name} • ${prof.cohort}`,
-              cohort: prof.cohort,
-              gender: prof.gender,
-              hairStyle: prof.hairStyle,
-              clothingType: prof.clothingType,
-              pantsColor: prof.pantsColor,
-              beltType: prof.beltType
-            });
-            const enteringNow = hIdx % 2 === 0;
-            hvRig.root.position.set(enteringNow ? (hIdx === 0 ? -0.8 : 0.8) : hv.x, 0, enteringNow ? 12.4 : hv.z);
-            hvRig.root.rotation.y = Math.PI;
-            interiorGroup.add(hvRig.root);
-
-            const hvHitbox = new THREE.Mesh(npcHitboxGeo, npcHitboxMat);
-            hvHitbox.position.y = 1.65;
-            hvHitbox.userData = { clickableNpcProfile: prof, clickableNpcId: prof.id };
-            hvRig.root.add(hvHitbox);
-            clickableInteriorNpcMeshes.push(hvHitbox);
-
-            interiorNpcActors.push({
-              profile: prof,
-              rig: hvRig,
-              role: 'roaming_visitor',
-              state: enteringNow ? 'walking_in' : 'at_spot',
-              targetX: hv.x,
-              targetZ: hv.z,
-              spotX: hv.x,
-              spotZ: hv.z,
-              timer: 4.5 + hIdx * 3.0,
-              walkPhase: hIdx * 1.4,
-              handRaiseTimer: 0,
-              smoothRotY: Math.PI,
-              greetWaveTimer: 0,
-              greetCooldown: 3 + hIdx * 2.0,
-              emoteType: 'none',
-              emoteTimer: 0
-            });
-          });
+          // Unplayed student characters stay seated in their classrooms first;
+          // only real connected players stand and roam hub rooms live.
         }
       }
 
@@ -15866,6 +16115,10 @@ export function EraVerse() {
         interiorExitLeftDoor.position.x = -1.06 - interiorExitOpenAmount * 1.85;
         interiorExitRightDoor.position.x = 1.06 + interiorExitOpenAmount * 1.85;
       }
+      const excludeNpcRoots: THREE.Object3D[] = [];
+      interiorNpcActors.forEach((a) => excludeNpcRoots.push(a.rig.root));
+      facultyNpcActors.forEach((a) => excludeNpcRoots.push(a.rig.root));
+      cameraOcclusion.setActiveInteriorRoom(roomRoot, excludeNpcRoots);
       } finally {
         interiorGroup.add = origInteriorAdd;
       }
@@ -16092,7 +16345,8 @@ export function EraVerse() {
       setNearClassroomDesk(null);
       setShowBookshopGuideModal(false);
       interiorGroup.visible = false;
-      npcGroup.visible = true;
+      cameraOcclusion.setActiveInteriorRoom(null);
+      npcGroup.visible = false;
       northAvenueDistrict.group.visible = true;
       campusMegaStadium.group.visible = true;
 
@@ -17885,7 +18139,6 @@ export function EraVerse() {
     window.addEventListener('keyup', onKeyUp);
 
     const raycaster = new THREE.Raycaster();
-    const camOcclusionRaycaster = new THREE.Raycaster();
     const mouseVec = new THREE.Vector2();
     const domElem = renderer.domElement;
 
@@ -18230,8 +18483,6 @@ export function EraVerse() {
     let lastHoloSignature = '';
     let lastMonthlyBoardSig = '';
     let tickFrameCount = 0;
-    let cachedOcclusionSafeDist: number | null = null;
-    let cachedOcclusionBuildingId: string | null = null;
 
     // Cache last-committed HUD proximity values so tick() never triggers redundant 60fps React re-renders
     const hudSyncCache = {
@@ -21603,12 +21854,73 @@ export function EraVerse() {
       }
 
       if (!activeInteriorBuilding) {
+        // Keep unplayed campus student NPCs hidden outdoors — they sit in their classroom first.
+        // Only active, real connected players (local player + live WebSocket peers) stand and move!
+        npcGroup.visible = false;
+      } else if (false) {
       let animatedNpcBudgetUsed = 0;
       const maxVisibleNpcDist = activeTier.npcMaxVisibleDist;
       const npcNearDist = activeTier.npcNearAnimDist;
       const npcMidDist = activeTier.npcMidAnimDist;
       const npcFarMod = activeTier.npcFarSkipMod;
       const npcFrameBudget = activeTier.npcMaxActivePerFrame;
+
+      // Distance-prioritized lazy GLB slot scheduler (every 4 frames ~66ms, online peers take priority)
+      if (tickFrameCount % 4 === 0 && npcActors.length > 0) {
+        const glbBudget = getGlbSlotBudgetForTier(activeTier.index);
+        const peerGlbUsed = peerManager.getActiveGlbCount();
+        const npcGlbLimit = Math.max(6, glbBudget.maxActiveGlb - peerGlbUsed);
+        let activeNpcGlbCount = 0;
+
+        // First release any far-away NPC GLB skeletons beyond sleepRadius
+        for (let i = 0; i < npcActors.length; i++) {
+          const a = npcActors[i];
+          if (!a.rig.isGlbActive()) continue;
+          const d = Math.hypot(
+            playerState.x - a.rig.root.position.x,
+            playerState.z - a.rig.root.position.z
+          );
+          if (d > glbBudget.sleepRadius || !a.rig.root.visible) {
+            a.rig.releaseGlb();
+          } else {
+            if (a.rig.proxyGroup && a.rig.proxyGroup.visible && a.rig.glb.isLoaded()) {
+              a.rig.proxyGroup.visible = false;
+            }
+            activeNpcGlbCount++;
+          }
+        }
+
+        // Next mount full GLB for closest unmounted NPCs within wakeRadius (staggered maxMountsPerPass)
+        if (activeNpcGlbCount < npcGlbLimit) {
+          let mountsThisPass = 0;
+          const candidates: Array<{ npc: NpcActor; dist: number }> = [];
+          for (let i = 0; i < npcActors.length; i++) {
+            const a = npcActors[i];
+            if (a.rig.isGlbActive() || !a.rig.root.visible) continue;
+            const d = Math.hypot(
+              playerState.x - a.rig.root.position.x,
+              playerState.z - a.rig.root.position.z
+            );
+            if (d <= glbBudget.wakeRadius) {
+              candidates.push({ npc: a, dist: d });
+            }
+          }
+          candidates.sort((a, b) => a.dist - b.dist);
+          for (
+            let c = 0;
+            c < candidates.length &&
+            activeNpcGlbCount < npcGlbLimit &&
+            mountsThisPass < glbBudget.maxMountsPerPass;
+            c++
+          ) {
+            if (candidates[c].npc.rig.ensureGlbActive()) {
+              activeNpcGlbCount++;
+              mountsThisPass++;
+            }
+          }
+        }
+      }
+
       npcActors.forEach((npc, idx) => {
         const distToPlayerNpc = Math.hypot(
           playerState.x - npc.rig.root.position.x,
@@ -21618,6 +21930,9 @@ export function EraVerse() {
         if (distToPlayerNpc > maxVisibleNpcDist) {
           npc.rig.root.visible = false;
           npc.racketMesh.visible = false;
+          if (npc.rig.isGlbActive()) {
+            npc.rig.releaseGlb();
+          }
           return;
         }
         const npcSkipMod =
@@ -21629,8 +21944,8 @@ export function EraVerse() {
         if (npcSkipMod > 1 && (tickFrameCount + idx) % npcSkipMod !== 0) {
           return;
         }
-        // Cap per-frame skinned skeleton updates on mobile while always keeping closest classmates smooth
-        if (distToPlayerNpc > 12 && animatedNpcBudgetUsed >= npcFrameBudget) {
+        // Cap per-frame skinned skeleton updates on mobile while always keeping nearby classmates smooth
+        if (distToPlayerNpc > 26 && animatedNpcBudgetUsed >= npcFrameBudget) {
           return;
         }
         animatedNpcBudgetUsed++;
@@ -22132,6 +22447,15 @@ export function EraVerse() {
           const dToPlayer = Math.hypot(playerState.x - worldNpcX, playerState.z - worldNpcZ);
 
           if (inpc.role === 'seated_student') {
+            // If a real connected player is actively playing this character right now, hide the seated duplicate
+            const livePeerNames = peerManager.getLiveSummaries();
+            const isCurrentlyPlayedOnline = livePeerNames.some(
+              (lp) => lp.name.trim().toLowerCase() === inpc.profile.name.trim().toLowerCase()
+            );
+            inpc.rig.root.visible = !isCurrentlyPlayedOnline;
+            if (isCurrentlyPlayedOnline) {
+              return;
+            }
             // Seated students sit directly on their chair facing the chalkboard, take notes, and wave/raise hand
             inpc.rig.root.position.y = 0;
             inpc.rig.hipsGroup.position.y = 0.56 + Math.sin(elapsed * 2.2 + idx) * 0.012;
@@ -22800,71 +23124,42 @@ export function EraVerse() {
           playerState.z + Math.cos(camState.yaw) * horizDist
         );
 
-        if (!activeInteriorBuilding && playerState.y < 35 && cableCarSim.phase === 'idle') {
-          let nearAnyBuilding = false;
-          for (let i = 0; i < doorControllers.length; i++) {
-            const dc = doorControllers[i];
-            for (let m = 0; m < dc.wallMaterials.length; m++) {
-              const mat = dc.wallMaterials[m];
-              if (mat.opacity < 0.995) {
-                mat.opacity = THREE.MathUtils.damp(mat.opacity, 1.0, 10, dt);
-              } else {
-                mat.opacity = 1.0;
-              }
-            }
-            if (
-              Math.abs(dc.building.x - playerState.x) < 24 &&
-              Math.abs(dc.building.z - playerState.z) < 24
-            ) {
-              nearAnyBuilding = true;
-            }
-          }
-
-          if (nearAnyBuilding) {
-            _rayDir.subVectors(_desiredCamPos, _camTarget);
-            const rayLen = _rayDir.length();
-            if (rayLen > 0.1) {
-              _rayDir.normalize();
-              if (tickFrameCount % 2 === 0) {
-                camOcclusionRaycaster.set(_camTarget, _rayDir);
-                camOcclusionRaycaster.far = rayLen;
-                const hits = camOcclusionRaycaster.intersectObjects(allBuildingOccluderMeshes, false);
-                if (hits.length > 0) {
-                  cachedOcclusionSafeDist = Math.max(1.0, hits[0].distance - 0.35);
-                  cachedOcclusionBuildingId = hits[0].object.userData?.buildingId ?? null;
-                } else {
-                  cachedOcclusionSafeDist = null;
-                  cachedOcclusionBuildingId = null;
-                }
-              }
-              if (cachedOcclusionSafeDist !== null && cachedOcclusionSafeDist < rayLen) {
-                _desiredCamPos.copy(_camTarget).addScaledVector(_rayDir, cachedOcclusionSafeDist);
-                if (cachedOcclusionBuildingId) {
-                  const dc = doorControllers.find((d) => d.building.id === cachedOcclusionBuildingId);
-                  if (dc) {
-                    dc.wallMaterials.forEach((mat) => {
-                      mat.opacity = 0.35;
-                    });
-                  }
-                }
-              }
-            }
-          } else {
-            cachedOcclusionSafeDist = null;
-            cachedOcclusionBuildingId = null;
-          }
-        } else if (activeInteriorBuilding) {
+        if (activeInteriorBuilding) {
           const maxWallX = activeInteriorBuilding.id === 'faculty_hq' ? 23.0 : 15.2;
           const maxWallZ = activeInteriorBuilding.id === 'faculty_hq' ? 20.0 : 13.45;
-          _desiredCamPos.x = Math.max(INTERIOR_ORIGIN.x - maxWallX, Math.min(INTERIOR_ORIGIN.x + maxWallX, _desiredCamPos.x));
-          _desiredCamPos.z = Math.max(INTERIOR_ORIGIN.z - maxWallZ, Math.min(INTERIOR_ORIGIN.z + maxWallZ, _desiredCamPos.z));
+          _desiredCamPos.x = Math.max(
+            INTERIOR_ORIGIN.x - maxWallX,
+            Math.min(INTERIOR_ORIGIN.x + maxWallX, _desiredCamPos.x)
+          );
+          _desiredCamPos.z = Math.max(
+            INTERIOR_ORIGIN.z - maxWallZ,
+            Math.min(INTERIOR_ORIGIN.z + maxWallZ, _desiredCamPos.z)
+          );
         }
+
+        // Smart Hybrid Camera Occlusion:
+        // • Solid walls (buildings, stadium walls, cliffs) smoothly pull camera forward on spring-arm
+        // • Thin/medium props (palms, trees, umbrellas, poles, furniture) smoothly ghost-fade to ~20%
+        cameraOcclusion.update({
+          dt,
+          elapsed,
+          frameCount: tickFrameCount,
+          raycastInterval: activeTier.index >= 3 ? 2 : 3,
+          playerX: playerState.x,
+          playerY: playerState.y,
+          playerZ: playerState.z,
+          pivotY: basePivotY,
+          desiredCamPos: _desiredCamPos,
+          isInterior: Boolean(activeInteriorBuilding),
+          enabled: Boolean(activeInteriorBuilding) || (playerState.y < 42 && cableCarSim.phase === 'idle'),
+          outSafeCamPos: _safeCamPos
+        });
 
         // Smooth frame-rate-independent camera damping + subtle sprint/glide FOV breath
         const camDamp = activeInteriorBuilding ? 14 : 11;
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, camDamp, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, camDamp, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, camDamp, dt);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _safeCamPos.x, camDamp, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _safeCamPos.y, camDamp, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _safeCamPos.z, camDamp, dt);
         const targetFov = computeResponsiveCameraFov(
           camera.aspect,
           cableCarSim.phase === 'paragliding',
@@ -22877,11 +23172,25 @@ export function EraVerse() {
         camera.lookAt(_camTarget);
       }
 
-      // Update Dynamic Sky, Player-Centered Soft Shadows, Quest Beacon, Pet, Multiplayer & Spatial Audio
+      // Update Dynamic Sky, District Zone Streaming, Quest Beacon, Pet, Multiplayer & Spatial Audio
       const isIndoorNow = Boolean(activeInteriorBuilding);
       const activeZoneId = activeInteriorBuilding ? activeInteriorBuilding.id : 'campus';
+      const forceWakeZones =
+        cableCarSim.phase !== 'idle'
+          ? forceWakeMountainSet
+          : boatSim.activeBoatKey !== null || playerState.z > 125
+          ? forceWakeBeachPortSet
+          : null;
+      worldZoneStreamer.update({
+        playerX: playerState.x,
+        playerZ: playerState.z,
+        cameraFar: camera.far,
+        isInterior: isIndoorNow,
+        forceWakeIds: forceWakeZones,
+        frameCount: tickFrameCount
+      });
       dynamicSky.update(dt, elapsed, playerState.x, playerState.z, isIndoorNow);
-      if (!isIndoorNow) {
+      if (!isIndoorNow && worldZoneStreamer.isZoneActive('north_avenue')) {
         const northNear = playerState.z < 18 || activeTier.index >= 3;
         if (northNear) {
           const northThrottle = playerState.z > -35 ? Math.max(2, activeTier.trafficUpdateMod) : activeTier.trafficUpdateMod;
@@ -22913,7 +23222,15 @@ export function EraVerse() {
         );
       }
 
-      peerManager.update(dt, elapsed, activeZoneId);
+      peerManager.update(
+        dt,
+        elapsed,
+        activeZoneId,
+        playerState.x,
+        playerState.z,
+        activeTier.index,
+        tickFrameCount
+      );
       mpClient.sendMove({
         zone: activeZoneId,
         x: playerState.x,
@@ -22981,6 +23298,13 @@ export function EraVerse() {
       peerManager.dispose();
       mpClient.dispose();
       spatialAudio.dispose();
+      cameraOcclusion.dispose();
+      disposableMergedGeos.forEach((g) => g.dispose());
+      disposableInstancedMeshes.forEach((im) => {
+        im.geometry.dispose();
+        if (Array.isArray(im.material)) im.material.forEach((m) => m.dispose());
+        else im.material.dispose();
+      });
       renderer.dispose();
     };
   }, []);
@@ -25909,15 +26233,33 @@ export function EraVerse() {
         studentCohort={playerProfile.cohort}
         userId={canonicalAuthUid || null}
         isAdmin={isAdmin}
-        onFinishMatch={(result) => {
-          awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned, {
-            source: 'Mega Battle Stadium',
-            reason: result.teamWon ? 'Match victory vs Computer AI' : 'Match completed vs Computer AI'
+        onEarnKillReward={({ botName, dollars }) => {
+          awardPlayerCurrency(dollars, 0, 15, {
+            source: 'Hamster Paintball',
+            reason: `Eliminated AI hamster ${botName} (+$${dollars})`
           });
+          showToast(
+            `KO ${botName}! +$${dollars} Earned!`,
+            'Credited immediately to your EraVerse wallet.',
+            '#10B981'
+          );
+        }}
+        onFinishMatch={(result) => {
+          if (result.dollarsEarned > 0) {
+            awardPlayerCurrency(result.dollarsEarned, 0, result.xpEarned, {
+              source: 'Mega Battle Stadium',
+              reason: result.teamWon ? 'Victory bonus vs Computer AI' : 'Match completed vs Computer AI'
+            });
+          } else {
+            awardPlayerCurrency(0, 0, result.xpEarned, {
+              source: 'Mega Battle Stadium',
+              reason: 'Match XP earned'
+            });
+          }
           updateQuestProgressByKind('campus_life', 1, 'word_goal');
           showToast(
-            `${result.teamWon ? 'Mega Stadium Victory!' : 'Mega Stadium Match Complete!'} +$${result.dollarsEarned} & +${result.xpEarned} XP`,
-            `Score: ${result.playerScore} pts • ${result.playerKos} Splat KOs vs Computer AI`,
+            `${result.teamWon ? 'Mega Stadium Victory!' : 'Mega Stadium Match Complete!'} +${result.xpEarned} XP`,
+            `Score: ${result.playerScore} pts • ${result.playerKos} KOs ($${result.playerKos * 10} from KOs${result.dollarsEarned > 0 ? ` + $${result.dollarsEarned} win bonus` : ''})`,
             '#EC4899'
           );
         }}

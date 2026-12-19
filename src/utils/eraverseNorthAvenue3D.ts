@@ -1281,6 +1281,7 @@ export function buildNorthCampusAvenueDistrict(
 
   loopCarSpecs.forEach((spec) => {
     const { group: carGroup, wheels, brakeLightsMat } = createStylizedCarMesh(spec.color, spec.variant);
+    carGroup.userData.noCameraFade = true;
     group.add(carGroup);
     const wps = spec.cw ? cwWaypoints : ccwWaypoints;
     const metrics = spec.cw ? cwMetrics : ccwMetrics;
@@ -1313,6 +1314,7 @@ export function buildNorthCampusAvenueDistrict(
 
   blvdCarSpecs.forEach((spec) => {
     const { group: carGroup, wheels, brakeLightsMat } = createStylizedCarMesh(spec.color, spec.variant);
+    carGroup.userData.noCameraFade = true;
     const laneZ = spec.dirX > 0 ? -109.5 : -114.5;
     carGroup.position.set(spec.x, 0.16, laneZ);
     carGroup.rotation.y = spec.dirX > 0 ? Math.PI / 2 : -Math.PI / 2;

@@ -26,7 +26,6 @@ import {
   ARENA_HALF_W,
   ArenaBuiltPresetData,
   ArenaPowerupItem,
-  buildAvatarPaintballFighter3D,
   buildHamsterFighter3D,
   buildMegaArenaPresetObjects,
   createArenaTurfTexture,
@@ -49,6 +48,8 @@ import {
 } from '../lib/hamsterSync';
 import type { EslCourseLevel } from '../types';
 
+const DOLLARS_PER_AI_HAMSTER_KO = 10;
+
 interface MegaStadiumModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -58,6 +59,11 @@ interface MegaStadiumModalProps {
   studentCohort?: string | null;
   userId?: string | null;
   isAdmin?: boolean;
+  onEarnKillReward?: (payload: {
+    botName: string;
+    dollars: number;
+    totalMatchKillDollars: number;
+  }) => void;
   onFinishMatch?: (result: {
     playerScore: number;
     playerKos: number;
@@ -560,6 +566,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
   studentCourse,
   studentCohort,
   isAdmin = false,
+  onEarnKillReward,
   onFinishMatch
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -686,6 +693,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
   const [redScore, setRedScore] = useState(0);
   const [blueScore, setBlueScore] = useState(0);
   const [playerKos, setPlayerKos] = useState(0);
+  const [killDollarsEarned, setKillDollarsEarned] = useState(0);
+  const [livePeerCount, setLivePeerCount] = useState(1);
   const [timeLeft, setTimeLeft] = useState(120);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [killFeed, setKillFeed] = useState<KillFeedEntry[]>([]);
@@ -734,6 +743,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     redScore: 0,
     blueScore: 0,
     playerKos: 0,
+    killDollarsEarned: 0,
     timeLeft: 120,
     immuneUntil: 0,
     playerStance: 'stand' as PlayerStance,
@@ -745,6 +755,9 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     aimSensitivity: 1,
     playerName: playerName || 'Student'
   });
+
+  const onEarnKillRewardRef = useRef(onEarnKillReward);
+  onEarnKillRewardRef.current = onEarnKillReward;
 
   const engineActionsRef = useRef<{
     rebuildPreset: (preset: MegaArenaPresetId) => void;
@@ -887,14 +900,16 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       if (rewardGrantedRef.current) return;
       rewardGrantedRef.current = true;
       const teamWon = finalRed >= finalBlue;
-      const dollarsEarned = Math.max(8, Math.min(80, Math.round(finalPlayerScore / 15) + (teamWon ? 15 : 5)));
+      // Each AI hamster KO already awarded $10 immediately during the match;
+      // only award optional match victory bonus here so nothing is double-counted.
+      const bonusDollars = teamWon ? 15 : 0;
       const xpEarned = Math.max(25, Math.min(250, finalKos * 25 + (teamWon ? 50 : 20)));
       sfxRef.current.playKO();
       onFinishMatch?.({
         playerScore: finalPlayerScore,
         playerKos: finalKos,
         teamWon,
-        dollarsEarned,
+        dollarsEarned: bonusDollars,
         xpEarned
       });
     },
@@ -1034,8 +1049,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
 
     // Match EraVerse bright sunny daylight sky, fog, exposure, and IBL so inside matches outside 1:1
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xa5dff9);
-    scene.fog = new THREE.FogExp2(0xa5dff9, 0.0019);
+    scene.background = new THREE.Color(0x9ad8f8);
+    scene.fog = new THREE.FogExp2(0x9ad8f8, 0.0016);
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -1260,98 +1275,120 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     buildGrandstand(-(perimX + 2.2), 0, 82, Math.PI / 2);
     buildGrandstand(perimX + 2.2, 0, 82, -Math.PI / 2);
 
-    // Matching EraVerse City Skyline Towers visible over the stadium walls & bleachers (North, East & Northwest)
-    const makeSkyscraperTex = (bodyHex: string, frameHex: string, glassHex: string, litHex: string) => {
+    // Matching EraVerse Campus Buildings Backdrop (ERA BOOKSHOP, ERA CINEMA, ERA SHOP, IELTS ACADEMY)
+    // Replaces tall city skyscrapers so inside Hamster Paintball matches the campus view 1:1!
+    const makeCampusSignTex = (title: string, bgHex: string, borderHex: string, textHex = '#ffffff') => {
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 512;
+      c.width = 512;
+      c.height = 112;
       const ctx = c.getContext('2d')!;
-      ctx.fillStyle = bodyHex;
-      ctx.fillRect(0, 0, 256, 512);
-      const cols = 6;
-      const rows = 16;
-      const cellW = 240 / cols;
-      const cellH = 496 / rows;
-      for (let r = 0; r < rows; r++) {
-        ctx.fillStyle = frameHex;
-        ctx.fillRect(0, 8 + r * cellH - 2, 256, 3);
-        for (let col = 0; col < cols; col++) {
-          const wx = 8 + col * cellW + 3;
-          const wy = 8 + r * cellH + 3;
-          const ww = cellW - 6;
-          const wh = cellH - 6;
-          ctx.fillStyle = (r * 7 + col * 11) % 5 === 0 ? litHex : glassHex;
-          ctx.fillRect(wx, wy, ww, wh);
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
-          ctx.fillRect(wx, wy, ww * 0.35, wh);
-        }
-      }
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 112);
+      ctx.strokeStyle = borderHex;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(6, 6, 500, 100);
+      ctx.fillStyle = textHex;
+      ctx.font = '900 44px "Poppins", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, 256, 58);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       skylineTextures.push(tex);
       return tex;
     };
 
-    const cityPalettes = [
-      { body: '#1e293b', frame: '#0f172a', glass: '#38bdf8', lit: '#fde68a', roof: 0x334155, accent: 0x38bdf8 },
-      { body: '#e2e8f0', frame: '#94a3b8', glass: '#0284c7', lit: '#bae6fd', roof: 0xcbd5e1, accent: 0x2563eb },
-      { body: '#334155', frame: '#1e293b', glass: '#7dd3fc', lit: '#fef08a', roof: 0x475569, accent: 0xf59e0b },
-      { body: '#1e1b4b', frame: '#0f172a', glass: '#60a5fa', lit: '#fcd34d', roof: 0x312e81, accent: 0x818cf8 },
-      { body: '#d6d3d1', frame: '#78716c', glass: '#0369a1', lit: '#fef3c7', roof: 0xa8a29e, accent: 0xd97706 }
-    ];
-    const cityMats = cityPalettes.map((p) => ({
-      mat: new THREE.MeshStandardMaterial({
-        map: makeSkyscraperTex(p.body, p.frame, p.glass, p.lit),
-        roughness: 0.3,
-        metalness: 0.3
-      }),
-      roofMat: new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.45, metalness: 0.25 }),
-      accentMat: new THREE.MeshStandardMaterial({
-        color: p.accent,
-        emissive: p.accent,
-        emissiveIntensity: 0.32,
-        roughness: 0.2
-      })
-    }));
+    const addCampusBuilding = (
+      bx: number,
+      bz: number,
+      rotY: number,
+      bw: number,
+      bh: number,
+      bd: number,
+      wallHex: number,
+      trimHex: number,
+      roofHex: number,
+      signTitle: string,
+      accentHex: string
+    ) => {
+      const bg = new THREE.Group();
+      bg.position.set(bx, 0, bz);
+      bg.rotation.y = rotY;
 
-    // North boulevard road behind stadium
-    const northRoad = new THREE.Mesh(
-      new THREE.BoxGeometry(360, 0.22, 14),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
-    );
-    northRoad.position.set(0, 0.11, -76);
-    stadiumBg.add(northRoad);
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(bw, bh, bd),
+        new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.55 })
+      );
+      body.position.y = bh / 2;
+      bg.add(body);
 
-    const addSkyscraper = (tx: number, tz: number, bw: number, bh: number, bd: number, styleIdx: number) => {
-      const style = cityMats[styleIdx % cityMats.length];
-      const tg = new THREE.Group();
-      tg.position.set(tx, 0, tz);
-      const main = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), style.mat);
-      main.position.y = bh / 2 - 0.5;
-      tg.add(main);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.6, 1.1, bd + 0.6), style.accentMat);
-      band.position.y = bh - 0.4;
-      tg.add(band);
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.66, 6.5, bd * 0.66), style.roofMat);
-      upper.position.y = bh + 2.8;
-      tg.add(upper);
-      stadiumBg.add(tg);
+      const roofBand = new THREE.Mesh(
+        new THREE.BoxGeometry(bw + 1.2, 2.2, bd + 1.2),
+        new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.42 })
+      );
+      roofBand.position.y = bh + 1.1;
+      bg.add(roofBand);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(bw + 0.8, 0.8, bd + 0.8),
+        new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.35 })
+      );
+      trim.position.y = 0.4;
+      bg.add(trim);
+
+      // Warm lit storefront windows facing the arena
+      const winMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0xbae6fd,
+        emissiveIntensity: 0.18,
+        roughness: 0.18,
+        metalness: 0.2
+      });
+      const winCount = Math.max(2, Math.floor(bw / 6.5));
+      for (let wi = 0; wi < winCount; wi++) {
+        const wx = -bw * 0.36 + (winCount > 1 ? (wi / (winCount - 1)) * bw * 0.72 : 0);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(3.6, bh * 0.36, 0.25), winMat);
+        win.position.set(wx, bh * 0.45, bd / 2 + 0.08);
+        bg.add(win);
+      }
+
+      // Entrance glass door
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 5.2, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.4 })
+      );
+      door.position.set(0, 2.6, bd / 2 + 0.1);
+      bg.add(door);
+
+      // Glowing Campus Sign Board
+      const signTex = makeCampusSignTex(signTitle, '#0f172a', accentHex, '#ffffff');
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.min(bw * 0.82, 16), 3.1, 0.55),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.35 })
+      );
+      signBoard.position.set(0, bh + 3.6, bd / 2 - 0.6);
+      bg.add(signBoard);
+
+      stadiumBg.add(bg);
     };
 
-    // North skyline row directly behind the open North wall (exact EraVerse backdrop)
-    for (let i = 0; i < 12; i++) {
-      const tx = -132 + i * 24;
-      const tz = -104 - (i % 3) * 12;
-      const bw = 16 + (i % 3) * 4;
-      const bh = 42 + ((i * 7) % 5) * 11;
-      addSkyscraper(tx, tz, bw, bh, 16, i);
-    }
-    // East & West distant skyline wings peeking gently behind the 5-tier rainbow grandstands
-    for (let i = 0; i < 6; i++) {
-      const tz = -72 + i * 28;
-      addSkyscraper(114 + (i % 2) * 14, tz, 18, 44 + (i % 4) * 10, 18, i + 1);
-      addSkyscraper(-114 - (i % 2) * 14, tz, 18, 40 + ((i + 2) % 4) * 9, 18, i + 3);
-    }
+    // Soft Campus Courtyard Promenade framing behind the North arena wall
+    const northWalk = new THREE.Mesh(
+      new THREE.BoxGeometry(260, 0.16, 12),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.68 })
+    );
+    northWalk.position.set(0, 0.08, -68);
+    stadiumBg.add(northWalk);
+
+    // Exact colorful campus landmarks surrounding the Hamster Paintball Arena
+    addCampusBuilding(-48, -86, 0, 24, 13, 14, 0xfef3c7, 0xd97706, 0x059669, 'ERA BOOKSHOP', '#f59e0b');
+    addCampusBuilding(-14, -88, 0, 22, 12.5, 14, 0xede9fe, 0x9333ea, 0x6d28d9, 'ERA CINEMA', '#a855f7');
+    addCampusBuilding(20, -88, 0, 22, 12.5, 14, 0xd1fae5, 0x0d9488, 0x0f766e, 'ERA SHOP', '#14b8a6');
+    addCampusBuilding(54, -86, 0, 24, 13.5, 14, 0xe0f2fe, 0x0284c7, 0x1e3a8a, 'IELTS ACADEMY', '#38bdf8');
+
+    // South Campus Horizon Buildings behind entrance walkway
+    addCampusBuilding(-44, 92, Math.PI, 24, 12, 14, 0xfce7f3, 0xdb2777, 0xbe185d, 'ERA GAMES', '#ec4899');
+    addCampusBuilding(44, 92, Math.PI, 24, 12, 14, 0xfef9c3, 0xca8a04, 0x15803d, 'ERA CAFE', '#facc15');
 
     // Matching stylized bright green EraVerse campus trees flanking the stadium lawn
     const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 });
@@ -1477,7 +1514,23 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       };
     });
 
-    // 5. Local Player — Uses the Player's EXACT EraVerse Character (not turned into a hamster!)
+    // 5. Local Player — Authentic Plump Hamster Paintball Fighter (matches campus arena 1:1!)
+    const localPlayerSkinIdx = (() => {
+      const nm = String(stateRef.current.playerName || 'p');
+      let h = 0;
+      for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) | 0;
+      return Math.abs(h) % HAMSTER_SKINS.length;
+    })();
+    const localPlayerMesh = buildHamsterFighter3D(
+      HAMSTER_SKINS[localPlayerSkinIdx],
+      stateRef.current.playerName,
+      'red'
+    );
+    localPlayerMesh.scale.setScalar(1.06);
+    if (localPlayerMesh.userData.plateSprite) {
+      localPlayerMesh.userData.plateSprite.visible = false; // Keep player aim sightline 100% clear
+    }
+
     const localPlayer = {
       x: -44,
       y: 0,
@@ -1503,13 +1556,268 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       walkPhase: 0,
       lastShotAt: 0,
       speedBoostUntil: 0,
-      mesh: buildAvatarPaintballFighter3D(playerProfileRef.current, stateRef.current.playerName, 'red')
+      mesh: localPlayerMesh
     };
     localPlayer.mesh.position.set(localPlayer.x, 0, localPlayer.z);
     localPlayer.mesh.rotation.y = localPlayer.camYaw;
     scene.add(localPlayer.mesh);
     camera.position.set(localPlayer.x - 7.4, 3.2, localPlayer.z + 1.1);
     camera.lookAt(0, 1.5, 0);
+
+    // 5b. Live Low-Latency Multiplayer Hamster Paintball Room (WebSocket /eraverse-ws)
+    interface RemotePbFighter {
+      peerId: string;
+      name: string;
+      team: 'red' | 'blue';
+      skinIdx: number;
+      mesh: THREE.Group;
+      x: number;
+      y: number;
+      z: number;
+      targetX: number;
+      targetY: number;
+      targetZ: number;
+      rotY: number;
+      targetRotY: number;
+      stance: number;
+      hp: number;
+      shield: number;
+      alive: boolean;
+      walkPhase: number;
+    }
+    const remotePbPeers = new Map<string, RemotePbFighter>();
+    let pbWs: WebSocket | null = null;
+    let pbSelfPeerId = '';
+    let pbHostPeerId = '';
+    let pbLastMoveSentAt = 0;
+    let pbLastBotSyncSentAt = 0;
+    let pbLocalTeam: 'red' | 'blue' = 'red';
+
+    const pbUpsertPeer = (p: any) => {
+      const id = String(p?.peerId || '');
+      if (!id || id === pbSelfPeerId) return;
+      const existing = remotePbPeers.get(id);
+      if (existing) {
+        existing.targetX = Number(p.x) || 0;
+        existing.targetY = Number(p.y) || 0;
+        existing.targetZ = Number(p.z) || 0;
+        existing.targetRotY = Number(p.rotY) || 0;
+        existing.stance = Number(p.stance) || 0;
+        existing.hp = Number(p.hp ?? 100);
+        existing.shield = Number(p.shield ?? 100);
+        existing.alive = p.alive !== false;
+        existing.mesh.visible = existing.alive;
+        existing.mesh.userData.updateNameplate?.(existing.hp, existing.shield, false);
+        return;
+      }
+      const pTeam: 'red' | 'blue' = p.team === 'blue' ? 'blue' : 'red';
+      const pSkinIdx = Math.abs(Number(p.skinIdx) || 0) % HAMSTER_SKINS.length;
+      const rMesh = buildHamsterFighter3D(HAMSTER_SKINS[pSkinIdx], String(p.name || 'Player'), pTeam);
+      rMesh.scale.setScalar(1.08);
+      const sx = Number(p.x) || 0;
+      const sy = Number(p.y) || 0;
+      const sz = Number(p.z) || 0;
+      rMesh.position.set(sx, sy, sz);
+      scene.add(rMesh);
+      remotePbPeers.set(id, {
+        peerId: id,
+        name: String(p.name || 'Player'),
+        team: pTeam,
+        skinIdx: pSkinIdx,
+        mesh: rMesh,
+        x: sx,
+        y: sy,
+        z: sz,
+        targetX: sx,
+        targetY: sy,
+        targetZ: sz,
+        rotY: Number(p.rotY) || 0,
+        targetRotY: Number(p.rotY) || 0,
+        stance: Number(p.stance) || 0,
+        hp: Number(p.hp ?? 100),
+        shield: Number(p.shield ?? 100),
+        alive: p.alive !== false,
+        walkPhase: 0
+      });
+      setLivePeerCount(remotePbPeers.size + 1);
+    };
+
+    const pbRemovePeer = (id: string) => {
+      const existing = remotePbPeers.get(id);
+      if (!existing) return;
+      scene.remove(existing.mesh);
+      remotePbPeers.delete(id);
+      setLivePeerCount(remotePbPeers.size + 1);
+    };
+
+    const pbClearPeers = () => {
+      remotePbPeers.forEach((rp) => scene.remove(rp.mesh));
+      remotePbPeers.clear();
+      setLivePeerCount(1);
+    };
+
+    const pbSendJoin = (preset: MegaArenaPresetId, mode: 'teams' | 'solo') => {
+      if (!pbWs || pbWs.readyState !== WebSocket.OPEN) return;
+      pbWs.send(
+        JSON.stringify({
+          type: 'pb:join',
+          roomId: `${preset}:${mode}`,
+          name: stateRef.current.playerName,
+          skinIdx: localPlayerSkinIdx,
+          x: localPlayer.x,
+          y: localPlayer.y,
+          z: localPlayer.z,
+          rotY: localPlayer.rotY
+        })
+      );
+    };
+
+    try {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const sock = new WebSocket(`${proto}//${window.location.host}/eraverse-ws`);
+      pbWs = sock;
+      sock.onopen = () => {
+        pbSendJoin(stateRef.current.arenaPreset, stateRef.current.matchMode);
+      };
+      sock.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data || '{}'));
+          const t = String(msg?.type || '');
+          if (t === 'pb:snapshot') {
+            pbSelfPeerId = String(msg.selfPeerId || '');
+            pbHostPeerId = String(msg.hostPeerId || '');
+            pbLocalTeam = msg.assignedTeam === 'blue' ? 'blue' : 'red';
+            pbClearPeers();
+            if (Array.isArray(msg.peers)) {
+              msg.peers.forEach((p: any) => pbUpsertPeer(p));
+            }
+            if (typeof msg.redScore === 'number') {
+              stateRef.current.redScore = Math.max(stateRef.current.redScore, msg.redScore);
+              setRedScore(stateRef.current.redScore);
+            }
+            if (typeof msg.blueScore === 'number') {
+              stateRef.current.blueScore = Math.max(stateRef.current.blueScore, msg.blueScore);
+              setBlueScore(stateRef.current.blueScore);
+            }
+          } else if (t === 'pb:join' && msg.peer) {
+            pbHostPeerId = String(msg.hostPeerId || pbHostPeerId);
+            pbUpsertPeer(msg.peer);
+            pushFeed(`🎮 ${msg.peer.name} joined Paintball!`, '#10b981');
+          } else if (t === 'pb:leave' && msg.peerId) {
+            pbHostPeerId = String(msg.hostPeerId || pbHostPeerId);
+            pbRemovePeer(String(msg.peerId));
+          } else if (t === 'pb:batch' && Array.isArray(msg.p)) {
+            for (let i = 0; i < msg.p.length; i++) {
+              const tup = msg.p[i];
+              if (!Array.isArray(tup) || tup.length < 8) continue;
+              const rp = remotePbPeers.get(String(tup[0]));
+              if (!rp) continue;
+              rp.targetX = Number(tup[1]) || 0;
+              rp.targetY = Number(tup[2]) || 0;
+              rp.targetZ = Number(tup[3]) || 0;
+              rp.targetRotY = Number(tup[4]) || 0;
+              const fl = Number(tup[5]) | 0;
+              rp.stance = fl & 3;
+              rp.alive = (fl & 4) !== 0;
+              rp.hp = Number(tup[6]) || 0;
+              rp.shield = Number(tup[7]) || 0;
+              rp.mesh.visible = rp.alive;
+              rp.mesh.userData.updateNameplate?.(rp.hp, rp.shield, false);
+            }
+          } else if (t === 'pb:fire' && msg.peerId !== pbSelfPeerId) {
+            const rp = remotePbPeers.get(String(msg.peerId));
+            if (rp?.mesh.userData) rp.mesh.userData.recoil = 1.0;
+            const col = Number(msg.color) || (msg.team === 'blue' ? 0x38bdf8 : 0xf43f5e);
+            const ball = new THREE.Mesh(ballGeo, getBallMat(col));
+            ball.position.set(Number(msg.ox) || 0, Number(msg.oy) || 1.3, Number(msg.oz) || 0);
+            scene.add(ball);
+            projectiles.push({
+              ownerId: `peer:${msg.peerId}`,
+              ownerName: String(msg.name || 'Player'),
+              ownerTeam: msg.team === 'blue' ? 'blue' : 'red',
+              mesh: ball,
+              vx: Number(msg.vx) || 0,
+              vy: Number(msg.vy) || 0,
+              vz: Number(msg.vz) || 0,
+              gravity: 0.08,
+              damage: 28,
+              color: col,
+              life: 0
+            });
+          } else if (t === 'pb:bot_sync' && pbHostPeerId !== pbSelfPeerId && Array.isArray(msg.b)) {
+            for (let i = 0; i < msg.b.length; i++) {
+              const bd = msg.b[i];
+              if (!Array.isArray(bd) || bd.length < 8) continue;
+              const bot = aiBots.find((ab) => ab.id === bd[0]);
+              if (!bot) continue;
+              bot.x = Number(bd[1]) || bot.x;
+              bot.y = Number(bd[2]) || bot.y;
+              bot.z = Number(bd[3]) || bot.z;
+              bot.rotY = Number(bd[4]) || bot.rotY;
+              bot.hp = Number(bd[5]) || 0;
+              bot.shield = Number(bd[6]) || 0;
+              bot.alive = bd[7] === 1;
+              bot.mesh.visible = bot.alive;
+              bot.mesh.position.set(bot.x, bot.y, bot.z);
+              bot.mesh.rotation.y = bot.rotY;
+              bot.mesh.userData.updateNameplate?.(bot.hp, bot.shield, false);
+            }
+          } else if (t === 'pb:ko' && msg.botId) {
+            const bot = aiBots.find((ab) => ab.id === msg.botId);
+            if (bot) {
+              bot.alive = false;
+              bot.mesh.visible = false;
+              bot.respawnAt = performance.now() + 4000;
+            }
+            if (typeof msg.redScore === 'number') {
+              stateRef.current.redScore = msg.redScore;
+              setRedScore(msg.redScore);
+            }
+            if (typeof msg.blueScore === 'number') {
+              stateRef.current.blueScore = msg.blueScore;
+              setBlueScore(msg.blueScore);
+            }
+            pushFeed(`💥 ${msg.killerName} KO'd ${msg.botName}!`, msg.killerTeam === 'red' ? '#fb7185' : '#38bdf8');
+          } else if (t === 'pb:score') {
+            if (typeof msg.redScore === 'number') {
+              stateRef.current.redScore = msg.redScore;
+              setRedScore(msg.redScore);
+            }
+            if (typeof msg.blueScore === 'number') {
+              stateRef.current.blueScore = msg.blueScore;
+              setBlueScore(msg.blueScore);
+            }
+          } else if (t === 'pb:hit_peer' && msg.targetPeerId === pbSelfPeerId) {
+            const nowHit = performance.now();
+            if (nowHit >= stateRef.current.immuneUntil) {
+              let dmg = Number(msg.dmg) || 28;
+              sfxRef.current.playSplat();
+              if (stateRef.current.shield > 0) {
+                const abs = Math.min(stateRef.current.shield, dmg);
+                stateRef.current.shield -= abs;
+                dmg -= abs;
+                setShield(Math.round(stateRef.current.shield));
+              }
+              if (dmg > 0) {
+                stateRef.current.hp = Math.max(0, stateRef.current.hp - dmg);
+                setHp(Math.round(stateRef.current.hp));
+              }
+              if (stateRef.current.hp <= 0) {
+                pushFeed(`💥 ${msg.attackerName} splattered you!`, '#38bdf8');
+                stateRef.current.hp = 100;
+                stateRef.current.shield = 100;
+                stateRef.current.immuneUntil = nowHit + 3000;
+                setHp(100);
+                setShield(100);
+                localPlayer.x = pbLocalTeam === 'blue' ? 44 : -44;
+                localPlayer.z = (Math.random() - 0.5) * 18;
+                localPlayer.y = 0;
+              }
+            }
+          }
+        } catch {}
+      };
+    } catch {}
 
     // 6. Computer Opponent AI Bots
     const aiBots: AiBotFighter[] = [];
@@ -1813,16 +2121,30 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       projectiles.push({
         ownerId: 'player',
         ownerName: stateRef.current.playerName,
-        ownerTeam: 'red',
+        ownerTeam: pbLocalTeam,
         mesh: ball,
         vx: Math.sin(shotYaw) * speed,
         vy: shotVy,
         vz: Math.cos(shotYaw) * speed,
         gravity,
-        damage: 32,
-        color: 0xf43f5e,
+        damage: 34,
+        color: pbLocalTeam === 'blue' ? 0x38bdf8 : 0xf43f5e,
         life: 0
       });
+      if (pbWs && pbWs.readyState === WebSocket.OPEN) {
+        pbWs.send(
+          JSON.stringify({
+            type: 'pb:fire',
+            ox: _muzzleVec.x,
+            oy: _muzzleVec.y,
+            oz: _muzzleVec.z,
+            vx: Math.sin(shotYaw) * speed,
+            vy: shotVy,
+            vz: Math.cos(shotYaw) * speed,
+            color: pbLocalTeam === 'blue' ? 0x38bdf8 : 0xf43f5e
+          })
+        );
+      }
     };
 
     const fireBotPaintball = (bot: AiBotFighter, yaw: number, pitch: number, color: number, speed = 64) => {
@@ -2201,6 +2523,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       localPlayer.y = 0;
       localPlayer.z = 0;
       localPlayer.jumpVy = 0;
+      pbSendJoin(preset, stateRef.current.matchMode);
       showBanner(`🏟️ Switched Arena: ${MEGA_ARENA_PRESETS.find((p) => p.id === preset)?.label}`);
     };
 
@@ -2216,6 +2539,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       stateRef.current.redScore = 0;
       stateRef.current.blueScore = 0;
       stateRef.current.playerKos = 0;
+      stateRef.current.killDollarsEarned = 0;
       stateRef.current.timeLeft = 120;
       stateRef.current.matchPhase = 'playing';
       stateRef.current.quizOpen = false;
@@ -2231,6 +2555,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       setRedScore(0);
       setBlueScore(0);
       setPlayerKos(0);
+      setKillDollarsEarned(0);
       setTimeLeft(120);
       setMatchPhase('playing');
       setQuizOpen(false);
@@ -2239,6 +2564,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       setKillFeed([]);
       rebuildPreset(preset);
       spawnBotsForMode(mode);
+      pbSendJoin(preset, mode);
     };
 
     engineActionsRef.current = {
@@ -2718,9 +3044,74 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         setCrosshairTargetLocked(lockedEnemy);
       }
 
-      // Computer Opponent AI Bot Loop
+      // Sync local player (25 Hz / 40ms), interpolate remote players, and host-sync shared AI hamsters
+      if (pbWs && pbWs.readyState === WebSocket.OPEN && now - pbLastMoveSentAt >= 40) {
+        pbLastMoveSentAt = now;
+        const stNum =
+          stateRef.current.playerStance === 'crawl'
+            ? 2
+            : stateRef.current.playerStance === 'crouch'
+            ? 1
+            : 0;
+        pbWs.send(
+          JSON.stringify({
+            type: 'pb:move',
+            x: localPlayer.x,
+            y: localPlayer.y,
+            z: localPlayer.z,
+            rotY: localPlayer.rotY,
+            st: stNum,
+            hp: stateRef.current.hp,
+            sh: stateRef.current.shield,
+            al: 1
+          })
+        );
+      }
+
+      remotePbPeers.forEach((rp) => {
+        if (!rp.alive) return;
+        const dxR = rp.targetX - rp.x;
+        const dzR = rp.targetZ - rp.z;
+        const isMovingR = dxR * dxR + dzR * dzR > 0.015;
+        rp.x = THREE.MathUtils.damp(rp.x, rp.targetX, 18, dt);
+        rp.y = THREE.MathUtils.damp(rp.y, rp.targetY, 18, dt);
+        rp.z = THREE.MathUtils.damp(rp.z, rp.targetZ, 18, dt);
+        let dYawR = rp.targetRotY - rp.rotY;
+        while (dYawR > Math.PI) dYawR -= Math.PI * 2;
+        while (dYawR < -Math.PI) dYawR += Math.PI * 2;
+        rp.rotY += dYawR * Math.min(1, dt * 18);
+        if (isMovingR) rp.walkPhase += dt * 9.5;
+        rp.mesh.position.set(rp.x, rp.y, rp.z);
+        rp.mesh.rotation.y = rp.rotY;
+        animateHamsterRig(rp.mesh, isMovingR, rp.walkPhase, dt, rp.stance === 1 ? 1 : 0, rp.stance === 2 ? 1 : 0);
+      });
+
+      const isPbHost = !pbHostPeerId || pbHostPeerId === pbSelfPeerId || remotePbPeers.size === 0;
+      if (isPbHost && pbWs && pbWs.readyState === WebSocket.OPEN && remotePbPeers.size > 0 && now - pbLastBotSyncSentAt >= 66) {
+        pbLastBotSyncSentAt = now;
+        pbWs.send(
+          JSON.stringify({
+            type: 'pb:bot_sync',
+            b: aiBots.map((b) => [
+              b.id,
+              Math.round(b.x * 100) / 100,
+              Math.round(b.y * 100) / 100,
+              Math.round(b.z * 100) / 100,
+              Math.round(b.rotY * 100) / 100,
+              Math.round(b.hp),
+              Math.round(b.shield),
+              b.alive ? 1 : 0
+            ])
+          })
+        );
+      }
+
+      // Computer Opponent AI Bot Loop (authoritative on room host when multiplayer!)
       for (let i = 0; i < aiBots.length; i++) {
         const bot = aiBots[i];
+        if (!isPbHost) {
+          continue;
+        }
         if (!bot.alive) {
           if (now >= bot.respawnAt) {
             bot.alive = true;
@@ -2868,7 +3259,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         }
 
         if (!hit && p.ownerId !== 'player') {
-          const canHurtPlayer = stateRef.current.matchMode === 'solo' || p.ownerTeam !== 'red';
+          const canHurtPlayer = stateRef.current.matchMode === 'solo' || p.ownerTeam !== pbLocalTeam;
           if (
             canHurtPlayer &&
             now >= stateRef.current.immuneUntil &&
@@ -2904,6 +3295,28 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               localPlayer.z = (Math.random() - 0.5) * 18;
               localPlayer.y = 0;
               localPlayer.jumpVy = 0;
+            }
+          }
+        }
+
+        if (!hit && p.ownerId === 'player' && remotePbPeers.size > 0) {
+          for (const rp of remotePbPeers.values()) {
+            if (!rp.alive) continue;
+            if (stateRef.current.matchMode === 'teams' && rp.team === pbLocalTeam) continue;
+            if (Math.hypot(px - rp.x, pz - rp.z) < 1.45 && py >= rp.y && py <= rp.y + 2.4) {
+              hit = true;
+              spawnSplash(px, py, pz, p.color, false);
+              sfxRef.current.playSplat();
+              if (pbWs && pbWs.readyState === WebSocket.OPEN) {
+                pbWs.send(
+                  JSON.stringify({
+                    type: 'pb:hit_peer',
+                    targetPeerId: rp.peerId,
+                    dmg: p.damage
+                  })
+                );
+              }
+              break;
             }
           }
         }
@@ -2952,12 +3365,30 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
                   stateRef.current.playerKos += 1;
                   stateRef.current.playerScore += 100;
                   stateRef.current.redScore += 100;
+                  stateRef.current.killDollarsEarned += DOLLARS_PER_AI_HAMSTER_KO;
                   setPlayerKos(stateRef.current.playerKos);
                   setPlayerScore(stateRef.current.playerScore);
                   setRedScore(stateRef.current.redScore);
+                  setKillDollarsEarned(stateRef.current.killDollarsEarned);
                   sfxRef.current.playKO();
-                  showBanner(`🎯 SPLAT KO on ${bot.name}! +100 pts`);
-                  pushFeed(`🎯 You splattered ${bot.name} (+100)`, '#f43f5e');
+                  onEarnKillRewardRef.current?.({
+                    botName: bot.name,
+                    dollars: DOLLARS_PER_AI_HAMSTER_KO,
+                    totalMatchKillDollars: stateRef.current.killDollarsEarned
+                  });
+                  if (pbWs && pbWs.readyState === WebSocket.OPEN) {
+                    pbWs.send(
+                      JSON.stringify({
+                        type: 'pb:score',
+                        addRed: pbLocalTeam === 'red' ? 100 : 0,
+                        addBlue: pbLocalTeam === 'blue' ? 100 : 0,
+                        koBotId: bot.id,
+                        botName: bot.name
+                      })
+                    );
+                  }
+                  showBanner(`🎯 KO ${bot.name}! +$${DOLLARS_PER_AI_HAMSTER_KO} Earned!`, 2400);
+                  pushFeed(`🎯 You splattered ${bot.name} (+$${DOLLARS_PER_AI_HAMSTER_KO})`, '#10b981');
                 } else {
                   if (p.ownerTeam === 'red') {
                     stateRef.current.redScore += 80;
@@ -3032,6 +3463,16 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       particleGeo.dispose();
       splatGeo.dispose();
       ballMats.forEach((m) => m.dispose());
+      if (pbWs) {
+        try {
+          if (pbWs.readyState === WebSocket.OPEN) {
+            pbWs.send(JSON.stringify({ type: 'pb:leave' }));
+          }
+          pbWs.close();
+        } catch {}
+        pbWs = null;
+      }
+      pbClearPeers();
       renderer.dispose();
       engineActionsRef.current = null;
     };
@@ -3179,9 +3620,19 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               <div className="text-[9px] font-black tracking-wider text-sky-300">COMPUTER AI</div>
               <div className="text-base sm:text-lg font-black tabular-nums leading-tight">{blueScore}</div>
             </div>
-            <div className="hidden sm:flex items-center gap-1 pl-2 border-l border-white/15 text-xs font-bold text-amber-300">
-              <Trophy className="w-3.5 h-3.5" />
-              {playerKos} KOs
+            <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/15 text-xs font-bold">
+              <span className="flex items-center gap-1 text-amber-300">
+                <Trophy className="w-3.5 h-3.5" />
+                {playerKos} KOs
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 tabular-nums">
+                +${killDollarsEarned}
+              </span>
+              {livePeerCount > 1 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-sky-200 tabular-nums">
+                  {livePeerCount} Live
+                </span>
+              )}
             </div>
           </div>
 
