@@ -26,14 +26,26 @@ import {
   ARENA_HALF_W,
   ArenaBuiltPresetData,
   ArenaPowerupItem,
-  buildHamsterFighter3D,
+  buildGlbShooterFighter3D,
   buildMegaArenaPresetObjects,
+  type CachedArmBones,
   createArenaTurfTexture,
+  createPaintballMarkerMesh,
+  findMixamoArmBones,
   getMegaArenaGroundHeight,
-  HAMSTER_SKINS,
   MEGA_ARENA_PRESETS,
-  MegaArenaPresetId
+  MegaArenaPresetId,
+  poseCharacterHoldingPaintballGun,
+  preloadShooterGlbTemplates,
+  ShooterGlbKind
 } from '../utils/eraverseMegaStadium3D';
+import {
+  createCustomizedGlbAvatar,
+  type GlbAnimState,
+  type GlbAvatarController,
+  type GlbAvatarInputOpts
+} from '../utils/eraverseGlbCharacters';
+import { EraVerseCameraOcclusionSystem } from '../utils/eraverseCameraOcclusion';
 import {
   ESL_COURSES,
   NATIVE_COURSE_DECKS,
@@ -501,8 +513,8 @@ class MegaStadiumSfx {
 interface AiBotFighter {
   id: string;
   name: string;
-  team: 'red' | 'blue';
-  skinIdx: number;
+  team: 'blue';
+  shooterKind: ShooterGlbKind;
   mesh: THREE.Group;
   x: number;
   y: number;
@@ -522,6 +534,7 @@ interface AiBotFighter {
   speedBoostUntil: number;
   respawnAt: number;
   alive: boolean;
+  enabled: boolean;
 }
 
 interface PaintballProjectile {
@@ -553,10 +566,183 @@ interface KillFeedEntry {
   color: string;
 }
 
-const AI_BLUE_NAMES = ['Robo-Pip', 'Cyber-Mocha', 'Turbo-Pearl', 'Laser-Caramel'];
-const AI_RED_ALLY_NAMES = ['Sunny-Bot', 'Pudding-Ally'];
+const AI_SHOOTER_SQUAD: Array<{ name: string; kind: ShooterGlbKind; x: number; z: number }> = [
+  { name: 'Red Shooter Alpha', kind: 'red', x: 42, z: -12 },
+  { name: 'Green Shooter Nova', kind: 'green', x: 42, z: 12 },
+  { name: 'Red Shooter Blaze', kind: 'red', x: 24, z: -26 },
+  { name: 'Green Shooter Dash', kind: 'green', x: 24, z: 26 },
+  { name: 'Red Shooter Spark', kind: 'red', x: 44, z: 0 },
+  { name: 'Green Shooter Rex', kind: 'green', x: 10, z: -30 },
+  { name: 'Red Shooter Jet', kind: 'red', x: 10, z: 30 },
+  { name: 'Green Shooter Sky', kind: 'green', x: 34, z: -6 }
+];
+const getTargetAiShooterCount = (livePlayers: number): number =>
+  Math.min(AI_SHOOTER_SQUAD.length, Math.max(2, livePlayers + 1));
 const BALLS_PER_QUESTION = 10;
 const QUIZ_SECONDS = 15;
+
+function pickAvatarStyleOpts(
+  profile: Record<string, any> | null | undefined,
+  fallbackName: string
+): GlbAvatarInputOpts {
+  const p = profile || {};
+  return {
+    id: typeof p.id === 'string' ? p.id : fallbackName,
+    name: typeof p.name === 'string' && p.name ? p.name : fallbackName,
+    fullName: typeof p.fullName === 'string' ? p.fullName : undefined,
+    cohort: typeof p.cohort === 'string' ? p.cohort : undefined,
+    gender: typeof p.gender === 'string' ? p.gender : undefined,
+    shirtColor: typeof p.shirtColor === 'string' ? p.shirtColor : undefined,
+    topColor: typeof p.topColor === 'string' ? p.topColor : undefined,
+    hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
+    skinColor: typeof p.skinColor === 'string' ? p.skinColor : undefined,
+    skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
+    eyeColor: typeof p.eyeColor === 'string' ? p.eyeColor : undefined,
+    pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+    bottomColor: typeof p.bottomColor === 'string' ? p.bottomColor : undefined,
+    shoeColor: typeof p.shoeColor === 'string' ? p.shoeColor : undefined,
+    hatType: typeof p.hatType === 'string' ? p.hatType : undefined,
+    hatStyle: typeof p.hatStyle === 'string' ? p.hatStyle : undefined,
+    accessoryType: typeof p.accessoryType === 'string' ? p.accessoryType : undefined,
+    glassesStyle: typeof p.glassesStyle === 'string' ? p.glassesStyle : undefined,
+    bagType: typeof p.bagType === 'string' ? p.bagType : undefined,
+    backGear: typeof p.backGear === 'string' ? p.backGear : undefined,
+    bodyType: typeof p.bodyType === 'string' ? p.bodyType : undefined,
+    allowShopGear: p.allowShopGear === true
+  };
+}
+
+function buildPlayerNameplate(callsign: string, accentHex = '#10b981') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 280;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.9, 0.75, 1);
+  sprite.position.y = 3.1;
+
+  const update = (hp: number, shield: number) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(10, 4, 260, 64, 14);
+    ctx.fill();
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#ecfdf5';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(callsign.slice(0, 16), 140, 30);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(30, 39, 220, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(30, 39, 220 * Math.max(0, Math.min(1, shield / 100)), 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(30, 51, 220, 10);
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(30, 51, 220 * Math.max(0, Math.min(1, hp / 100)), 10);
+    tex.needsUpdate = true;
+  };
+  update(100, 100);
+  return { sprite, update, dispose: () => { tex.dispose(); mat.dispose(); } };
+}
+
+function buildRealPlayerPaintballRig(
+  avatarProfile: Record<string, any> | null | undefined,
+  callsign: string,
+  isLocal: boolean
+): {
+  root: THREE.Group;
+  glbCtrl: GlbAvatarController;
+  plateSprite: THREE.Sprite;
+  dispose: () => void;
+} {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const opts = pickAvatarStyleOpts(avatarProfile, callsign);
+  let armBones: CachedArmBones | null = null;
+  const glbCtrl = createCustomizedGlbAvatar(opts, {
+    targetHeight: 2.48,
+    initialState: 'idle',
+    priority: 'high',
+    onReady: () => {
+      armBones = findMixamoArmBones(glbCtrl.container);
+      root.userData.armBones = armBones;
+    }
+  });
+  bodyGroup.add(glbCtrl.container);
+
+  // Sleek 3D paintball marker gun on RIGHT side (-X facing +Z), snapped into RightHand bone once GLB loads
+  const gun = createPaintballMarkerMesh(isLocal ? 0x10b981 : 0x06b6d4, 0xfacc15);
+  gun.markerGroup.position.set(-0.36, 1.18, 0.36);
+  bodyGroup.add(gun.markerGroup);
+
+  // Co-op ally ground ring (same emerald/cyan ring for all human players)
+  const teamRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.72, 0.94, 26),
+    new THREE.MeshBasicMaterial({
+      color: isLocal ? 0x10b981 : 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85
+    })
+  );
+  teamRing.rotation.x = -Math.PI / 2;
+  teamRing.position.y = 0.04;
+  root.add(teamRing);
+
+  // Translucent immunity shield bubble
+  const shieldBubble = new THREE.Mesh(
+    new THREE.SphereGeometry(1.42, 20, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  shieldBubble.position.y = 1.25;
+  shieldBubble.visible = false;
+  root.add(shieldBubble);
+
+  const plate = buildPlayerNameplate(callsign, isLocal ? '#10b981' : '#38bdf8');
+  plate.sprite.visible = !isLocal;
+  root.add(plate.sprite);
+
+  root.userData = {
+    isRealGlbPlayer: true,
+    bodyGroup,
+    glbCtrl,
+    armBones,
+    markerGroup: gun.markerGroup,
+    markerBaseZ: 0.36,
+    muzzleTip: gun.muzzleTip,
+    muzzleFlash: gun.muzzleFlash,
+    shieldBubble,
+    teamRing,
+    plateSprite: plate.sprite,
+    updateNameplate: plate.update,
+    callsign,
+    recoil: 0
+  };
+
+  return {
+    root,
+    glbCtrl,
+    plateSprite: plate.sprite,
+    dispose: () => {
+      glbCtrl.dispose();
+      plate.dispose();
+    }
+  };
+}
 
 export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
   isOpen,
@@ -916,27 +1102,15 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     [onFinishMatch]
   );
 
-  // Match countdown timer
+  // Endless elapsed play timer (game never auto-ends — only ends when the player exits)
   useEffect(() => {
-    if (!isOpen || matchPhase !== 'playing') return;
+    if (!isOpen) return;
     const timer = window.setInterval(() => {
-      if (stateRef.current.matchPhase !== 'playing') return;
-      stateRef.current.timeLeft = Math.max(0, stateRef.current.timeLeft - 1);
+      stateRef.current.timeLeft += 1;
       setTimeLeft(stateRef.current.timeLeft);
-      if (stateRef.current.timeLeft <= 0) {
-        stateRef.current.matchPhase = 'results';
-        setMatchPhase('results');
-        engineActionsRef.current?.releaseInputLocks();
-        finishAndReward(
-          stateRef.current.redScore,
-          stateRef.current.blueScore,
-          stateRef.current.playerScore,
-          stateRef.current.playerKos
-        );
-      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isOpen, matchPhase, finishAndReward]);
+  }, [isOpen]);
 
   // Exact hamsterenglish.online Virtual Touch Joystick handlers (ob, py, $v, tf)
   const updateTouchJoystick = useCallback((clientX: number, clientY: number) => {
@@ -1013,7 +1187,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     stateRef.current.redScore = 0;
     stateRef.current.blueScore = 0;
     stateRef.current.playerKos = 0;
-    stateRef.current.timeLeft = 120;
+    stateRef.current.killDollarsEarned = 0;
+    stateRef.current.timeLeft = 0;
     stateRef.current.matchPhase = 'playing';
     stateRef.current.quizOpen = false;
     stateRef.current.immuneUntil = performance.now() + 2600;
@@ -1028,13 +1203,15 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     setRedScore(0);
     setBlueScore(0);
     setPlayerKos(0);
-    setTimeLeft(120);
+    setKillDollarsEarned(0);
+    setTimeLeft(0);
     setMatchPhase('playing');
     setQuizOpen(false);
     setPlayerStance('stand');
     setIsAdsScoped(false);
     setVirtualMouseLocked(false);
     setKillFeed([]);
+    preloadShooterGlbTemplates();
 
     // Detect software WebGL
     const isSoftwareGl = (() => {
@@ -1068,7 +1245,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0; // Matches EraVerse bright daylight exposure
+    renderer.toneMappingExposure = 0.86; // Balanced sunny daylight (zero overexposure blowout)
     renderer.setPixelRatio(isSoftwareGl ? 0.85 : Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -1079,16 +1256,16 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.72; // Crisp bright reflections on avatar, crown, and glossy bunkers
+    scene.environmentIntensity = 0.34; // Rich crisp colors without white washout
     pmrem.dispose();
 
-    // Bright EraVerse 3-point daylight rig (prevents dark shadows on player back/hair/bunkers)
-    scene.add(new THREE.AmbientLight(0xffffff, 0.36));
-    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x4ade80, 0.96);
+    // Balanced EraVerse 3-point daylight rig
+    scene.add(new THREE.AmbientLight(0xffffff, 0.22));
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f7d4e, 0.56);
     hemiLight.position.set(0, 95, 0);
     scene.add(hemiLight);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.48);
+    const sun = new THREE.DirectionalLight(0xfff7e6, 0.96);
     sun.position.set(65, 110, 60);
     if (!isSoftwareGl) {
       sun.castShadow = true;
@@ -1104,14 +1281,14 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     }
     scene.add(sun);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.56);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.26);
     rimLight.position.set(-65, 55, -55);
     scene.add(rimLight);
 
-    // Outer campus meadow grass plane matching bright EraVerse campus lawn
+    // Outer campus meadow grass plane matching lush EraVerse campus lawn
     const outerGrass = new THREE.Mesh(
       new THREE.PlaneGeometry(520, 520),
-      new THREE.MeshStandardMaterial({ color: 0x72db74, roughness: 0.85, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({ color: 0x45a358, roughness: 0.88, metalness: 0.02 })
     );
     outerGrass.rotation.x = -Math.PI / 2;
     outerGrass.position.y = -0.04;
@@ -1172,12 +1349,15 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.3 });
     const perimX = ARENA_HALF_W + 2;
     const perimZ = ARENA_HALF_D + 2;
+    const perimeterWallGroup = new THREE.Group();
     const addPerimeterWall = (x: number, z: number, w: number, d: number) => {
+      const seg = new THREE.Group();
       const wMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, d), wallMat);
       wMesh.position.set(x, 0.675, z);
       const tMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.24, d + 0.14), wallTopMat);
       tMesh.position.set(x, 1.44, z);
-      scene.add(wMesh, tMesh);
+      seg.add(wMesh, tMesh);
+      perimeterWallGroup.add(seg);
     };
     addPerimeterWall(0, -perimZ, perimX * 2, 0.72); // North
     addPerimeterWall(-perimX, 0, 0.72, perimZ * 2); // West
@@ -1186,6 +1366,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     const southSegW = perimX - 8.5;
     addPerimeterWall(-8.5 - southSegW / 2, perimZ, southSegW, 0.72);
     addPerimeterWall(8.5 + southSegW / 2, perimZ, southSegW, 0.72);
+    scene.add(perimeterWallGroup);
 
     // Matching South Entrance Gateway: pink & sky-blue bollards with yellow orbs + pink-curbed white walkway
     const southGateGroup = new THREE.Group();
@@ -1230,10 +1411,12 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     const fanCols = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c];
     const fanGeo = new THREE.CapsuleGeometry(0.38, 0.55, 4, 8);
 
+    const grandstandStepMeshes: THREE.Mesh[][] = [];
     const buildGrandstand = (x: number, z: number, span: number, rotY: number) => {
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       g.rotation.y = rotY;
+      const standSteps: THREE.Mesh[] = [];
       for (let t = 0; t < 5; t++) {
         const h = 2.4 + t * 2.35;
         const zOff = -t * 2.5;
@@ -1247,6 +1430,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         );
         step.position.set(0, h / 2, zOff);
         g.add(step);
+        standSteps.push(step);
 
         if (t % 2 === 1) {
           const row = new THREE.Group();
@@ -1269,6 +1453,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         }
       }
       stadiumBg.add(g);
+      grandstandStepMeshes.push(standSteps);
     };
 
     // Match exterior stadium layout: West & East 5-tier rainbow grandstands (open North & South!)
@@ -1458,7 +1643,23 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     stadiumBg.add(heli);
     scene.add(stadiumBg);
 
-    // 3. Dynamic Arena Preset Container
+    // 3. Dynamic Arena Preset Container + EraVerse Camera Cover Occlusion System
+    const cameraOcclusion = new EraVerseCameraOcclusionSystem();
+    if (grandstandStepMeshes[0]) {
+      cameraOcclusion.registerSolidWall(grandstandStepMeshes[0], {
+        x: -(perimX + 7.2),
+        z: 0,
+        radius: 44
+      });
+    }
+    if (grandstandStepMeshes[1]) {
+      cameraOcclusion.registerSolidWall(grandstandStepMeshes[1], {
+        x: perimX + 7.2,
+        z: 0,
+        radius: 44
+      });
+    }
+
     let presetContainer = new THREE.Group();
     scene.add(presetContainer);
     let presetData: ArenaBuiltPresetData = buildMegaArenaPresetObjects(
@@ -1466,6 +1667,13 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       stateRef.current.arenaPreset,
       !isSoftwareGl
     );
+    const registerPaintballCoverOcclusion = () => {
+      cameraOcclusion.clearOutdoorProps();
+      cameraOcclusion.registerDistrictSubtree(presetContainer, 'softProp', undefined, 0.22);
+      cameraOcclusion.registerDistrictSubtree(perimeterWallGroup, 'softProp', undefined, 0.22);
+      cameraOcclusion.registerDistrictSubtree(southGateGroup, 'softProp', undefined, 0.22);
+    };
+    registerPaintballCoverOcclusion();
 
     // 4. Health & Shield Powerup Cans
     const buildPowerupCan = (type: 'health' | 'shield') => {
@@ -1514,22 +1722,13 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       };
     });
 
-    // 5. Local Player — Authentic Plump Hamster Paintball Fighter (matches campus arena 1:1!)
-    const localPlayerSkinIdx = (() => {
-      const nm = String(stateRef.current.playerName || 'p');
-      let h = 0;
-      for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) | 0;
-      return Math.abs(h) % HAMSTER_SKINS.length;
-    })();
-    const localPlayerMesh = buildHamsterFighter3D(
-      HAMSTER_SKINS[localPlayerSkinIdx],
+    // 5. Local Player — Real EraVerse Player Character Holding a Paintball Gun!
+    const localPlayerRig = buildRealPlayerPaintballRig(
+      playerProfileRef.current,
       stateRef.current.playerName,
-      'red'
+      true
     );
-    localPlayerMesh.scale.setScalar(1.06);
-    if (localPlayerMesh.userData.plateSprite) {
-      localPlayerMesh.userData.plateSprite.visible = false; // Keep player aim sightline 100% clear
-    }
+    const localPlayerMesh = localPlayerRig.root;
 
     const localPlayer = {
       x: -44,
@@ -1564,13 +1763,14 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     camera.position.set(localPlayer.x - 7.4, 3.2, localPlayer.z + 1.1);
     camera.lookAt(0, 1.5, 0);
 
-    // 5b. Live Low-Latency Multiplayer Hamster Paintball Room (WebSocket /eraverse-ws)
+    // 5b. Live Low-Latency Co-op Multiplayer Paintball Room (WebSocket /eraverse-ws)
+    // All human players are co-op teammates and cannot shoot each other — only AI shooters are enemies!
     interface RemotePbFighter {
       peerId: string;
       name: string;
-      team: 'red' | 'blue';
-      skinIdx: number;
+      team: 'red';
       mesh: THREE.Group;
+      disposeRig: () => void;
       x: number;
       y: number;
       z: number;
@@ -1591,7 +1791,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     let pbHostPeerId = '';
     let pbLastMoveSentAt = 0;
     let pbLastBotSyncSentAt = 0;
-    let pbLocalTeam: 'red' | 'blue' = 'red';
+    const pbLocalTeam: 'red' = 'red';
 
     const pbUpsertPeer = (p: any) => {
       const id = String(p?.peerId || '');
@@ -1607,24 +1807,25 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         existing.shield = Number(p.shield ?? 100);
         existing.alive = p.alive !== false;
         existing.mesh.visible = existing.alive;
-        existing.mesh.userData.updateNameplate?.(existing.hp, existing.shield, false);
+        existing.mesh.userData.updateNameplate?.(existing.hp, existing.shield);
         return;
       }
-      const pTeam: 'red' | 'blue' = p.team === 'blue' ? 'blue' : 'red';
-      const pSkinIdx = Math.abs(Number(p.skinIdx) || 0) % HAMSTER_SKINS.length;
-      const rMesh = buildHamsterFighter3D(HAMSTER_SKINS[pSkinIdx], String(p.name || 'Player'), pTeam);
-      rMesh.scale.setScalar(1.08);
+      const rRig = buildRealPlayerPaintballRig(
+        p.avatarProfile || {},
+        String(p.name || 'Player'),
+        false
+      );
       const sx = Number(p.x) || 0;
       const sy = Number(p.y) || 0;
       const sz = Number(p.z) || 0;
-      rMesh.position.set(sx, sy, sz);
-      scene.add(rMesh);
+      rRig.root.position.set(sx, sy, sz);
+      scene.add(rRig.root);
       remotePbPeers.set(id, {
         peerId: id,
         name: String(p.name || 'Player'),
-        team: pTeam,
-        skinIdx: pSkinIdx,
-        mesh: rMesh,
+        team: 'red',
+        mesh: rRig.root,
+        disposeRig: rRig.dispose,
         x: sx,
         y: sy,
         z: sz,
@@ -1646,24 +1847,28 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       const existing = remotePbPeers.get(id);
       if (!existing) return;
       scene.remove(existing.mesh);
+      existing.disposeRig();
       remotePbPeers.delete(id);
       setLivePeerCount(remotePbPeers.size + 1);
     };
 
     const pbClearPeers = () => {
-      remotePbPeers.forEach((rp) => scene.remove(rp.mesh));
+      remotePbPeers.forEach((rp) => {
+        scene.remove(rp.mesh);
+        rp.disposeRig();
+      });
       remotePbPeers.clear();
       setLivePeerCount(1);
     };
 
-    const pbSendJoin = (preset: MegaArenaPresetId, mode: 'teams' | 'solo') => {
+    const pbSendJoin = (preset: MegaArenaPresetId, _mode?: 'teams' | 'solo') => {
       if (!pbWs || pbWs.readyState !== WebSocket.OPEN) return;
       pbWs.send(
         JSON.stringify({
           type: 'pb:join',
-          roomId: `${preset}:${mode}`,
+          roomId: `${preset}:coop`,
           name: stateRef.current.playerName,
-          skinIdx: localPlayerSkinIdx,
+          avatarProfile: pickAvatarStyleOpts(playerProfileRef.current, stateRef.current.playerName),
           x: localPlayer.x,
           y: localPlayer.y,
           z: localPlayer.z,
@@ -1686,11 +1891,11 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
           if (t === 'pb:snapshot') {
             pbSelfPeerId = String(msg.selfPeerId || '');
             pbHostPeerId = String(msg.hostPeerId || '');
-            pbLocalTeam = msg.assignedTeam === 'blue' ? 'blue' : 'red';
             pbClearPeers();
             if (Array.isArray(msg.peers)) {
               msg.peers.forEach((p: any) => pbUpsertPeer(p));
             }
+            syncActiveBotCount(remotePbPeers.size + 1);
             if (typeof msg.redScore === 'number') {
               stateRef.current.redScore = Math.max(stateRef.current.redScore, msg.redScore);
               setRedScore(stateRef.current.redScore);
@@ -1702,10 +1907,12 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
           } else if (t === 'pb:join' && msg.peer) {
             pbHostPeerId = String(msg.hostPeerId || pbHostPeerId);
             pbUpsertPeer(msg.peer);
+            syncActiveBotCount(remotePbPeers.size + 1);
             pushFeed(`🎮 ${msg.peer.name} joined Paintball!`, '#10b981');
           } else if (t === 'pb:leave' && msg.peerId) {
             pbHostPeerId = String(msg.hostPeerId || pbHostPeerId);
             pbRemovePeer(String(msg.peerId));
+            syncActiveBotCount(remotePbPeers.size + 1);
           } else if (t === 'pb:batch' && Array.isArray(msg.p)) {
             for (let i = 0; i < msg.p.length; i++) {
               const tup = msg.p[i];
@@ -1749,7 +1956,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               const bd = msg.b[i];
               if (!Array.isArray(bd) || bd.length < 8) continue;
               const bot = aiBots.find((ab) => ab.id === bd[0]);
-              if (!bot) continue;
+              if (!bot || !bot.enabled) continue;
               bot.x = Number(bd[1]) || bot.x;
               bot.y = Number(bd[2]) || bot.y;
               bot.z = Number(bd[3]) || bot.z;
@@ -1760,7 +1967,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               bot.mesh.visible = bot.alive;
               bot.mesh.position.set(bot.x, bot.y, bot.z);
               bot.mesh.rotation.y = bot.rotY;
-              bot.mesh.userData.updateNameplate?.(bot.hp, bot.shield, false);
+              bot.mesh.userData.updateNameplate?.(bot.hp, bot.shield);
             }
           } else if (t === 'pb:ko' && msg.botId) {
             const bot = aiBots.find((ab) => ab.id === msg.botId);
@@ -1787,70 +1994,58 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               stateRef.current.blueScore = msg.blueScore;
               setBlueScore(msg.blueScore);
             }
-          } else if (t === 'pb:hit_peer' && msg.targetPeerId === pbSelfPeerId) {
-            const nowHit = performance.now();
-            if (nowHit >= stateRef.current.immuneUntil) {
-              let dmg = Number(msg.dmg) || 28;
-              sfxRef.current.playSplat();
-              if (stateRef.current.shield > 0) {
-                const abs = Math.min(stateRef.current.shield, dmg);
-                stateRef.current.shield -= abs;
-                dmg -= abs;
-                setShield(Math.round(stateRef.current.shield));
-              }
-              if (dmg > 0) {
-                stateRef.current.hp = Math.max(0, stateRef.current.hp - dmg);
-                setHp(Math.round(stateRef.current.hp));
-              }
-              if (stateRef.current.hp <= 0) {
-                pushFeed(`💥 ${msg.attackerName} splattered you!`, '#38bdf8');
-                stateRef.current.hp = 100;
-                stateRef.current.shield = 100;
-                stateRef.current.immuneUntil = nowHit + 3000;
-                setHp(100);
-                setShield(100);
-                localPlayer.x = pbLocalTeam === 'blue' ? 44 : -44;
-                localPlayer.z = (Math.random() - 0.5) * 18;
-                localPlayer.y = 0;
-              }
-            }
           }
         } catch {}
       };
     } catch {}
 
-    // 6. Computer Opponent AI Bots
+    // 6. AI Enemy Shooters (hamsterenglish.online red-shooter.glb & green-shooter.glb)
+    // Count scales dynamically with live players: 1 player -> 2 hamsters, 2 players -> 3, 3 players -> 4, etc.
     const aiBots: AiBotFighter[] = [];
-    const spawnBotsForMode = (mode: 'teams' | 'solo') => {
-      aiBots.forEach((b) => scene.remove(b.mesh));
+    const syncActiveBotCount = (livePlayers: number) => {
+      const target = getTargetAiShooterCount(livePlayers);
+      for (let i = 0; i < aiBots.length; i++) {
+        const bot = aiBots[i];
+        const shouldEnable = i < target;
+        if (shouldEnable && !bot.enabled) {
+          bot.enabled = true;
+          bot.alive = true;
+          bot.hp = 100;
+          bot.shield = 100;
+          bot.x = AI_SHOOTER_SQUAD[i].x;
+          bot.z = AI_SHOOTER_SQUAD[i].z;
+          bot.y = 0;
+          bot.jumpVy = 0;
+          bot.mesh.position.set(bot.x, bot.y, bot.z);
+          bot.mesh.visible = true;
+          bot.mesh.userData.updateNameplate?.(100, 100);
+        } else if (!shouldEnable && bot.enabled) {
+          bot.enabled = false;
+          bot.alive = false;
+          bot.mesh.visible = false;
+        }
+      }
+    };
+
+    const spawnBotsForMode = (_mode?: 'teams' | 'solo') => {
+      aiBots.forEach((b) => {
+        scene.remove(b.mesh);
+        b.mesh.userData.dispose?.();
+      });
       aiBots.length = 0;
 
-      const configs: Array<{ name: string; team: 'red' | 'blue'; skinIdx: number; x: number; z: number }> =
-        mode === 'teams'
-          ? [
-              { name: AI_RED_ALLY_NAMES[0], team: 'red', skinIdx: 5, x: -44, z: -12 },
-              { name: AI_RED_ALLY_NAMES[1], team: 'red', skinIdx: 2, x: -44, z: 12 },
-              { name: AI_BLUE_NAMES[0], team: 'blue', skinIdx: 1, x: 44, z: -12 },
-              { name: AI_BLUE_NAMES[1], team: 'blue', skinIdx: 3, x: 44, z: 0 },
-              { name: AI_BLUE_NAMES[2], team: 'blue', skinIdx: 4, x: 44, z: 12 }
-            ]
-          : [
-              { name: AI_BLUE_NAMES[0], team: 'blue', skinIdx: 1, x: 44, z: -14 },
-              { name: AI_BLUE_NAMES[1], team: 'blue', skinIdx: 3, x: 44, z: 14 },
-              { name: AI_BLUE_NAMES[2], team: 'blue', skinIdx: 4, x: 0, z: -34 },
-              { name: AI_BLUE_NAMES[3], team: 'blue', skinIdx: 2, x: 0, z: 34 }
-            ];
-
-      configs.forEach((cfg, idx) => {
-        const mesh = buildHamsterFighter3D(HAMSTER_SKINS[cfg.skinIdx % HAMSTER_SKINS.length], cfg.name, cfg.team);
+      const initialTarget = getTargetAiShooterCount(remotePbPeers.size + 1);
+      AI_SHOOTER_SQUAD.forEach((cfg, idx) => {
+        const isEnabled = idx < initialTarget;
+        const mesh = buildGlbShooterFighter3D(cfg.kind, cfg.name);
         mesh.position.set(cfg.x, 0, cfg.z);
-        mesh.scale.setScalar(1.15);
+        mesh.visible = isEnabled;
         scene.add(mesh);
         aiBots.push({
           id: `bot-${idx}`,
           name: cfg.name,
-          team: cfg.team,
-          skinIdx: cfg.skinIdx,
+          team: 'blue',
+          shooterKind: cfg.kind,
           mesh,
           x: cfg.x,
           y: 0,
@@ -1858,18 +2053,19 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
           vx: 0,
           vz: 0,
           jumpVy: 0,
-          rotY: cfg.team === 'blue' ? -Math.PI / 2 : Math.PI / 2,
+          rotY: -Math.PI / 2,
           hp: 100,
           shield: 100,
           walkPhase: Math.random() * 6,
-          fireCooldown: 0.9 + Math.random() * 1.2,
+          fireCooldown: 1.0 + Math.random() * 1.4,
           strafeDir: Math.random() > 0.5 ? 1 : -1,
           strafeTimer: 1.5 + Math.random() * 2,
           targetX: (Math.random() - 0.5) * 40,
           targetZ: (Math.random() - 0.5) * 32,
           speedBoostUntil: 0,
           respawnAt: 0,
-          alive: true
+          alive: isEnabled,
+          enabled: isEnabled
         });
       });
     };
@@ -2087,7 +2283,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       if (ud) {
         if (ud.markerGroup) {
           ud.markerGroup.rotation.x = THREE.MathUtils.clamp(pitchToTarget, -0.45, 0.45);
-          ud.markerGroup.rotation.y = -Math.atan2(0.46 * 1.15, Math.max(4.5, distAim));
+          ud.markerGroup.rotation.y = Math.atan2(0.36, Math.max(4.5, distAim));
         }
         localPlayer.mesh.updateMatrixWorld(true);
         if (ud.muzzleTip) {
@@ -2115,7 +2311,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       const flightT = Math.max(0.025, horizDist / speed);
       const shotVy = THREE.MathUtils.clamp((aimY - _muzzleVec.y) / flightT + 0.5 * gravity * flightT, -14, 8.5);
 
-      const ball = new THREE.Mesh(ballGeo, getBallMat(0xf43f5e));
+      const ballColor = 0x10b981;
+      const ball = new THREE.Mesh(ballGeo, getBallMat(ballColor));
       ball.position.copy(_muzzleVec);
       scene.add(ball);
       projectiles.push({
@@ -2128,7 +2325,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         vz: Math.cos(shotYaw) * speed,
         gravity,
         damage: 34,
-        color: pbLocalTeam === 'blue' ? 0x38bdf8 : 0xf43f5e,
+        color: ballColor,
         life: 0
       });
       if (pbWs && pbWs.readyState === WebSocket.OPEN) {
@@ -2141,7 +2338,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
             vx: Math.sin(shotYaw) * speed,
             vy: shotVy,
             vz: Math.cos(shotYaw) * speed,
-            color: pbLocalTeam === 'blue' ? 0x38bdf8 : 0xf43f5e
+            color: ballColor
           })
         );
       }
@@ -2515,10 +2712,12 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
 
     const rebuildPreset = (preset: MegaArenaPresetId) => {
       stateRef.current.arenaPreset = preset;
+      cameraOcclusion.clearOutdoorProps();
       scene.remove(presetContainer);
       presetContainer = new THREE.Group();
       scene.add(presetContainer);
       presetData = buildMegaArenaPresetObjects(presetContainer, preset, !isSoftwareGl);
+      registerPaintballCoverOcclusion();
       localPlayer.x = -44;
       localPlayer.y = 0;
       localPlayer.z = 0;
@@ -2540,7 +2739,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       stateRef.current.blueScore = 0;
       stateRef.current.playerKos = 0;
       stateRef.current.killDollarsEarned = 0;
-      stateRef.current.timeLeft = 120;
+      stateRef.current.timeLeft = 0;
       stateRef.current.matchPhase = 'playing';
       stateRef.current.quizOpen = false;
       stateRef.current.immuneUntil = performance.now() + 2600;
@@ -2556,7 +2755,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       setBlueScore(0);
       setPlayerKos(0);
       setKillDollarsEarned(0);
-      setTimeLeft(120);
+      setTimeLeft(0);
       setMatchPhase('playing');
       setQuizOpen(false);
       setPlayerStance('stand');
@@ -2586,51 +2785,54 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       releaseInputLocks
     };
 
-    // Animate fighter legs, arms, stance height (stand/crouch/crawl), and marker recoil (supports both EraVerse Avatar & Hamster AI)
+    // Animate real GLB player avatar + two-handed paintball gun grip, AND hamsterenglish.online red/green shooter GLB AI
     const animateHamsterRig = (
       mesh: THREE.Group,
       moving: boolean,
-      walkPhase: number,
+      _walkPhase: number,
       dt: number,
       crouchAmt: number,
-      crawlAmt: number
+      crawlAmt: number,
+      airborne = false,
+      moveSpeed = 0,
+      aimPitch = 0
     ) => {
       const ud = mesh.userData;
-      const swing = moving ? Math.sin(walkPhase) * (0.65 - crawlAmt * 0.35) : 0;
-      if (ud.leftLeg) ud.leftLeg.rotation.x = swing;
-      if (ud.rightLeg) ud.rightLeg.rotation.x = -swing;
-
-      if (ud.isEraAvatar) {
-        const bounce = moving ? Math.abs(Math.sin(walkPhase * 2)) * (0.06 - crawlAmt * 0.04) : 0;
-        if (ud.hipsGroup) {
-          const baseHipsY = typeof ud.defaultHipsY === 'number' ? ud.defaultHipsY : 0.98;
-          ud.hipsGroup.position.y = baseHipsY + bounce - crouchAmt * 0.28 - crawlAmt * 0.52;
-        }
+      if (ud.isRealGlbPlayer && ud.glbCtrl) {
+        const ctrl = ud.glbCtrl as GlbAvatarController;
+        const desiredState: GlbAnimState = airborne
+          ? 'jump'
+          : crawlAmt > 0.4 || crouchAmt > 0.4
+          ? 'crouch'
+          : moving
+          ? moveSpeed > 12
+            ? 'run'
+            : 'walk'
+          : 'idle';
+        ctrl.setAnimState(desiredState, false, moveSpeed);
+        ctrl.update(dt);
         if (ud.bodyGroup) {
-          ud.bodyGroup.rotation.x = crawlAmt * 0.62 + crouchAmt * 0.16;
+          ud.bodyGroup.position.y = -crouchAmt * 0.32 - crawlAmt * 0.56;
+          ud.bodyGroup.rotation.x = crawlAmt * 0.36;
         }
-        if (ud.leftArm) {
-          ud.leftArm.rotation.x = -swing * 0.7;
+        if (!ud.armBones && ctrl.isLoaded()) {
+          ud.armBones = findMixamoArmBones(ctrl.container);
         }
-        if (ud.rightArm) {
-          const rec = typeof ud.recoil === 'number' ? ud.recoil : 0;
-          ud.rightArm.rotation.x = -1.12 - rec * 0.16;
+        const recNow = typeof ud.recoil === 'number' ? ud.recoil : 0;
+        if (recNow > 0) {
+          ud.recoil = Math.max(0, recNow - dt * 7);
+          if (ud.muzzleFlash) ud.muzzleFlash.visible = ud.recoil > 0.55;
+        } else if (ud.muzzleFlash) {
+          ud.muzzleFlash.visible = false;
         }
-      } else if (ud.bodyGroup) {
-        const bounce = moving ? Math.abs(Math.sin(walkPhase * 2)) * (0.1 - crawlAmt * 0.06) : 0;
-        ud.bodyGroup.position.y = bounce - crouchAmt * 0.34 - crawlAmt * 0.62;
-        ud.bodyGroup.rotation.x = crawlAmt * 0.68 + crouchAmt * 0.14;
+        if (ud.bodyGroup && ud.markerGroup) {
+          poseCharacterHoldingPaintballGun(ud.bodyGroup, ud.markerGroup, ud.armBones || null, ud.recoil || 0, aimPitch);
+        }
+        return;
       }
-
-      const baseZ = typeof ud.markerBaseZ === 'number' ? ud.markerBaseZ : 0.68;
-      const rec = typeof ud.recoil === 'number' ? ud.recoil : 0;
-      if (rec > 0) {
-        ud.recoil = Math.max(0, rec - dt * 7);
-        if (ud.markerGroup) ud.markerGroup.position.z = baseZ - ud.recoil * 0.22;
-        if (ud.muzzleFlash) ud.muzzleFlash.visible = ud.recoil > 0.55;
-      } else {
-        if (ud.markerGroup) ud.markerGroup.position.z = baseZ;
-        if (ud.muzzleFlash) ud.muzzleFlash.visible = false;
+      if (ud.isGlbShooter && typeof ud.updateAnimation === 'function') {
+        ud.updateAnimation(dt, moving, airborne);
+        return;
       }
     };
 
@@ -2638,6 +2840,10 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     let frameId = 0;
     let prevTime = performance.now();
     let lastTargetLockedState = false;
+    let pbFrameCount = 0;
+    let pbElapsed = 0;
+    const _pbDesiredCamPos = new THREE.Vector3();
+    const _pbSafeCamPos = new THREE.Vector3();
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -2661,6 +2867,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       const now = performance.now();
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
+      pbFrameCount += 1;
+      pbElapsed += dt;
       const preset = stateRef.current.arenaPreset;
 
       // Animate stadium crowd, flags, balloons, helicopter, trampolines, sweepers, powerups
@@ -2869,7 +3077,10 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         localPlayer.walkPhase,
         dt,
         localPlayer.crouchLerp,
-        localPlayer.crawlLerp
+        localPlayer.crawlLerp,
+        localPlayer.y > gH + 0.14,
+        playerSpeed,
+        localPlayer.camPitch
       );
 
       if (localPlayer.mesh.userData.shieldBubble) {
@@ -2929,9 +3140,25 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         -51.5,
         ARENA_HALF_D + 3.5
       );
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredCamX, 18, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, localPlayer.camHeightCurrent, 18, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredCamZ, 18, dt);
+      _pbDesiredCamPos.set(desiredCamX, localPlayer.camHeightCurrent, desiredCamZ);
+      const pbPivotY = Math.max(localPlayer.y + 0.72, localPlayer.y + 1.82 - stanceDrop * 0.85);
+      cameraOcclusion.update({
+        dt,
+        elapsed: pbElapsed,
+        frameCount: pbFrameCount,
+        raycastInterval: isSoftwareGl ? 2 : 1,
+        playerX: localPlayer.x,
+        playerY: localPlayer.y,
+        playerZ: localPlayer.z,
+        pivotY: pbPivotY,
+        desiredCamPos: _pbDesiredCamPos,
+        isInterior: false,
+        enabled: true,
+        outSafeCamPos: _pbSafeCamPos
+      });
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, _pbSafeCamPos.x, 18, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, _pbSafeCamPos.y, 18, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, _pbSafeCamPos.z, 18, dt);
 
       const targetFov = THREE.MathUtils.lerp(getBaseFov(), 32, localPlayer.adsLerp);
       if (Math.abs(camera.fov - targetFov) > 0.08) {
@@ -3009,8 +3236,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       if (dirHorizSq > 1e-4) {
         for (let i = 0; i < aiBots.length; i++) {
           const bot = aiBots[i];
-          if (!bot.alive) continue;
-          if (stateRef.current.matchMode === 'teams' && bot.team === 'red') continue;
+          if (!bot.enabled || !bot.alive) continue;
           const tProj = ((bot.x - rayOrig.x) * rayDir.x + (bot.z - rayOrig.z) * rayDir.z) / dirHorizSq;
           if (tProj <= 1.8 || tProj >= minObsT || tProj >= 125) continue;
           const yAtT = rayOrig.y + rayDir.y * tProj;
@@ -3072,7 +3298,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         if (!rp.alive) return;
         const dxR = rp.targetX - rp.x;
         const dzR = rp.targetZ - rp.z;
-        const isMovingR = dxR * dxR + dzR * dzR > 0.015;
+        const moveDistR = Math.hypot(dxR, dzR);
+        const isMovingR = moveDistR > 0.08;
         rp.x = THREE.MathUtils.damp(rp.x, rp.targetX, 18, dt);
         rp.y = THREE.MathUtils.damp(rp.y, rp.targetY, 18, dt);
         rp.z = THREE.MathUtils.damp(rp.z, rp.targetZ, 18, dt);
@@ -3083,7 +3310,16 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         if (isMovingR) rp.walkPhase += dt * 9.5;
         rp.mesh.position.set(rp.x, rp.y, rp.z);
         rp.mesh.rotation.y = rp.rotY;
-        animateHamsterRig(rp.mesh, isMovingR, rp.walkPhase, dt, rp.stance === 1 ? 1 : 0, rp.stance === 2 ? 1 : 0);
+        animateHamsterRig(
+          rp.mesh,
+          isMovingR,
+          rp.walkPhase,
+          dt,
+          rp.stance === 1 ? 1 : 0,
+          rp.stance === 2 ? 1 : 0,
+          false,
+          isMovingR ? 13 : 0
+        );
       });
 
       const isPbHost = !pbHostPeerId || pbHostPeerId === pbSelfPeerId || remotePbPeers.size === 0;
@@ -3092,24 +3328,28 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         pbWs.send(
           JSON.stringify({
             type: 'pb:bot_sync',
-            b: aiBots.map((b) => [
-              b.id,
-              Math.round(b.x * 100) / 100,
-              Math.round(b.y * 100) / 100,
-              Math.round(b.z * 100) / 100,
-              Math.round(b.rotY * 100) / 100,
-              Math.round(b.hp),
-              Math.round(b.shield),
-              b.alive ? 1 : 0
-            ])
+            b: aiBots
+              .filter((b) => b.enabled)
+              .map((b) => [
+                b.id,
+                Math.round(b.x * 100) / 100,
+                Math.round(b.y * 100) / 100,
+                Math.round(b.z * 100) / 100,
+                Math.round(b.rotY * 100) / 100,
+                Math.round(b.hp),
+                Math.round(b.shield),
+                b.alive ? 1 : 0
+              ])
           })
         );
       }
 
-      // Computer Opponent AI Bot Loop (authoritative on room host when multiplayer!)
+      // AI Enemy Shooter Bot Loop (authoritative on room host when multiplayer!)
       for (let i = 0; i < aiBots.length; i++) {
         const bot = aiBots[i];
+        if (!bot.enabled) continue;
         if (!isPbHost) {
+          animateHamsterRig(bot.mesh, true, bot.walkPhase, dt, 0, 0, bot.y > 0.25);
           continue;
         }
         if (!bot.alive) {
@@ -3117,35 +3357,32 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
             bot.alive = true;
             bot.hp = 100;
             bot.shield = 100;
-            bot.x = bot.team === 'blue' ? 42 + (Math.random() - 0.5) * 6 : -42 + (Math.random() - 0.5) * 6;
-            bot.z = (Math.random() - 0.5) * 28;
+            bot.x = 34 + (Math.random() - 0.5) * 18;
+            bot.z = (Math.random() - 0.5) * 34;
             bot.y = 0;
             bot.jumpVy = 0;
             bot.mesh.visible = true;
-            bot.mesh.userData.updateNameplate?.(100, 100, false);
+            bot.mesh.userData.updateNameplate?.(100, 100);
           }
           continue;
         }
 
+        // Target nearest live HUMAN player (local player OR any connected co-op teammate)
         let targetX = localPlayer.x;
         let targetY = localPlayer.y;
         let targetZ = localPlayer.z;
-        let bestDist = bot.team === 'blue' || stateRef.current.matchMode === 'solo'
-          ? Math.hypot(localPlayer.x - bot.x, localPlayer.z - bot.z)
-          : 9999;
+        let bestDist = Math.hypot(localPlayer.x - bot.x, localPlayer.z - bot.z);
 
-        for (let j = 0; j < aiBots.length; j++) {
-          const other = aiBots[j];
-          if (i === j || !other.alive) continue;
-          if (stateRef.current.matchMode === 'teams' && other.team === bot.team) continue;
-          const d = Math.hypot(other.x - bot.x, other.z - bot.z);
+        remotePbPeers.forEach((rp) => {
+          if (!rp.alive) return;
+          const d = Math.hypot(rp.x - bot.x, rp.z - bot.z);
           if (d < bestDist) {
             bestDist = d;
-            targetX = other.x;
-            targetY = other.y;
-            targetZ = other.z;
+            targetX = rp.x;
+            targetY = rp.y;
+            targetZ = rp.z;
           }
-        }
+        });
 
         bot.strafeTimer -= dt;
         if (bot.strafeTimer <= 0) {
@@ -3214,16 +3451,16 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         if (bSpd > 0.5) bot.walkPhase += dt * 9;
         bot.mesh.position.set(bot.x, bot.y, bot.z);
         bot.mesh.rotation.y = bot.rotY;
-        animateHamsterRig(bot.mesh, bSpd > 0.5, bot.walkPhase, dt, 0, 0);
+        animateHamsterRig(bot.mesh, bSpd > 0.5, bot.walkPhase, dt, 0, 0, bot.y > bgH + 0.25, bSpd);
 
         bot.fireCooldown -= dt;
         if (stateRef.current.matchPhase === 'playing' && bot.fireCooldown <= 0 && distT < 54) {
-          bot.fireCooldown = 0.78 + Math.random() * 0.65;
+          bot.fireCooldown = 0.85 + Math.random() * 0.7;
           const spreadYaw = aimYaw + (Math.random() - 0.5) * 0.14;
           const dyT = targetY + 1.1 - (bot.y + 1.4);
           const aimPitch = -Math.atan2(dyT, distT) + (Math.random() - 0.5) * 0.05;
-          const botColor = bot.team === 'blue' ? 0x38bdf8 : 0xfb7185;
-          fireBotPaintball(bot, spreadYaw, aimPitch, botColor, 64);
+          const botColor = bot.shooterKind === 'red' ? 0xf43f5e : 0x22c55e;
+          fireBotPaintball(bot, spreadYaw, aimPitch, botColor, 62);
         }
       }
 
@@ -3258,10 +3495,9 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
           }
         }
 
-        if (!hit && p.ownerId !== 'player') {
-          const canHurtPlayer = stateRef.current.matchMode === 'solo' || p.ownerTeam !== pbLocalTeam;
+        // Co-op rule: ONLY AI shooters can damage human players — players can NEVER shoot each other!
+        if (!hit && p.ownerId.startsWith('bot-')) {
           if (
-            canHurtPlayer &&
             now >= stateRef.current.immuneUntil &&
             Math.hypot(px - localPlayer.x, pz - localPlayer.z) < 1.35 &&
             py >= localPlayer.y &&
@@ -3299,33 +3535,11 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
           }
         }
 
-        if (!hit && p.ownerId === 'player' && remotePbPeers.size > 0) {
-          for (const rp of remotePbPeers.values()) {
-            if (!rp.alive) continue;
-            if (stateRef.current.matchMode === 'teams' && rp.team === pbLocalTeam) continue;
-            if (Math.hypot(px - rp.x, pz - rp.z) < 1.45 && py >= rp.y && py <= rp.y + 2.4) {
-              hit = true;
-              spawnSplash(px, py, pz, p.color, false);
-              sfxRef.current.playSplat();
-              if (pbWs && pbWs.readyState === WebSocket.OPEN) {
-                pbWs.send(
-                  JSON.stringify({
-                    type: 'pb:hit_peer',
-                    targetPeerId: rp.peerId,
-                    dmg: p.damage
-                  })
-                );
-              }
-              break;
-            }
-          }
-        }
-
-        if (!hit) {
+        // Players shoot ONLY AI shooters (friendly co-op players are immune to player shots)
+        if (!hit && (p.ownerId === 'player' || p.ownerId.startsWith('peer:'))) {
           for (let j = 0; j < aiBots.length; j++) {
             const bot = aiBots[j];
-            if (!bot.alive || bot.id === p.ownerId) continue;
-            if (stateRef.current.matchMode === 'teams' && bot.team === p.ownerTeam) continue;
+            if (!bot.enabled || !bot.alive) continue;
             if (
               Math.hypot(px - bot.x, pz - bot.z) < 1.48 &&
               py >= bot.y &&
@@ -3342,7 +3556,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
                 dmg -= abs;
               }
               if (dmg > 0) bot.hp = Math.max(0, bot.hp - dmg);
-              bot.mesh.userData.updateNameplate?.(bot.hp, bot.shield, false);
+              bot.mesh.userData.updateNameplate?.(bot.hp, bot.shield);
 
               if (p.ownerId === 'player') {
                 stateRef.current.playerScore += 25;
@@ -3380,8 +3594,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
                     pbWs.send(
                       JSON.stringify({
                         type: 'pb:score',
-                        addRed: pbLocalTeam === 'red' ? 100 : 0,
-                        addBlue: pbLocalTeam === 'blue' ? 100 : 0,
+                        addRed: 100,
+                        addBlue: 0,
                         koBotId: bot.id,
                         botName: bot.name
                       })
@@ -3456,6 +3670,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('resize', onResize);
+      cameraOcclusion.dispose();
       envTex.dispose();
       turfTex.dispose();
       skylineTextures.forEach((t) => t.dispose());
@@ -3473,6 +3688,8 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
         pbWs = null;
       }
       pbClearPeers();
+      localPlayerRig.dispose();
+      aiBots.forEach((b) => b.mesh.userData.dispose?.());
       renderer.dispose();
       engineActionsRef.current = null;
     };
@@ -3605,19 +3822,19 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
 
         {/* Center: Live Scoreboard + 5 Arena Presets */}
         <div className="pointer-events-auto flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 py-1.5 rounded-2xl bg-slate-950/90 border-2 border-pink-500/70 text-white shadow-xl">
+          <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 py-1.5 rounded-2xl bg-slate-950/90 border-2 border-emerald-400/70 text-white shadow-xl">
             <div className="text-center">
-              <div className="text-[9px] font-black tracking-wider text-rose-300">YOU / RED</div>
+              <div className="text-[9px] font-black tracking-wider text-emerald-300">PLAYERS</div>
               <div className="text-base sm:text-lg font-black tabular-nums leading-tight">{redScore}</div>
             </div>
             <div className="px-2.5 py-0.5 rounded-xl bg-slate-900 border border-amber-400/60 text-center">
-              <div className="text-[9px] font-bold text-amber-300">TIME</div>
-              <div className={`text-sm sm:text-base font-black tabular-nums ${timeLeft <= 20 ? 'text-rose-400' : 'text-sky-300'}`}>
+              <div className="text-[9px] font-bold text-amber-300">ENDLESS</div>
+              <div className="text-sm sm:text-base font-black tabular-nums text-sky-300">
                 {mins}:{secs}
               </div>
             </div>
             <div className="text-center">
-              <div className="text-[9px] font-black tracking-wider text-sky-300">COMPUTER AI</div>
+              <div className="text-[9px] font-black tracking-wider text-rose-300">AI SHOOTERS</div>
               <div className="text-base sm:text-lg font-black tabular-nums leading-tight">{blueScore}</div>
             </div>
             <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/15 text-xs font-bold">
@@ -3628,11 +3845,9 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
               <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 tabular-nums">
                 +${killDollarsEarned}
               </span>
-              {livePeerCount > 1 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-sky-200 tabular-nums">
-                  {livePeerCount} Live
-                </span>
-              )}
+              <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-sky-200 tabular-nums">
+                {livePeerCount} {livePeerCount === 1 ? 'Player' : 'Players'}
+              </span>
             </div>
           </div>
 
@@ -3660,19 +3875,10 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
 
         {/* Right: Mode + Aim Mode + Camera View + Touch/Desktop Toggle + Sound */}
         <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              const nextMode = matchMode === 'teams' ? 'solo' : 'teams';
-              setMatchMode(nextMode);
-              engineActionsRef.current?.restartMatch(nextMode, arenaPreset);
-            }}
-            className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-white text-[11px] font-extrabold border border-sky-400/50 shadow-lg cursor-pointer"
-            title="Switch between 3v3 Teams and Solo Free-for-All vs AI"
-          >
-            {matchMode === 'teams' ? <Users className="w-3.5 h-3.5 text-sky-300" /> : <Bot className="w-3.5 h-3.5 text-rose-300" />}
-            <span className="hidden sm:inline">{matchMode === 'teams' ? '3v3 AI' : 'Solo AI'}</span>
-          </button>
+          <div className="flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-950/85 text-emerald-200 text-[11px] font-extrabold border border-emerald-400/50 shadow-lg">
+            <Users className="w-3.5 h-3.5 text-emerald-300" />
+            <span className="hidden sm:inline">Co-op vs AI</span>
+          </div>
 
           <button
             type="button"
@@ -4107,61 +4313,6 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
                 className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
               >
                 Resume Battle →
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MATCH RESULTS OVERLAY */}
-      {matchPhase === 'results' && (
-        <div className="fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-3xl bg-slate-900 border-2 border-pink-500 p-6 text-center text-white shadow-2xl">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-400/20 border border-amber-400 text-amber-300 mb-3">
-              <Trophy className="w-8 h-8" />
-            </div>
-            <h2 className="text-2xl font-black tracking-tight">
-              {teamWon ? 'MEGA STADIUM VICTORY!' : 'MATCH COMPLETE!'}
-            </h2>
-            <p className="text-xs font-bold text-slate-300 mt-1">
-              {MEGA_ARENA_PRESETS.find((p) => p.id === arenaPreset)?.label} • {activeCourse} Course vs Computer AI
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 my-5">
-              <div className="rounded-2xl bg-rose-500/20 border border-rose-400/50 p-3">
-                <div className="text-[10px] font-black text-rose-300">YOUR TEAM</div>
-                <div className="text-2xl font-black">{redScore}</div>
-              </div>
-              <div className="rounded-2xl bg-amber-500/20 border border-amber-400/50 p-3">
-                <div className="text-[10px] font-black text-amber-300">YOUR KOs</div>
-                <div className="text-2xl font-black">{playerKos}</div>
-              </div>
-              <div className="rounded-2xl bg-sky-500/20 border border-sky-400/50 p-3">
-                <div className="text-[10px] font-black text-sky-300">COMPUTER AI</div>
-                <div className="text-2xl font-black">{blueScore}</div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-300 mb-5">
-              <Sparkles className="w-4 h-4" />
-              Era Dollars & XP rewarded to your EraVerse profile!
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => engineActionsRef.current?.restartMatch(matchMode, arenaPreset)}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-sm font-black cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Play Again
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold border border-white/15 cursor-pointer"
-              >
-                Back to Campus
               </button>
             </div>
           </div>

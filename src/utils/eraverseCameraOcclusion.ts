@@ -306,7 +306,8 @@ export class EraVerseCameraOcclusionSystem {
   public registerDistrictSubtree(
     root: THREE.Object3D,
     mode: 'auto' | 'softProp' | 'solidWall' = 'auto',
-    excludeSet?: Set<THREE.Object3D>
+    excludeSet?: Set<THREE.Object3D>,
+    minPropHeight = 0.42
   ): void {
     if (!root) return;
     root.updateMatrixWorld(true);
@@ -334,14 +335,14 @@ export class EraVerseCameraOcclusionSystem {
       const minHoriz = Math.min(_tmpSize.x, _tmpSize.z);
 
       // Skip huge terrain/ocean slabs and low ground curbs/roads/markings
-      if (maxHoriz > 78 || _tmpSize.y < 0.42 || _tmpBox.max.y < 0.55) {
+      if (maxHoriz > 78 || _tmpSize.y < minPropHeight || _tmpBox.max.y < 0.55) {
         continue;
       }
 
       // If this is a large container sub-group (like a row of buildings or street block),
       // recurse one level so individual props/buildings fade or pull-in independently.
       if (maxHoriz > 26 && child.children.length > 1) {
-        this.registerDistrictSubtree(child, mode, excludeSet);
+        this.registerDistrictSubtree(child, mode, excludeSet, minPropHeight);
         continue;
       }
 
@@ -676,11 +677,13 @@ export class EraVerseCameraOcclusionSystem {
             }
           };
 
-          // Probe 1: Torso center
+          // Probe 1: Lower torso / crouch-crawl height
+          runProbe(playerX, playerY + 0.72, playerZ);
+          // Probe 2: Torso center
           runProbe(playerX, playerY + 1.35, playerZ);
-          // Probe 2: Head / upper silhouette
+          // Probe 3: Head / upper silhouette
           runProbe(playerX, playerY + 2.1, playerZ);
-          // Probe 3 & 4: Shoulder width probes (eliminates half-body occlusion on thin trunks)
+          // Probe 4 & 5: Shoulder width probes (eliminates half-body occlusion on thin trunks/posts)
           const shoulderOffset = 0.52;
           runProbe(
             playerX + _rightVec.x * shoulderOffset,
@@ -856,6 +859,28 @@ export class EraVerseCameraOcclusionSystem {
       this.activeFadingIds.delete(e.id);
     }
     this.interiorFadeEntries.length = 0;
+  }
+
+  /**
+   * Restores and unregisters all outdoor soft-ghost fade props (used when switching
+   * dynamic arena presets inside Hamster Paintball).
+   */
+  public clearOutdoorProps(): void {
+    this.restoreAllOutdoorFades();
+    for (let i = 0; i < this.outdoorFadeEntries.length; i++) {
+      const e = this.outdoorFadeEntries[i];
+      delete e.root.userData.__eraverseFadeRegistered;
+      for (let m = 0; m < e.meshes.length; m++) {
+        delete e.meshes[m].userData.__eraverseFadeEntryId;
+      }
+      for (let b = 0; b < e.bindings.length; b++) {
+        disposeMaterialOrArray(e.bindings[b].fadeMaterial);
+        e.bindings[b].fadeMaterial = null;
+      }
+      this.fadeEntryById.delete(e.id);
+      this.activeFadingIds.delete(e.id);
+    }
+    this.outdoorFadeEntries.length = 0;
   }
 
   public dispose(): void {

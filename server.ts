@@ -1397,6 +1397,7 @@ Requirements:
     kos: number;
     alive: boolean;
     dirty: boolean;
+    avatarProfile?: Record<string, string | boolean>;
     ws: WebSocket;
   }
 
@@ -1424,6 +1425,7 @@ Requirements:
     shield: p.shield,
     kos: p.kos,
     alive: p.alive,
+    avatarProfile: p.avatarProfile || {},
   });
 
   const broadcastPbRoom = (
@@ -1528,20 +1530,24 @@ Requirements:
             };
             paintballRooms.set(roomId, room);
           }
-          const isTeams = roomId.endsWith(":teams");
-          let redCount = 0;
-          let blueCount = 0;
-          room.peers.forEach((ep) => {
-            if (ep.team === "red") redCount++;
-            else blueCount++;
-          });
-          const team: "red" | "blue" = isTeams
-            ? msg.team === "blue"
-              ? "blue"
-              : redCount <= blueCount
-              ? "red"
-              : "blue"
-            : "red";
+          // Co-op mode: ALL human players join the same Players team; only AI shooters are enemies
+          const team: "red" | "blue" = "red";
+          const rawProfile = msg.avatarProfile && typeof msg.avatarProfile === "object" ? msg.avatarProfile : {};
+          const safeProfile: Record<string, string | boolean> = {};
+          const allowedKeys = [
+            "id", "name", "fullName", "cohort", "gender",
+            "shirtColor", "topColor", "hairColor", "skinColor", "skinTone",
+            "eyeColor", "pantsColor", "bottomColor", "shoeColor",
+            "hatType", "hatStyle", "accessoryType", "glassesStyle",
+            "bagType", "backGear", "bodyType"
+          ];
+          for (const k of allowedKeys) {
+            const val = rawProfile[k];
+            if (typeof val === "string" && val.length > 0) {
+              safeProfile[k] = val.slice(0, 48);
+            }
+          }
+          if (rawProfile.allowShopGear === true) safeProfile.allowShopGear = true;
 
           const pbPeer: PaintballPeerRecord = {
             peerId,
@@ -1558,6 +1564,7 @@ Requirements:
             kos: 0,
             alive: true,
             dirty: false,
+            avatarProfile: safeProfile,
             ws,
           };
           room.peers.set(peerId, pbPeer);
@@ -1681,22 +1688,7 @@ Requirements:
         }
 
         if (type === "pb:hit_peer" && activePbRoomId) {
-          const room = paintballRooms.get(activePbRoomId);
-          const attacker = room?.peers.get(peerId);
-          const targetId = String(msg.targetPeerId || "");
-          const target = room?.peers.get(targetId);
-          if (!room || !attacker || !target) return;
-          broadcastPbRoom(
-            room,
-            {
-              type: "pb:hit_peer",
-              attackerId: peerId,
-              attackerName: attacker.name,
-              attackerTeam: attacker.team,
-              targetPeerId: targetId,
-              dmg: Math.max(5, Math.min(40, Number(msg.dmg) || 28)),
-            }
-          );
+          // Disabled: human players are co-op teammates and cannot shoot/damage each other.
           return;
         }
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildRealisticCharacter3D } from './realisticCharacterBuilder';
 
 export type MegaArenaPresetId = 'stadium' | 'trampoline' | 'obstacle' | 'skyfortress' | 'speedball';
@@ -1732,6 +1734,483 @@ export function buildAvatarPaintballFighter3D(
     shieldBubble,
     callsign,
     recoil: 0
+  };
+  return root;
+}
+
+// ============================================================================
+// SHARED 3D PAINTBALL MARKER GUN (FOR REAL PLAYER CHARACTERS & SHOOTERS)
+// ============================================================================
+export function createPaintballMarkerMesh(
+  primaryHex: number = 0x10b981,
+  accentHex: number = 0xfacc15
+): {
+  markerGroup: THREE.Group;
+  muzzleTip: THREE.Object3D;
+  muzzleFlash: THREE.Mesh;
+} {
+  const markerGroup = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: primaryHex,
+    metalness: 0.42,
+    roughness: 0.3
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    metalness: 0.55,
+    roughness: 0.25
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.45,
+    roughness: 0.45
+  });
+  const hopperMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.16,
+    metalness: 0.08
+  });
+
+  // Pistol grip sits at local origin (0, 0, 0) so mounting markerGroup at RightHand seats the hand right around the handle!
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.28, 0.13), darkMat);
+  grip.position.set(0, -0.02, 0);
+  grip.rotation.x = 0.22;
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.2, 0.72), bodyMat);
+  receiver.position.set(0, 0.19, 0.16);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.92, 10), accentMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.23, 0.92);
+  const barrelTip = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.14, 10), darkMat);
+  barrelTip.rotation.x = Math.PI / 2;
+  barrelTip.position.set(0, 0.23, 1.34);
+  const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.22, 0.13), darkMat);
+  foregrip.position.set(0, 0.04, 0.46);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.34, 10), darkMat);
+  tank.rotation.x = Math.PI / 2;
+  tank.position.set(0, 0.09, -0.26);
+  const hopper = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), hopperMat);
+  hopper.scale.set(0.88, 0.8, 1.26);
+  hopper.position.set(0, 0.46, 0.18);
+
+  const muzzleTip = new THREE.Object3D();
+  muzzleTip.position.set(0, 0.23, 1.46);
+
+  const muzzleFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 })
+  );
+  muzzleFlash.position.set(0, 0.23, 1.52);
+  muzzleFlash.visible = false;
+
+  markerGroup.add(receiver, barrel, barrelTip, grip, foregrip, tank, hopper, muzzleTip, muzzleFlash);
+  return { markerGroup, muzzleTip, muzzleFlash };
+}
+
+// ============================================================================
+// WORLD-SPACE TWO-HANDED PAINTBALL GUN POSE SOLVER (WORKS ON ALL MIXAMO GLBs)
+// ============================================================================
+export interface CachedArmBones {
+  rightArm: THREE.Object3D | null;
+  rightForeArm: THREE.Object3D | null;
+  rightHand: THREE.Object3D | null;
+  leftArm: THREE.Object3D | null;
+  leftForeArm: THREE.Object3D | null;
+  leftHand: THREE.Object3D | null;
+}
+
+export function findMixamoArmBones(root: THREE.Object3D): CachedArmBones {
+  const res: CachedArmBones = {
+    rightArm: null,
+    rightForeArm: null,
+    rightHand: null,
+    leftArm: null,
+    leftForeArm: null,
+    leftHand: null
+  };
+  root.traverse((obj) => {
+    const nm = obj.name || '';
+    if (!nm) return;
+    if (!res.rightArm && /RightArm$/i.test(nm)) res.rightArm = obj;
+    else if (!res.rightForeArm && /RightForeArm$/i.test(nm)) res.rightForeArm = obj;
+    else if (!res.rightHand && /RightHand$/i.test(nm)) res.rightHand = obj;
+    else if (!res.leftArm && /LeftArm$/i.test(nm)) res.leftArm = obj;
+    else if (!res.leftForeArm && /LeftForeArm$/i.test(nm)) res.leftForeArm = obj;
+    else if (!res.leftHand && /LeftHand$/i.test(nm)) res.leftHand = obj;
+  });
+  return res;
+}
+
+// Pre-allocated scratch math objects (zero allocations per frame)
+const _pbBodyQ = new THREE.Quaternion();
+const _pbWorldFwd = new THREE.Vector3();
+const _pbWorldRight = new THREE.Vector3();
+const _pbWorldUp = new THREE.Vector3();
+const _pbTargetDir = new THREE.Vector3();
+const _pbCurDir = new THREE.Vector3();
+const _pbBPos = new THREE.Vector3();
+const _pbCPos = new THREE.Vector3();
+const _pbDeltaQ = new THREE.Quaternion();
+const _pbParentQ = new THREE.Quaternion();
+const _pbParentQInv = new THREE.Quaternion();
+const _pbBoneQ = new THREE.Quaternion();
+const _pbNewWorldQ = new THREE.Quaternion();
+const _pbHandLocal = new THREE.Vector3();
+const _pbForegripWorld = new THREE.Vector3();
+
+function alignBoneToWorldDir(
+  bone: THREE.Object3D,
+  childBone: THREE.Object3D,
+  targetWorldDir: THREE.Vector3
+): void {
+  bone.updateWorldMatrix(true, true);
+  bone.getWorldPosition(_pbBPos);
+  childBone.getWorldPosition(_pbCPos);
+  _pbCurDir.subVectors(_pbCPos, _pbBPos);
+  if (_pbCurDir.lengthSq() < 1e-6) return;
+  _pbCurDir.normalize();
+  _pbDeltaQ.setFromUnitVectors(_pbCurDir, targetWorldDir);
+  if (bone.parent) {
+    bone.parent.getWorldQuaternion(_pbParentQ);
+    bone.getWorldQuaternion(_pbBoneQ);
+    _pbNewWorldQ.multiplyQuaternions(_pbDeltaQ, _pbBoneQ);
+    _pbParentQInv.copy(_pbParentQ).invert();
+    bone.quaternion.multiplyQuaternions(_pbParentQInv, _pbNewWorldQ);
+  } else {
+    bone.quaternion.premultiply(_pbDeltaQ);
+  }
+  bone.updateWorldMatrix(true, true);
+}
+
+/**
+ * Raises the character's right arm to grip the paintball marker handle on the RIGHT side (-X when facing +Z),
+ * snaps markerGroup straight onto the posed RightHand bone, and guides the left hand toward the foregrip.
+ */
+export function poseCharacterHoldingPaintballGun(
+  bodyGroup: THREE.Group,
+  markerGroup: THREE.Group,
+  bones: CachedArmBones | null,
+  recoilAmount = 0,
+  aimPitch = 0
+): void {
+  if (!bones || !bones.rightArm || !bones.rightForeArm || !bones.rightHand) {
+    // Fallback while GLB is still downloading: right side (-X) at chest height facing +Z
+    markerGroup.position.set(-0.36, 1.18, 0.36 - recoilAmount * 0.14);
+    markerGroup.rotation.set(THREE.MathUtils.clamp(-aimPitch * 0.6, -0.35, 0.35), 0, 0);
+    return;
+  }
+
+  bodyGroup.updateMatrixWorld(true);
+  bodyGroup.getWorldQuaternion(_pbBodyQ);
+  _pbWorldFwd.set(0, 0, 1).applyQuaternion(_pbBodyQ).normalize();
+  // Facing +Z with +Y up: character's RIGHT side is -X
+  _pbWorldRight.set(-1, 0, 0).applyQuaternion(_pbBodyQ).normalize();
+  _pbWorldUp.set(0, 1, 0).applyQuaternion(_pbBodyQ).normalize();
+
+  const pitchLift = THREE.MathUtils.clamp(-aimPitch * 0.45, -0.3, 0.3);
+
+  // 1. Right upper arm: forward, slightly down, slightly outward right
+  _pbTargetDir
+    .set(0, 0, 0)
+    .addScaledVector(_pbWorldFwd, 0.72)
+    .addScaledVector(_pbWorldUp, -0.52 + pitchLift * 0.4)
+    .addScaledVector(_pbWorldRight, 0.28)
+    .normalize();
+  alignBoneToWorldDir(bones.rightArm, bones.rightForeArm, _pbTargetDir);
+
+  // 2. Right forearm: straight forward along gun line so grip sits comfortably in front of right shoulder
+  _pbTargetDir
+    .set(0, 0, 0)
+    .addScaledVector(_pbWorldFwd, 0.96)
+    .addScaledVector(_pbWorldUp, 0.18 + pitchLift * 0.6)
+    .addScaledVector(_pbWorldRight, -0.14)
+    .normalize();
+  alignBoneToWorldDir(bones.rightForeArm, bones.rightHand, _pbTargetDir);
+
+  // 3. Snap paintball marker pistol grip directly inside RightHand bone
+  bodyGroup.updateMatrixWorld(true);
+  bones.rightHand.getWorldPosition(_pbHandLocal);
+  bodyGroup.worldToLocal(_pbHandLocal);
+  markerGroup.position.set(
+    _pbHandLocal.x,
+    _pbHandLocal.y - 0.02,
+    _pbHandLocal.z - recoilAmount * 0.14
+  );
+  markerGroup.rotation.set(THREE.MathUtils.clamp(pitchLift, -0.35, 0.35), 0, 0);
+  markerGroup.updateMatrixWorld(true);
+
+  // 4. Left arm reaches across to support the foregrip (two-handed shooter stance!)
+  if (bones.leftArm && bones.leftForeArm && bones.leftHand) {
+    _pbTargetDir
+      .set(0, 0, 0)
+      .addScaledVector(_pbWorldFwd, 0.78)
+      .addScaledVector(_pbWorldUp, -0.34 + pitchLift * 0.3)
+      .addScaledVector(_pbWorldRight, 0.46)
+      .normalize();
+    alignBoneToWorldDir(bones.leftArm, bones.leftForeArm, _pbTargetDir);
+
+    _pbForegripWorld.set(0, 0.04, 0.46);
+    markerGroup.localToWorld(_pbForegripWorld);
+    bones.leftForeArm.getWorldPosition(_pbBPos);
+    _pbTargetDir.subVectors(_pbForegripWorld, _pbBPos);
+    if (_pbTargetDir.lengthSq() > 1e-4) {
+      _pbTargetDir.normalize();
+      alignBoneToWorldDir(bones.leftForeArm, bones.leftHand, _pbTargetDir);
+    }
+  }
+}
+
+// ============================================================================
+// HAMSTERENGLISH.ONLINE SHOOTER GLB CHARACTERS (red-shooter & green-shooter)
+// ============================================================================
+export type ShooterGlbKind = 'red' | 'green';
+
+interface LoadedShooterTemplate {
+  scene: THREE.Object3D;
+  clips: THREE.AnimationClip[];
+  scale: number;
+  offsetY: number;
+}
+
+const shooterGlbLoader = new GLTFLoader();
+const shooterTemplateCache = new Map<ShooterGlbKind, LoadedShooterTemplate>();
+const shooterTemplatePromises = new Map<ShooterGlbKind, Promise<LoadedShooterTemplate>>();
+
+const SHOOTER_GLB_URLS: Record<ShooterGlbKind, string> = {
+  red: '/models/red-shooter.glb?v=26anims',
+  green: '/models/green-shooter.glb?v=26anims'
+};
+
+function loadShooterTemplate(kind: ShooterGlbKind): Promise<LoadedShooterTemplate> {
+  const cached = shooterTemplateCache.get(kind);
+  if (cached) return Promise.resolve(cached);
+  const pending = shooterTemplatePromises.get(kind);
+  if (pending) return pending;
+
+  const p = shooterGlbLoader.loadAsync(SHOOTER_GLB_URLS[kind]).then((gltf) => {
+    const rawRoot = gltf.scene;
+    rawRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(rawRoot);
+    const rawH = Math.max(0.01, box.max.y - box.min.y);
+    const targetHeight = 2.48;
+    const scale = targetHeight / rawH;
+    const offsetY = -box.min.y * scale;
+    const tpl: LoadedShooterTemplate = {
+      scene: rawRoot,
+      clips: gltf.animations || [],
+      scale,
+      offsetY
+    };
+    shooterTemplateCache.set(kind, tpl);
+    return tpl;
+  });
+  shooterTemplatePromises.set(kind, p);
+  return p;
+}
+
+export function preloadShooterGlbTemplates(): void {
+  loadShooterTemplate('red').catch(() => {});
+  loadShooterTemplate('green').catch(() => {});
+}
+
+function findShooterClip(clips: THREE.AnimationClip[], patterns: string[]): THREE.AnimationClip | null {
+  for (const pat of patterns) {
+    const lower = pat.toLowerCase();
+    const hit = clips.find((c) => c.name.toLowerCase().includes(lower));
+    if (hit) return hit;
+  }
+  return clips[0] || null;
+}
+
+function buildShooterNameplate(callsign: string, accentHex: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 300;
+  canvas.height = 84;
+  const ctx = canvas.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(3.2, 0.9, 1);
+  sprite.position.y = 3.2;
+
+  const update = (hp: number, shield: number) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect(14, 6, 272, 72, 16);
+    ctx.fill();
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(callsign.slice(0, 18), 150, 34);
+
+    // Shield bar
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(36, 44, 228, 9);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(36, 44, 228 * Math.max(0, Math.min(1, shield / 100)), 9);
+    // HP bar
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(36, 58, 228, 11);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(36, 58, 228 * Math.max(0, Math.min(1, hp / 100)), 11);
+    tex.needsUpdate = true;
+  };
+  update(100, 100);
+  return { sprite, update, dispose: () => { tex.dispose(); mat.dispose(); } };
+}
+
+export function buildGlbShooterFighter3D(
+  kind: ShooterGlbKind,
+  callsign: string
+): THREE.Group {
+  const root = new THREE.Group();
+  const isRed = kind === 'red';
+  const colorHex = isRed ? 0xf43f5e : 0x10b981;
+  const accentStr = isRed ? '#fb7185' : '#34d399';
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  // Brief loading silhouette until red-shooter.glb / green-shooter.glb finishes downloading/cloning
+  const placeholder = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.42, 1.3, 6, 10),
+    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55 })
+  );
+  placeholder.position.y = 1.15;
+  bodyGroup.add(placeholder);
+
+  // Team ring at feet
+  const teamRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.76, 1.0, 26),
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  teamRing.rotation.x = -Math.PI / 2;
+  teamRing.position.y = 0.04;
+  root.add(teamRing);
+
+  // Paintball marker gun initially on RIGHT side (-X facing +Z), snapped into RightHand bone once GLB loads
+  const gun = createPaintballMarkerMesh(colorHex, isRed ? 0xfacc15 : 0x38bdf8);
+  gun.markerGroup.position.set(-0.36, 1.18, 0.36);
+  bodyGroup.add(gun.markerGroup);
+
+  // Floating nameplate + HP/Shield bar
+  const plate = buildShooterNameplate(callsign, accentStr);
+  root.add(plate.sprite);
+
+  let disposed = false;
+  let mixer: THREE.AnimationMixer | null = null;
+  let armBones: CachedArmBones | null = null;
+  let activeState = 'idle';
+  const actions: Record<string, THREE.AnimationAction> = {};
+
+  const setAnimState = (next: 'idle' | 'run' | 'walk' | 'shoot' | 'jump' | 'hit' | 'defeat') => {
+    if (!mixer || activeState === next) return;
+    const prevAct = actions[activeState];
+    const nextAct = actions[next] || actions.idle;
+    if (!nextAct) return;
+    nextAct.reset();
+    nextAct.setEffectiveWeight(1);
+    nextAct.play();
+    if (prevAct && prevAct !== nextAct) {
+      prevAct.crossFadeTo(nextAct, 0.14, false);
+    }
+    activeState = next;
+  };
+
+  const attachTemplate = (tpl: LoadedShooterTemplate) => {
+    if (disposed) return;
+    const clone = SkeletonUtils.clone(tpl.scene);
+    clone.scale.setScalar(tpl.scale);
+    clone.position.y = tpl.offsetY;
+    clone.traverse((obj: any) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = false;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m: any) => {
+          if (m && typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.45;
+        });
+      }
+    });
+    placeholder.visible = false;
+    bodyGroup.add(clone);
+
+    mixer = new THREE.AnimationMixer(clone);
+    const clips = tpl.clips;
+    const runClip = findShooterClip(clips, ['run.001', 'run', 'walk.001', 'walk']);
+    const walkClip = findShooterClip(clips, ['walk.001', 'walk', 'run.001']);
+    const shootClip = findShooterClip(clips, ['shoot.001', 'fire.001', 'shoot']);
+    const jumpClip = findShooterClip(clips, ['jump.001', 'jump']);
+    const hitClip = findShooterClip(clips, ['hit_to_body_02', 'hit_to_body_01', 'hit_to_side']);
+    const defeatClip = findShooterClip(clips, ['defeat_02', 'defeat_03', 'fall.001']);
+    const idleClip = findShooterClip(clips, ['agree.001', 'greet_04', 'walk.001', 'run.001']);
+
+    if (idleClip) actions.idle = mixer.clipAction(idleClip);
+    if (walkClip) actions.walk = mixer.clipAction(walkClip);
+    if (runClip) actions.run = mixer.clipAction(runClip);
+    if (shootClip) actions.shoot = mixer.clipAction(shootClip);
+    if (jumpClip) actions.jump = mixer.clipAction(jumpClip);
+    if (hitClip) actions.hit = mixer.clipAction(hitClip);
+    if (defeatClip) actions.defeat = mixer.clipAction(defeatClip);
+
+    const startAct = actions.run || actions.idle;
+    if (startAct) {
+      startAct.play();
+      activeState = actions.run ? 'run' : 'idle';
+    }
+    root.userData.glbMixer = mixer;
+    root.userData.hasGlbModel = true;
+    armBones = findMixamoArmBones(clone);
+    root.userData.armBones = armBones;
+  };
+
+  loadShooterTemplate(kind).then(attachTemplate).catch(() => {});
+
+  root.userData = {
+    isGlbShooter: true,
+    shooterKind: kind,
+    bodyGroup,
+    markerGroup: gun.markerGroup,
+    markerBaseZ: 0.36,
+    muzzleTip: gun.muzzleTip,
+    muzzleFlash: gun.muzzleFlash,
+    teamRing,
+    plateSprite: plate.sprite,
+    updateNameplate: plate.update,
+    callsign,
+    recoil: 0,
+    setAnimState,
+    updateAnimation: (dt: number, moving: boolean, airborne: boolean) => {
+      if (mixer) {
+        const rec = typeof root.userData.recoil === 'number' ? root.userData.recoil : 0;
+        const desired = airborne ? 'jump' : rec > 0.2 ? 'shoot' : moving ? 'run' : 'idle';
+        setAnimState(desired);
+        mixer.update(Math.min(dt, 0.05));
+      }
+      const rec = typeof root.userData.recoil === 'number' ? root.userData.recoil : 0;
+      if (rec > 0) {
+        root.userData.recoil = Math.max(0, rec - dt * 7);
+        gun.muzzleFlash.visible = root.userData.recoil > 0.55;
+      } else {
+        gun.muzzleFlash.visible = false;
+      }
+      poseCharacterHoldingPaintballGun(bodyGroup, gun.markerGroup, armBones, root.userData.recoil, 0);
+    },
+    dispose: () => {
+      disposed = true;
+      if (mixer) {
+        mixer.stopAllAction();
+        mixer = null;
+      }
+      plate.dispose();
+    }
   };
   return root;
 }

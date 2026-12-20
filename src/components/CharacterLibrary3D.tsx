@@ -87,6 +87,22 @@ export const GAME_GLB_CHARACTERS: GlbLibraryCharacter[] = [
     builtIn: true,
   },
   {
+    id: 'red_shooter',
+    name: 'Red Shooter',
+    game: 'Hamster Paintball',
+    glbUrl: '/models/red-shooter.glb?v=26anims',
+    fileName: 'red-shooter.glb',
+    builtIn: true,
+  },
+  {
+    id: 'green_shooter',
+    name: 'Green Shooter',
+    game: 'Hamster Paintball',
+    glbUrl: '/models/green-shooter.glb?v=26anims',
+    fileName: 'green-shooter.glb',
+    builtIn: true,
+  },
+  {
     id: 'sumo_hamster_blue',
     name: 'Silver Arena Hamster',
     game: 'Hamster Combat',

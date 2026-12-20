@@ -26,7 +26,8 @@ import {
   Banknote,
   ShieldCheck,
   Coins,
-  RefreshCw
+  RefreshCw,
+  Zap
 } from 'lucide-react';
 import {
   StudentSkillScores,
@@ -36,6 +37,7 @@ import {
 } from '../utils/eraverseFeatures';
 import { PhysicalMoneyVaultCard } from './PhysicalMoneyVaultCard';
 import type { MonthlyEraDollarEntry } from '../utils/eraverseClassroomAndMoney3D';
+import { NATIVE_COURSE_DECKS, normalizeCourseLevel } from '../data/eraGamesCourseDecks';
 
 interface SportsSideActionsHudProps {
   inSportsZone: 'none' | 'football' | 'tennis' | 'pickleball' | 'playground';
@@ -43,11 +45,16 @@ interface SportsSideActionsHudProps {
   activeEmote?: 'none' | 'wave' | 'cheer' | 'dance' | 'sit' | 'highfive';
   footballGoals: number;
   aiFootballGoals: number;
+  playerFootballTeam?: 'messi' | 'ronaldo';
+  footballRunEnergy?: number;
   footballShotPower?: number;
   footballStreak?: number;
   footballPossessor?: 'none' | 'player' | 'messi' | 'ronaldo';
   pickleballScore: number;
   aiPickleballScore: number;
+  tennisPlayerGames?: number;
+  tennisAiGames?: number;
+  tennisWaitingServe?: boolean;
   tennisRally?: number;
   tennisLastCall?: string | null;
   zoomSliderValue: number;
@@ -58,8 +65,11 @@ interface SportsSideActionsHudProps {
   onKickChargeStart?: () => void;
   onKickChargeRelease?: () => void;
   onFootballPass?: () => void;
+  onOpenFootballQuiz?: () => void;
   onResetFootball?: () => void;
   onResetTennis?: () => void;
+  onTennisPowerShot?: () => void;
+  onTennisTacticalShot?: () => void;
   onHit: () => void;
   onTriggerEmote?: (emote: 'wave' | 'cheer' | 'dance' | 'sit') => void;
   hideScoreboard?: boolean;
@@ -71,11 +81,16 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   activeEmote = 'none',
   footballGoals,
   aiFootballGoals,
+  playerFootballTeam = 'messi',
+  footballRunEnergy = 0,
   footballShotPower = 0,
   footballStreak = 0,
   footballPossessor = 'none',
   pickleballScore,
   aiPickleballScore,
+  tennisPlayerGames = 0,
+  tennisAiGames = 0,
+  tennisWaitingServe = false,
   tennisRally = 0,
   tennisLastCall = null,
   zoomSliderValue,
@@ -86,89 +101,155 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
   onKickChargeStart,
   onKickChargeRelease,
   onFootballPass,
-  onResetFootball,
+  onOpenFootballQuiz,
   onResetTennis,
+  onTennisPowerShot,
+  onTennisTacticalShot,
   onHit,
   onTriggerEmote,
   hideScoreboard = false
 }) => {
   const [showEmotesTray, setShowEmotesTray] = useState<boolean>(false);
   const kickHoldingRef = React.useRef<boolean>(false);
+  const rivalFootballId: 'messi' | 'ronaldo' = playerFootballTeam === 'messi' ? 'ronaldo' : 'messi';
+  const teammateFootballLabel = playerFootballTeam === 'messi' ? 'Messi' : 'Ronaldo';
+  const energyPct = Math.max(0, Math.min(100, Math.round(footballRunEnergy)));
+  const formatTennisPoint = (pts: number, oppPts: number) => {
+    if (pts >= 3 && oppPts >= 3) {
+      if (pts === oppPts) return '40';
+      return pts > oppPts ? 'AD' : '40';
+    }
+    return ['0', '15', '30', '40'][Math.min(3, Math.max(0, pts))];
+  };
+  const isDeuce = pickleballScore >= 3 && aiPickleballScore >= 3 && pickleballScore === aiPickleballScore;
+  const playerTennisDisplay = formatTennisPoint(pickleballScore, aiPickleballScore);
+  const coachTennisDisplay = formatTennisPoint(aiPickleballScore, pickleballScore);
+  const energyEmpty = energyPct <= 0;
   return (
     <>
       {/* Live Sports Match Scoreboard Banner when on the Football Field or Era Tennis Court */}
       {!hideScoreboard && (inSportsZone === 'football' || inSportsZone === 'tennis' || inSportsZone === 'pickleball') && (
-        <div className="eraverse-landscape-scoreboard absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.75rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(94vw,29rem)]">
+        <div className="eraverse-landscape-scoreboard absolute top-[calc(3.25rem+env(safe-area-inset-top,0px))] sm:top-[calc(4.5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[min(94vw,26.5rem)]">
           {inSportsZone === 'football' ? (
-            <div className="bg-slate-950/95 border border-emerald-400/70 rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-white shadow-2xl flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2 sm:gap-3">
-                <div className="text-center shrink-0 min-w-[60px]">
-                  <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-sky-300 leading-tight">
-                    YOU + MESSI
+            <div className="bg-slate-950/95 border border-emerald-400/75 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-2xl flex flex-col gap-1.5">
+              {/* Row 1: Team Messi vs Team Ronaldo Scoreboard (No Reset Button) */}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div
+                  className={`rounded-xl px-2 py-1 border text-center transition-colors ${
+                    playerFootballTeam === 'messi'
+                      ? 'bg-sky-500/20 border-sky-400/80'
+                      : 'bg-slate-900/80 border-white/10'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-1 leading-none">
+                    <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-sky-300 truncate">
+                      TEAM MESSI
+                    </span>
+                    {playerFootballTeam === 'messi' && (
+                      <span className="px-1 py-0.5 rounded bg-emerald-400 text-slate-950 text-[7px] font-black uppercase leading-none shrink-0">
+                        YOU
+                      </span>
+                    )}
                   </div>
-                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-tight mt-0.5">
                     {footballGoals}
                   </div>
                 </div>
-                <div className="px-2 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-center min-w-0 flex-1">
-                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                    <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
-                      FOOTBALL ARENA
-                    </span>
-                    {footballPossessor !== 'none' && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-wider border ${
-                          footballPossessor === 'ronaldo'
-                            ? 'bg-amber-500/25 border-amber-300/70 text-amber-200'
-                            : footballPossessor === 'messi'
-                            ? 'bg-sky-500/25 border-sky-300/70 text-sky-200'
-                            : 'bg-emerald-500/25 border-emerald-300/70 text-emerald-200'
-                        }`}
-                      >
-                        {footballPossessor === 'player'
-                          ? 'BALL: YOU'
-                          : footballPossessor === 'messi'
-                          ? 'BALL: MESSI'
-                          : 'BALL: CR7'}
-                      </span>
-                    )}
-                    {footballStreak >= 2 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/60 text-[9px] font-black text-amber-300">
-                        {footballStreak}x
-                      </span>
-                    )}
+
+                <div className="px-1.5 py-1 text-center shrink-0 min-w-[78px]">
+                  <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-emerald-300 leading-none">
+                    $5 / GOAL
                   </div>
-                  <div className="eraverse-landscape-hide text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
-                    <span className="hidden sm:inline">Hold [F] Shoot/Curve • [Q] Pass/Call Messi • [G] Lob</span>
-                    <span className="sm:hidden">Hold SHOOT • PASS • LOB</span>
-                  </div>
+                  {footballPossessor !== 'none' ? (
+                    <div
+                      className={`mt-1 inline-block px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border leading-none ${
+                        footballPossessor === rivalFootballId
+                          ? 'bg-rose-500/25 border-rose-300/70 text-rose-200'
+                          : footballPossessor === playerFootballTeam
+                          ? 'bg-sky-500/25 border-sky-300/70 text-sky-200'
+                          : 'bg-emerald-500/25 border-emerald-300/70 text-emerald-200'
+                      }`}
+                    >
+                      {footballPossessor === 'player'
+                        ? 'BALL: YOU'
+                        : footballPossessor === 'messi'
+                        ? 'BALL: MESSI'
+                        : 'BALL: CR7'}
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-[9px] font-black text-slate-400 leading-none">VS</div>
+                  )}
+                  {footballStreak >= 2 && (
+                    <div className="mt-0.5 text-[8px] font-black text-amber-300 leading-none">
+                      {footballStreak}x RUN
+                    </div>
+                  )}
                 </div>
-                <div className="text-center shrink-0 min-w-[54px]">
-                  <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 leading-tight">
-                    RONALDO
+
+                <div
+                  className={`rounded-xl px-2 py-1 border text-center transition-colors ${
+                    playerFootballTeam === 'ronaldo'
+                      ? 'bg-amber-500/20 border-amber-400/80'
+                      : 'bg-slate-900/80 border-white/10'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-1 leading-none">
+                    <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
+                      TEAM CR7
+                    </span>
+                    {playerFootballTeam === 'ronaldo' && (
+                      <span className="px-1 py-0.5 rounded bg-emerald-400 text-slate-950 text-[7px] font-black uppercase leading-none shrink-0">
+                        YOU
+                      </span>
+                    )}
                   </div>
-                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
+                  <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-tight mt-0.5">
                     {aiFootballGoals}
                   </div>
                 </div>
-                {onResetFootball && (
+              </div>
+
+              {/* Row 2: Run Stamina / Answer Question to Run */}
+              <div className="flex items-center gap-2 pt-0.5">
+                <div className="flex items-center gap-1 shrink-0">
+                  <Zap className={`w-3.5 h-3.5 ${energyEmpty ? 'text-amber-400 animate-pulse' : 'text-emerald-300'}`} />
+                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-200">
+                    RUN {energyPct}%
+                  </span>
+                </div>
+                <div className="relative h-2 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/15">
+                  <div
+                    className={`h-full transition-[width] duration-150 ${
+                      energyPct > 45
+                        ? 'bg-gradient-to-r from-emerald-400 to-cyan-300'
+                        : energyPct > 15
+                        ? 'bg-amber-400'
+                        : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${energyPct}%` }}
+                  />
+                </div>
+                {onOpenFootballQuiz && (
                   <button
                     type="button"
-                    onClick={onResetFootball}
-                    title="Reset Ball & Match Score"
-                    className="px-2 py-1.5 rounded-xl bg-slate-800/95 hover:bg-slate-700 border border-white/15 text-[10px] font-extrabold text-slate-200 uppercase tracking-wider cursor-pointer active:scale-95 shrink-0"
+                    onClick={onOpenFootballQuiz}
+                    className={`px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 shrink-0 transition-colors ${
+                      energyEmpty
+                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 animate-pulse shadow-md'
+                        : 'bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-200 border border-emerald-400/50'
+                    }`}
                   >
-                    Reset
+                    {energyEmpty ? 'Answer Q to Run' : 'Refill [R]'}
                   </button>
                 )}
               </div>
+
               {footballShotPower > 0 && (
                 <div className="flex items-center gap-2">
                   <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">
                     {footballShotPower >= 76 && footballShotPower <= 92 ? 'TIMED SHOT!' : 'SHOT POWER'}
                   </span>
-                  <div className="relative h-2.5 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/15">
-                    {/* Golden Timed-Finish Sweet Spot Marker (76%–92%) */}
+                  <div className="relative h-2 flex-1 rounded-full bg-slate-800 overflow-hidden border border-white/15">
                     <div
                       className="absolute top-0 bottom-0 bg-yellow-300/30 border-x border-yellow-300/80 z-10 pointer-events-none"
                       style={{ left: '76%', width: '16%' }}
@@ -191,51 +272,75 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                   </span>
                 </div>
               )}
+
+              <div className="eraverse-landscape-hide text-[8px] sm:text-[9px] text-slate-300 font-bold text-center truncate leading-tight">
+                <span className="hidden sm:inline">
+                  Attack {playerFootballTeam === 'messi' ? 'EAST →' : '← WEST'} • Hold [F] Shoot • [Q] Pass {teammateFootballLabel} • [G] Lob • [R] Quiz
+                </span>
+                <span className="sm:hidden">
+                  Attack {playerFootballTeam === 'messi' ? 'EAST →' : '← WEST'} • Hold SHOOT • PASS {teammateFootballLabel}
+                </span>
+              </div>
             </div>
           ) : (
-            <div className="bg-slate-950/95 border border-emerald-400/80 rounded-2xl px-3 py-2 sm:px-5 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2 sm:gap-4">
+            <div className="bg-slate-950/95 border border-emerald-400/80 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 text-white shadow-2xl flex items-center justify-between gap-2 sm:gap-3.5">
               <div className="text-center shrink-0 min-w-[46px]">
                 <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-emerald-300 leading-tight">
                   YOU
                 </div>
                 <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
-                  {pickleballScore}
+                  {playerTennisDisplay}
+                </div>
+                <div className="text-[8px] font-bold text-emerald-300/90 tabular-nums mt-0.5">
+                  G:{tennisPlayerGames}
                 </div>
               </div>
               <div className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/45 text-center min-w-0 flex-1">
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                   <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-emerald-300 truncate">
-                    ERA TENNIS COURT
+                    ERA TENNIS
                   </span>
+                  {isDeuce && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-violet-500/30 border border-violet-300/65 text-[8px] sm:text-[9px] font-black text-violet-100 uppercase">
+                      DEUCE
+                    </span>
+                  )}
                   {tennisRally >= 2 && (
                     <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/65 text-[9px] font-black text-amber-200 tabular-nums">
                       RALLY {tennisRally}x
                     </span>
                   )}
-                  {tennisLastCall && (
+                  {tennisLastCall ? (
                     <span className="px-1.5 py-0.5 rounded-md bg-emerald-400/25 border border-emerald-300/65 text-[8px] sm:text-[9px] font-black text-emerald-100 uppercase tracking-wider">
                       {tennisLastCall}
                     </span>
-                  )}
+                  ) : tennisWaitingServe ? (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/65 text-[8px] sm:text-[9px] font-black text-amber-100 uppercase tracking-wider">
+                      YOUR SERVE!
+                    </span>
+                  ) : null}
                 </div>
-                <div className="eraverse-landscape-hide text-[9px] sm:text-[10px] text-slate-200 font-bold truncate mt-0.5">
-                  <span className="hidden sm:inline">Click Court to Hit &amp; Aim • [G] Swing • WASD Move</span>
-                  <span className="sm:hidden">Tap Court to Hit &amp; Aim • SWING</span>
+                <div className="eraverse-landscape-hide text-[8px] sm:text-[9px] text-slate-200 font-bold truncate mt-0.5">
+                  <span className="hidden sm:inline">Click Court to Aim • [G] Swing • [F] Power Smash • [Q] Drop/Lob</span>
+                  <span className="sm:hidden">Tap Court to Aim • SWING • SMASH • DROP</span>
                 </div>
               </div>
-              <div className="text-center shrink-0 min-w-[50px]">
+              <div className="text-center shrink-0 min-w-[46px]">
                 <div className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 leading-tight">
                   COACH
                 </div>
                 <div className="text-lg sm:text-2xl font-black text-white tabular-nums leading-none mt-0.5">
-                  {aiPickleballScore}
+                  {coachTennisDisplay}
+                </div>
+                <div className="text-[8px] font-bold text-amber-300/90 tabular-nums mt-0.5">
+                  G:{tennisAiGames}
                 </div>
               </div>
               {onResetTennis && (
                 <button
                   type="button"
                   onClick={onResetTennis}
-                  title="Serve Now / Reset Tennis Match"
+                  title="New Serve / Fresh Rally"
                   className="px-2 py-1.5 rounded-xl bg-emerald-700/90 hover:bg-emerald-600 border border-emerald-300/40 text-[9px] sm:text-[10px] font-extrabold text-white uppercase tracking-wider cursor-pointer active:scale-95 shrink-0"
                 >
                   Serve
@@ -315,7 +420,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
 
         {/* Action Cluster: 48x48px+ ergonomic touch targets on mobile, 64x64px on desktop */}
         <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
-          {/* KICK BUTTON (F — Hold on Football Pitch to Charge Power Shot!) */}
+          {/* KICK / POWER SMASH BUTTON (F) */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -344,30 +449,44 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               }
             }}
             onClick={() => {
-              if (inSportsZone !== 'football' || !onKickChargeStart) {
+              if (inSportsZone === 'tennis' && onTennisPowerShot) {
+                onTennisPowerShot();
+              } else if (inSportsZone !== 'football' || !onKickChargeStart) {
                 onKick();
               }
             }}
             title={
               inSportsZone === 'football'
                 ? 'Tap for Crisp Shot • Hold to Charge Curving Power Shot (Key: F)'
+                : inSportsZone === 'tennis'
+                ? 'Power Topspin Drive / Overhead Smash (Key: F)'
                 : 'Kick Football / Power Shot (Key: F)'
             }
             className={`eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer select-none ${
               footballShotPower > 0
                 ? 'bg-amber-500 border-white text-slate-950 ring-4 ring-amber-400/50 scale-110'
+                : inSportsZone === 'tennis'
+                ? 'bg-amber-950/95 border-amber-400 text-amber-300 ring-2 sm:ring-4 ring-amber-400/35 scale-105'
                 : inSportsZone === 'football'
                 ? 'bg-[#3b1d06]/95 border-amber-400 text-amber-400 ring-2 sm:ring-4 ring-amber-400/30 scale-105'
                 : 'bg-[#2a1505]/92 border-amber-500/80 text-amber-400 hover:border-amber-300'
             }`}
           >
-            <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
-              <path d="M14.5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 8.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.4.6 1.5 1.3l.8 4.2 3.7 1.8c.7.4 1 1.2.6 1.9-.4.7-1.2 1-1.9.6l-4.5-2.2-.7 5.4c-.1.8-.8 1.3-1.6 1.2-.8-.1-1.3-.8-1.2-1.6l.8-6.1-1.5-1.5V8.5ZM5.5 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
-            </svg>
+            {inSportsZone === 'tennis' ? (
+              <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+                <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+                <path d="M14.5 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 8.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.4.6 1.5 1.3l.8 4.2 3.7 1.8c.7.4 1 1.2.6 1.9-.4.7-1.2 1-1.9.6l-4.5-2.2-.7 5.4c-.1.8-.8 1.3-1.6 1.2-.8-.1-1.3-.8-1.2-1.6l.8-6.1-1.5-1.5V8.5ZM5.5 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
+              </svg>
+            )}
             <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
               {footballShotPower > 0
                 ? `${Math.round(footballShotPower)}%`
-                : inSportsZone === 'football' && footballPossessor === 'ronaldo'
+                : inSportsZone === 'tennis'
+                ? 'SMASH'
+                : inSportsZone === 'football' && footballPossessor === rivalFootballId
                 ? 'TACKLE'
                 : inSportsZone === 'football'
                 ? 'SHOOT'
@@ -375,15 +494,15 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             </span>
           </button>
 
-          {/* PASS / CALL MESSI BUTTON (Q) when on Football Pitch, else JUMP */}
+          {/* PASS (Football) / DROP-LOB (Tennis) / JUMP BUTTON */}
           {inSportsZone === 'football' && onFootballPass ? (
             <button
               type="button"
               onClick={onFootballPass}
               title={
-                footballPossessor === 'messi'
-                  ? 'Call for Through-Ball from Messi GOAT (Key: Q)'
-                  : 'Pass to Messi GOAT for 1-2 Play (Key: Q)'
+                footballPossessor === playerFootballTeam
+                  ? `Call for Through-Ball from ${teammateFootballLabel} (Key: Q)`
+                  : `Pass to ${teammateFootballLabel} for 1-2 Play (Key: Q)`
               }
               className="eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-sky-950/95 border-2 border-sky-400 text-sky-300 ring-2 sm:ring-4 ring-sky-400/35 hover:border-sky-200 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
             >
@@ -391,7 +510,21 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
                 <path d="M4 12a1 1 0 0 1 1-1h11.59l-3.3-3.29a1 1 0 1 1 1.42-1.42l5 5a1 1 0 0 1 0 1.42l-5 5a1 1 0 1 1-1.42-1.42L16.59 13H5a1 1 0 0 1-1-1Z" />
               </svg>
               <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
-                {footballPossessor === 'messi' ? 'CALL' : 'PASS'}
+                {footballPossessor === playerFootballTeam ? 'CALL' : 'PASS'}
+              </span>
+            </button>
+          ) : inSportsZone === 'tennis' && onTennisTacticalShot ? (
+            <button
+              type="button"
+              onClick={onTennisTacticalShot}
+              title="Tactical Slice Drop Shot or High Lob (Key: Q)"
+              className="eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-cyan-950/95 border-2 border-cyan-400 text-cyan-300 ring-2 sm:ring-4 ring-cyan-400/35 hover:border-cyan-200 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer"
+            >
+              <svg className="w-4 h-4 sm:w-7 sm:h-7 fill-current" viewBox="0 0 24 24">
+                <path d="M4 17c2-6 6-10 11-10 2.5 0 4.5 1 6 3l-2 1.4C17.9 9.9 16.5 9.2 15 9.2c-3.8 0-7 3.1-8.8 8.3L4 17Zm13-1 3 3-3 3v-2h-5v-2h5v-2Z" />
+              </svg>
+              <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
+                DROP/LOB
               </span>
             </button>
           ) : (
@@ -408,14 +541,16 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
             </button>
           )}
 
-          {/* HIT / SWING / LOB PASS BUTTON (G) */}
+          {/* HIT / SWING / SERVE / LOB PASS BUTTON (G) */}
           <button
             type="button"
             onClick={onHit}
             title={
               inSportsZone === 'football'
                 ? 'Chip / Lob Pass Over Goalkeeper (Key: G)'
-                : 'Swing Tennis Racket / Power Return (Key: G)'
+                : tennisWaitingServe
+                ? 'Launch Tennis Serve (Key: G or Click Court)'
+                : 'Swing Tennis Racket / Topspin Return (Key: G or Click Court)'
             }
             className={`eraverse-landscape-action-btn w-12 h-12 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl transition-transform active:scale-90 cursor-pointer ${
               inSportsZone === 'tennis' || inSportsZone === 'pickleball' || inSportsZone === 'football'
@@ -427,7 +562,7 @@ export const SportsSideActionsHud: React.FC<SportsSideActionsHudProps> = ({
               <path d="M8.5 5A2.5 2.5 0 0 0 6 7.5v4.2l-1.3-.8a2 2 0 0 0-2.7.7c-.6.9-.3 2.1.6 2.7l5.2 3.5c1.2.8 2.6 1.2 4 1.2h3.2c2.8 0 5-2.2 5-5V9.5a2.5 2.5 0 0 0-4.3-1.7A2.5 2.5 0 0 0 12.2 6a2.5 2.5 0 0 0-3.7-1Z" />
             </svg>
             <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-wider leading-none mt-0.5">
-              {inSportsZone === 'football' ? 'LOB' : 'SWING'}
+              {inSportsZone === 'football' ? 'LOB' : tennisWaitingServe && inSportsZone === 'tennis' ? 'SERVE' : 'SWING'}
             </span>
           </button>
 
@@ -1779,4 +1914,146 @@ export const CharacterInteractionCard: React.FC<CharacterInteractionCardProps> =
   );
 };
 
+interface FootballRunQuizModalProps {
+  open: boolean;
+  courseLevel: string;
+  team: 'messi' | 'ronaldo';
+  onClose: () => void;
+  onAnsweredCorrect: () => void;
+}
 
+export const FootballRunQuizModal: React.FC<FootballRunQuizModalProps> = ({
+  open,
+  courseLevel,
+  team,
+  onClose,
+  onAnsweredCorrect
+}) => {
+  const [questionIdx, setQuestionIdx] = useState<number>(0);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [status, setStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+
+  const pool = React.useMemo(() => {
+    const normalized = normalizeCourseLevel(courseLevel);
+    const matching = NATIVE_COURSE_DECKS.filter((d) => d.course === normalized).flatMap((d) => d.questions);
+    return matching.length > 0 ? matching : NATIVE_COURSE_DECKS.flatMap((d) => d.questions);
+  }, [courseLevel]);
+
+  useEffect(() => {
+    if (open && pool.length > 0) {
+      setQuestionIdx(Math.floor(Math.random() * pool.length));
+      setSelectedIdx(null);
+      setStatus('idle');
+    }
+  }, [open, pool.length]);
+
+  if (!open || pool.length === 0) return null;
+  const q = pool[questionIdx % pool.length];
+
+  const handleChoose = (idx: number) => {
+    if (status !== 'idle') return;
+    setSelectedIdx(idx);
+    if (idx === q.correctIndex) {
+      setStatus('correct');
+      setTimeout(() => {
+        onAnsweredCorrect();
+      }, 650);
+    } else {
+      setStatus('wrong');
+    }
+  };
+
+  const handleNext = () => {
+    setQuestionIdx((i) => (i + 1 + Math.floor(Math.random() * Math.max(1, pool.length - 1))) % pool.length);
+    setSelectedIdx(null);
+    setStatus('idle');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-emerald-400/50 text-white shadow-2xl overflow-hidden">
+        <div
+          className={`px-5 py-3.5 flex items-center justify-between ${
+            team === 'messi' ? 'bg-sky-600/30' : 'bg-amber-600/30'
+          } border-b border-white/10`}
+        >
+          <div className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-amber-300" />
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-wider leading-tight">
+                Answer to Run
+              </h3>
+              <p className="text-[11px] font-semibold text-slate-300 leading-tight">
+                {team === 'messi' ? 'Team Messi' : 'Team Ronaldo'} • Full Sprint Energy
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="text-base font-extrabold leading-snug text-white">
+            {q.prompt}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2">
+            {q.options.map((opt, idx) => {
+              const isPicked = selectedIdx === idx;
+              const isCorrectOpt = idx === q.correctIndex;
+              let btnClass = 'bg-slate-800/90 hover:bg-slate-700 border-white/15 text-white';
+              if (status === 'correct' && isCorrectOpt) {
+                btnClass = 'bg-emerald-500 border-emerald-300 text-slate-950 font-black';
+              } else if (status === 'wrong' && isPicked) {
+                btnClass = 'bg-rose-500/80 border-rose-300 text-white';
+              } else if (status === 'wrong' && isCorrectOpt) {
+                btnClass = 'bg-emerald-500/25 border-emerald-400/70 text-emerald-200';
+              }
+              return (
+                <button
+                  key={`${q.id}-${idx}`}
+                  type="button"
+                  disabled={status !== 'idle'}
+                  onClick={() => handleChoose(idx)}
+                  className={`w-full text-left px-4 py-3 rounded-xl border text-sm font-bold transition-all cursor-pointer active:scale-[0.98] ${btnClass}`}
+                >
+                  <span className="inline-block w-6 font-black opacity-75">
+                    {String.fromCharCode(65 + idx)}.
+                  </span>
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+
+          {status === 'correct' && (
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-500/20 border border-emerald-400/60 px-3.5 py-2.5 text-sm font-black text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Run energy restored to 100%!</span>
+            </div>
+          )}
+
+          {status === 'wrong' && (
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-rose-500/20 border border-rose-400/50 px-3.5 py-2 text-xs font-bold text-rose-100">
+                Not quite — try another question to unlock running.
+              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm uppercase tracking-wider cursor-pointer active:scale-95"
+              >
+                Next Question
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

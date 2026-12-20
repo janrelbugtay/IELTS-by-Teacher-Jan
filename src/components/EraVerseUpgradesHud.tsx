@@ -67,6 +67,7 @@ export const CAMPUS_FAST_TRAVEL_LANDMARKS: MinimapLandmark[] = [
   { id: 'class_ielts2', label: 'IELTS 2 Classroom', shortLabel: 'IELTS 2', x: -142, z: 26, color: '#7C3AED', category: 'academic' },
   { id: 'monthly_dollars_board', label: 'Monthly EraDollars Board', shortLabel: '$ Board', x: -92, z: 0, color: '#10B981', category: 'campus' },
   { id: 'sports_football', label: 'Football Pitch', shortLabel: 'Football', x: -88, z: 66.5, color: '#16A34A', category: 'activity' },
+  { id: 'sports_tennis', label: 'Era Tennis Court', shortLabel: 'Tennis', x: -46, z: 66.5, color: '#10B981', category: 'activity' },
   { id: 'mega_stadium', label: 'Mega Battle Stadium', shortLabel: 'Mega Stadium', x: 76, z: -69, color: '#EC4899', category: 'activity' },
   { id: 'town_supermarket', label: 'ERA Supermarket', shortLabel: 'Supermarket', x: -116, z: -94, color: '#16A34A', category: 'campus' },
   { id: 'town_toy_shop', label: 'ERA Toy Shop', shortLabel: 'Toy Shop', x: -86, z: -94, color: '#2563EB', category: 'campus' },
@@ -205,6 +206,21 @@ export const EraVerseMinimapWidget: React.FC<MinimapProps> = ({
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(fpX1 + fpW / 2, fpY1 + fpH / 2, Math.max(2, fpH * 0.2), 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Relocated Open Era Tennis Court Footprint right next to Football Pitch (X: -55.5..-36.5, Z: 51..82)
+          const tcX1 = toMx(-55.5);
+          const tcY1 = toMy(51.0);
+          const tcW = toMx(-36.5) - tcX1;
+          const tcH = toMy(82.0) - tcY1;
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(tcX1, tcY1, tcW, tcH);
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+          ctx.lineWidth = expanded ? 1.4 : 0.9;
+          ctx.strokeRect(tcX1 + tcW * 0.14, tcY1 + tcH * 0.11, tcW * 0.72, tcH * 0.78);
+          ctx.beginPath();
+          ctx.moveTo(tcX1 + tcW * 0.08, tcY1 + tcH / 2);
+          ctx.lineTo(tcX1 + tcW * 0.92, tcY1 + tcH / 2);
           ctx.stroke();
 
           // Landmarks

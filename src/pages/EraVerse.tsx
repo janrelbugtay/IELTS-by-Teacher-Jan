@@ -118,7 +118,8 @@ import {
   ProximityEnglishChat,
   DashboardHallModals,
   DashboardModalType,
-  CharacterInteractionCard
+  CharacterInteractionCard,
+  FootballRunQuizModal
 } from '../components/EraVerseModalsAndHud';
 import {
   EraShopModal,
@@ -2048,7 +2049,7 @@ export function EraVerse() {
     triggerFootballPass: () => void;
     resetFootballMatch: () => void;
     resetTennisMatch: () => void;
-    triggerHit: (aimWorldX?: number, aimWorldZ?: number) => void;
+    triggerHit: (aimWorldX?: number, aimWorldZ?: number, shotMode?: 'normal' | 'power' | 'tactical') => void;
     toggleCrouch: () => void;
     setZoomDistance: (dist: number) => void;
     syncNpcProfiles: (profiles: IeltsCharacterProfile[]) => void;
@@ -2094,11 +2095,24 @@ export function EraVerse() {
   const [xp, setXp] = useState<number>(150);
   const [footballGoals, setFootballGoals] = useState<number>(0);
   const [aiFootballGoals, setAiFootballGoals] = useState<number>(0);
+  const [footballTeam, setFootballTeam] = useState<'messi' | 'ronaldo'>('messi');
+  const footballTeamRef = useRef<'messi' | 'ronaldo'>('messi');
+  footballTeamRef.current = footballTeam;
+  const footballTeamAssignedRef = useRef<boolean>(false);
+  const [footballRunEnergy, setFootballRunEnergy] = useState<number>(0);
+  const footballRunEnergyRef = useRef<number>(0);
+  footballRunEnergyRef.current = footballRunEnergy;
+  const [showFootballQuizModal, setShowFootballQuizModal] = useState<boolean>(false);
+  const showFootballQuizModalRef = useRef<boolean>(false);
+  showFootballQuizModalRef.current = showFootballQuizModal;
   const [footballShotPower, setFootballShotPower] = useState<number>(0);
   const [footballStreak, setFootballStreak] = useState<number>(0);
   const [footballPossessor, setFootballPossessor] = useState<'none' | 'player' | 'messi' | 'ronaldo'>('none');
   const [pickleballScore, setPickleballScore] = useState<number>(0);
   const [aiPickleballScore, setAiPickleballScore] = useState<number>(0);
+  const [tennisPlayerGames, setTennisPlayerGames] = useState<number>(0);
+  const [tennisAiGames, setTennisAiGames] = useState<number>(0);
+  const [tennisWaitingServe, setTennisWaitingServe] = useState<boolean>(false);
   const [tennisRally, setTennisRally] = useState<number>(0);
   const [tennisLastCall, setTennisLastCall] = useState<string | null>(null);
   const [inSportsZone, setInSportsZone] = useState<'none' | 'football' | 'tennis' | 'pickleball' | 'playground'>('none');
@@ -5981,8 +5995,8 @@ export function EraVerse() {
       ronaldo.setAnimState('idle');
     };
 
-    // B. Era Tennis Court — Lakeside Center Court PBR at East Park (X = 74, Z = -23, right next to Era Football Club)
-    const TENNIS_CENTER = { x: 74, z: -23 };
+    // B. Era Tennis Court — Open Championship Grass Court right next to the Football Pitch (X = -46, Z = 66.5)
+    const TENNIS_CENTER = { x: -46, z: 66.5 };
     const PICKLE_CENTER = TENNIS_CENTER;
     const TENNIS_PLANE_W = 19.0;
     const TENNIS_PLANE_L = 31.0;
@@ -5994,8 +6008,6 @@ export function EraVerse() {
     const TENNIS_HALF_L = 12.0;
     const TENNIS_SERVICE_L = 6.2;
     const TENNIS_NET_H = 1.0;
-
-    const tennisSpectators: THREE.Group[] = [];
 
     // Helper for composite 3D Pro Tennis Racket
     // Local origin (0,0,0) sits right in the palm grip near the buttcap so nothing pokes out behind the wrist,
@@ -6254,47 +6266,18 @@ export function EraVerse() {
       ctx.lineTo(toX(0), toY(hl - 0.45));
       ctx.stroke();
 
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAnisotropy;
-      return tex;
-    };
-
-    // Helper for "Era Tennis Court" Brand Banners
-    const createTennisBrandTexture = () => {
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 128;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#064e3b';
-      ctx.fillRect(0, 0, 512, 128);
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(6, 6, 500, 116);
-      ctx.font = '900 38px "Outfit", sans-serif';
-      ctx.fillStyle = '#ecfdf5';
+      // Subtle crisp championship lawn watermark on North & South outer aprons (open court, no walls!)
+      ctx.save();
+      ctx.font = '800 30px "Outfit", sans-serif';
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.42)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🎾 ERA TENNIS COURT', 256, 64);
+      ctx.fillText('ERA TENNIS COURT', size * 0.5, toY(-hl - 1.75));
+      ctx.fillText('ERA TENNIS COURT', size * 0.5, toY(hl + 1.75));
+      ctx.restore();
+
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAnisotropy;
-      return tex;
-    };
-
-    // Helper for Corrugated Grandstand Canopy Roof
-    const createTennisRoofTexture = () => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d')!;
-      for (let x = 0; x < 256; x += 8) {
-        ctx.fillStyle = x % 16 === 0 ? '#166534' : '#14532d';
-        ctx.fillRect(x, 0, 8, 256);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 2);
       tex.anisotropy = maxAnisotropy;
       return tex;
     };
@@ -6372,191 +6355,96 @@ export function EraVerse() {
     strapMesh.position.set(0, (TENNIS_NET_H - 0.04) / 2 + 0.04, 0);
     tennisCourtGroup.add(strapMesh);
 
-    // Forest-Green Fluted Net Posts & Brass Caps
-    const tennisPostGeo = new THREE.CylinderGeometry(0.09, 0.09, 1.15, 16);
-    const tennisPostMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.35, metalness: 0.45 });
-    const tennisLeftPost = new THREE.Mesh(tennisPostGeo, tennisPostMat);
-    tennisLeftPost.position.set(-netWidth / 2, 0.58, 0);
-    tennisLeftPost.castShadow = true;
-    const tennisRightPost = new THREE.Mesh(tennisPostGeo, tennisPostMat);
-    tennisRightPost.position.set(netWidth / 2, 0.58, 0);
-    tennisRightPost.castShadow = true;
-    tennisCourtGroup.add(tennisLeftPost, tennisRightPost);
-
-    // 4. Stadium Perimeter Walls, Wooden Benches & Open Entrance Pathways
-    const tennisGreenWallMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.65 });
-    const tennisDarkPanelMat = new THREE.MeshStandardMaterial({ color: 0x0f3b1e, roughness: 0.75 });
-    const tennisWhiteCopingMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
-    const tennisBrandMat = new THREE.MeshBasicMaterial({ map: createTennisBrandTexture() });
-
-    // North Wall (-Z) with windscreen panels and "Era Tennis Court" brand
-    const northWall = new THREE.Mesh(new THREE.BoxGeometry(TENNIS_PLANE_W + 1.2, 1.8, 0.5), tennisGreenWallMat);
-    northWall.position.set(0, 0.9, -TENNIS_PLANE_L / 2 - 0.25);
-    northWall.castShadow = true;
-    northWall.receiveShadow = true;
-    tennisCourtGroup.add(northWall);
-
-    const northCoping = new THREE.Mesh(new THREE.BoxGeometry(TENNIS_PLANE_W + 1.4, 0.12, 0.65), tennisWhiteCopingMat);
-    northCoping.position.set(0, 1.86, -TENNIS_PLANE_L / 2 - 0.25);
-    tennisCourtGroup.add(northCoping);
-
-    const northBrand = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), tennisBrandMat);
-    northBrand.position.set(0, 1.05, -TENNIS_PLANE_L / 2 + 0.02);
-    tennisCourtGroup.add(northBrand);
-
-    // Court Wooden Benches
-    const createCourtBench = (bx: number, bz: number, rotY: number) => {
-      const bGroup = new THREE.Group();
-      const benchMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.5 });
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.6), benchMat);
-      seat.position.y = 0.45;
-      seat.castShadow = true;
-      bGroup.add(seat);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.48, 0.08), benchMat);
-      back.position.set(0, 0.72, -0.26);
-      back.castShadow = true;
-      bGroup.add(back);
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.52), tennisDarkPanelMat);
-      legL.position.set(-1.05, 0.22, 0);
-      bGroup.add(legL);
-      const legR = legL.clone();
-      legR.position.x = 1.05;
-      bGroup.add(legR);
-      bGroup.position.set(bx, 0, bz);
-      bGroup.rotation.y = rotY;
-      tennisCourtGroup.add(bGroup);
+    // Composite Forest-Green Fluted Net Posts with Cast Base Flange, Brass Finial Cap & Tension Winder
+    const tennisPostGeo = new THREE.CylinderGeometry(0.085, 0.095, 1.14, 16);
+    const tennisPostMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.34, metalness: 0.48 });
+    const tennisBrassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.85 });
+    const tennisFlangeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.58, metalness: 0.42 });
+    const buildTennisNetPost = (sideX: number, withCrank: boolean) => {
+      const postGroup = new THREE.Group();
+      postGroup.position.set(sideX, 0, 0);
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.07, 16), tennisFlangeMat);
+      flange.position.y = 0.035;
+      postGroup.add(flange);
+      const shaft = new THREE.Mesh(tennisPostGeo, tennisPostMat);
+      shaft.position.y = 0.60;
+      shaft.castShadow = true;
+      postGroup.add(shaft);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.05, 16), tennisBrassMat);
+      collar.position.y = 1.15;
+      postGroup.add(collar);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), tennisBrassMat);
+      finial.position.y = 1.24;
+      postGroup.add(finial);
+      if (withCrank) {
+        const gearBox = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.10), tennisFlangeMat);
+        gearBox.position.set(0.10, 0.88, 0);
+        postGroup.add(gearBox);
+        const handleArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), tennisBrassMat);
+        handleArm.position.set(0.18, 0.88, 0.06);
+        handleArm.rotation.x = Math.PI / 2;
+        postGroup.add(handleArm);
+      }
+      return postGroup;
     };
+    tennisCourtGroup.add(buildTennisNetPost(-netWidth / 2, false), buildTennisNetPost(netWidth / 2, true));
 
-    createCourtBench(-4.2, -TENNIS_PLANE_L / 2 + 0.9, 0);
-    createCourtBench(4.2, -TENNIS_PLANE_L / 2 + 0.9, 0);
+    // 4. Open Championship Court Flush Perimeter Curb (100% open & walkable from all 4 sides — no walls, benches, or grandstands!)
+    const openCurbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.62, metalness: 0.06 });
+    const curbH = 0.075;
+    const curbW = 0.34;
+    const northCurb = new THREE.Mesh(new THREE.BoxGeometry(TENNIS_PLANE_W + curbW * 2, curbH, curbW), openCurbMat);
+    northCurb.position.set(0, curbH / 2, -TENNIS_PLANE_L / 2 - curbW / 2);
+    northCurb.receiveShadow = true;
+    const southCurb = new THREE.Mesh(new THREE.BoxGeometry(TENNIS_PLANE_W + curbW * 2, curbH, curbW), openCurbMat);
+    southCurb.position.set(0, curbH / 2, TENNIS_PLANE_L / 2 + curbW / 2);
+    southCurb.receiveShadow = true;
+    const westCurb = new THREE.Mesh(new THREE.BoxGeometry(curbW, curbH, TENNIS_PLANE_L), openCurbMat);
+    westCurb.position.set(-TENNIS_PLANE_W / 2 - curbW / 2, curbH / 2, 0);
+    westCurb.receiveShadow = true;
+    const eastCurb = new THREE.Mesh(new THREE.BoxGeometry(curbW, curbH, TENNIS_PLANE_L), openCurbMat);
+    eastCurb.position.set(TENNIS_PLANE_W / 2 + curbW / 2, curbH / 2, 0);
+    eastCurb.receiveShadow = true;
+    tennisCourtGroup.add(northCurb, southCurb, westCurb, eastCurb);
 
-    // West Side (-X, towards central campus avenue): Wide open entrance so players easily walk into court!
-    const westBarrierNorth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 10.0), tennisGreenWallMat);
-    westBarrierNorth.position.set(-TENNIS_PLANE_W / 2 - 0.25, 0.45, -TENNIS_PLANE_L / 4 - 2.5);
-    westBarrierNorth.castShadow = true;
-    tennisCourtGroup.add(westBarrierNorth);
-
-    const westBarrierSouth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 10.0), tennisGreenWallMat);
-    westBarrierSouth.position.set(-TENNIS_PLANE_W / 2 - 0.25, 0.45, TENNIS_PLANE_L / 4 + 2.5);
-    westBarrierSouth.castShadow = true;
-    tennisCourtGroup.add(westBarrierSouth);
-
-    // Welcome entrance pillars flanking the wide 10m West gateway
-    [-5.0, 5.0].forEach((pz) => {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.4, 0.7), tennisWhiteCopingMat);
-      pillar.position.set(-TENNIS_PLANE_W / 2 - 0.25, 0.7, pz);
-      pillar.castShadow = true;
-      tennisCourtGroup.add(pillar);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.2 }));
-      cap.position.set(-TENNIS_PLANE_W / 2 - 0.25, 1.52, pz);
-      tennisCourtGroup.add(cap);
+    // 5. Four Slim Open Corner Court Floodlight Poles (matching the neighboring open Football Pitch aesthetic)
+    const tennisPoleMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.72 });
+    const tennisLampGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfef08a,
+      emissiveIntensity: 0.85,
+      roughness: 0.22
+    });
+    const tennisFloodCorners: Array<[number, number]> = [
+      [-TENNIS_PLANE_W / 2 - 1.3, -TENNIS_PLANE_L / 2 - 1.1],
+      [TENNIS_PLANE_W / 2 + 1.3, -TENNIS_PLANE_L / 2 - 1.1],
+      [-TENNIS_PLANE_W / 2 - 1.3, TENNIS_PLANE_L / 2 + 1.1],
+      [TENNIS_PLANE_W / 2 + 1.3, TENNIS_PLANE_L / 2 + 1.1]
+    ];
+    tennisFloodCorners.forEach(([fx, fz]) => {
+      const poleGroup = new THREE.Group();
+      poleGroup.position.set(fx, 0, fz);
+      const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.36, 12), openCurbMat);
+      basePlinth.position.y = 0.18;
+      poleGroup.add(basePlinth);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.15, 7.6, 12), tennisPoleMetalMat);
+      mast.position.y = 3.95;
+      mast.castShadow = !lowPerfDevice;
+      poleGroup.add(mast);
+      const headPivot = new THREE.Group();
+      headPivot.position.y = 7.75;
+      headPivot.rotation.y = Math.atan2(-fx, -fz);
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.36, 0.26), tennisPoleMetalMat);
+      housing.rotation.x = 0.38;
+      headPivot.add(housing);
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.26), tennisLampGlowMat);
+      lens.position.set(0, -0.02, 0.14);
+      lens.rotation.x = 0.38;
+      headPivot.add(lens);
+      poleGroup.add(headPivot);
+      tennisCourtGroup.add(poleGroup);
     });
 
-    // South Barrier (+Z) with open 6m center pathway
-    const southBarrierL = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 0.5), tennisGreenWallMat);
-    southBarrierL.position.set(-TENNIS_PLANE_W / 4 - 1.2, 0.45, TENNIS_PLANE_L / 2 + 0.25);
-    southBarrierL.castShadow = true;
-    tennisCourtGroup.add(southBarrierL);
-
-    const southBarrierR = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 0.5), tennisGreenWallMat);
-    southBarrierR.position.set(TENNIS_PLANE_W / 4 + 1.2, 0.45, TENNIS_PLANE_L / 2 + 0.25);
-    southBarrierR.castShadow = true;
-    tennisCourtGroup.add(southBarrierR);
-
-    // 5. East Covered Grandstand with 3 Tiers, Corrugated Green Canopy Roof & 3D Animated Spectators
-    const grandstandX = TENNIS_PLANE_W / 2 + 1.2;
-    const tennisStandGroup = new THREE.Group();
-    tennisStandGroup.position.set(grandstandX, 0, 0);
-
-    const tennisRoofTex = createTennisRoofTexture();
-    const tennisRoofMat = new THREE.MeshStandardMaterial({ map: tennisRoofTex, roughness: 0.55 });
-    const tennisConcreteMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.7 });
-
-    const tennisSkinPalette = [0xf5cba7, 0xe0ac69, 0xc68642, 0x8d5524, 0xfadbd8];
-    const tennisShirtPalette = [0xef4444, 0x3b82f6, 0xfacc15, 0x10b981, 0xa855f7, 0xf97316, 0xec4899];
-    const tennisHeadGeo = new THREE.SphereGeometry(0.30, 14, 14);
-    const tennisBodyGeo = new THREE.CapsuleGeometry(0.21, 0.34, 8, 12);
-    const tennisArmGeo = new THREE.CapsuleGeometry(0.072, 0.26, 6, 8);
-    const tennisHairGeo = new THREE.SphereGeometry(0.315, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    const tennisHairPalette = [0x1c1917, 0x451a03, 0x92400e, 0xfacc15, 0x0f172a];
-    const tennisEyeGeo = new THREE.SphereGeometry(0.042, 8, 8);
-    const tennisEyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-
-    for (let row = 0; row < 3; row++) {
-      const stepX = 0.85 + row * 1.1;
-      const stepY = 1.2 + row * 0.75;
-      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, stepY, 28.0), tennisConcreteMat);
-      stepMesh.position.set(stepX, stepY / 2, 0);
-      stepMesh.receiveShadow = true;
-      tennisStandGroup.add(stepMesh);
-
-      // Spectators along the grandstand tier
-      for (let z = -12.5; z <= 12.5; z += 1.8) {
-        const spec = new THREE.Group();
-        const seed = Math.abs(Math.round(z * 5)) + row;
-        const skinColor = tennisSkinPalette[seed % tennisSkinPalette.length];
-        const shirtColor = tennisShirtPalette[(Math.abs(Math.round(z * 11)) + row * 2) % tennisShirtPalette.length];
-        const hairCol = tennisHairPalette[seed % tennisHairPalette.length];
-
-        const torsoMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.45 });
-        const charHeadMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.4 });
-
-        const torso = new THREE.Mesh(tennisBodyGeo, torsoMat);
-        torso.scale.set(0.85, 1.0, 1.12);
-        torso.position.y = 0.34;
-        torso.castShadow = true;
-        spec.add(torso);
-
-        [-1, 1].forEach((armSide) => {
-          const arm = new THREE.Mesh(tennisArmGeo, torsoMat);
-          arm.position.set(-0.02, 0.34, armSide * 0.27);
-          arm.rotation.x = armSide * 0.16;
-          spec.add(arm);
-        });
-
-        const headPivot = new THREE.Group();
-        headPivot.position.y = 0.83;
-
-        const head = new THREE.Mesh(tennisHeadGeo, charHeadMat);
-        head.castShadow = true;
-        headPivot.add(head);
-
-        const hair = new THREE.Mesh(tennisHairGeo, new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.4 }));
-        hair.rotation.z = -0.15;
-        headPivot.add(hair);
-
-        // Eyes looking towards center court
-        const e1 = new THREE.Mesh(tennisEyeGeo, tennisEyeMat);
-        e1.position.set(-0.27, 0.02, -0.1);
-        const e2 = new THREE.Mesh(tennisEyeGeo, tennisEyeMat);
-        e2.position.set(-0.27, 0.02, 0.1);
-        headPivot.add(e1, e2);
-        spec.add(headPivot);
-
-        spec.position.set(stepX - 0.15, stepY, z + (Math.random() - 0.5) * 0.2);
-        spec.userData = {
-          baseY: stepY,
-          phase: Math.random() * Math.PI * 2,
-          headPivot
-        };
-        tennisStandGroup.add(spec);
-        tennisSpectators.push(spec);
-      }
-    }
-
-    // Slanted Grandstand Corrugated Canopy Roof
-    const tennisRoofPivot = new THREE.Group();
-    tennisRoofPivot.position.set(2.0, 5.2, 0);
-    tennisRoofPivot.rotation.z = 0.16;
-    const tennisRoofSlab = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.2, 29.0), tennisRoofMat);
-    tennisRoofSlab.castShadow = true;
-    tennisRoofPivot.add(tennisRoofSlab);
-    const tennisFascia = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 29.1), tennisWhiteCopingMat);
-    tennisFascia.position.set(-2.9, 0, 0);
-    tennisRoofPivot.add(tennisFascia);
-    tennisStandGroup.add(tennisRoofPivot);
-
-    tennisCourtGroup.add(tennisStandGroup);
     scene.add(tennisCourtGroup);
     cameraOcclusion.registerDistrictSubtree(tennisCourtGroup, 'auto');
 
@@ -6674,6 +6562,57 @@ export function EraVerse() {
       tennisHitBurstTimer = 0.34;
     };
 
+    // 6E. 3D Grass Bounce Ripple Ring & Opponent-Side Shot Aim Target Marker
+    const tennisRippleMat = new THREE.MeshBasicMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const tennisBounceRipple = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 24), tennisRippleMat);
+    tennisBounceRipple.rotation.x = -Math.PI / 2;
+    tennisBounceRipple.visible = false;
+    scene.add(tennisBounceRipple);
+    let tennisRippleTimer = 0;
+
+    const triggerTennisBounceRipple = (x: number, z: number, colorHex = 0xf8fafc) => {
+      tennisBounceRipple.position.set(x, 0.105, z);
+      tennisBounceRipple.scale.setScalar(0.5);
+      tennisRippleMat.color.setHex(colorHex);
+      tennisRippleMat.opacity = 0.85;
+      tennisBounceRipple.visible = true;
+      tennisRippleTimer = 0.36;
+    };
+
+    const tennisAimMarkerMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const tennisAimMarker = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.46, 24), tennisAimMarkerMat);
+    tennisAimMarker.rotation.x = -Math.PI / 2;
+    tennisAimMarker.visible = false;
+    scene.add(tennisAimMarker);
+    let tennisAimMarkerTimer = 0;
+
+    const showTennisAimMarker = (x: number, z: number, colorHex = 0x38bdf8) => {
+      tennisAimMarker.position.set(x, 0.11, z);
+      tennisAimMarker.scale.setScalar(1.0);
+      tennisAimMarkerMat.color.setHex(colorHex);
+      tennisAimMarkerMat.opacity = 0.88;
+      tennisAimMarker.visible = true;
+      tennisAimMarkerTimer = 0.55;
+    };
+
     const pickleBallState = {
       x: TENNIS_CENTER.x,
       y: 1.5,
@@ -6681,24 +6620,113 @@ export function EraVerse() {
       vx: 1.2,
       vy: 4.5,
       vz: 9.8,
+      spin: 0, // +1 topspin (dips & kicks), -1 slice/drop (floats & stops short), 0 flat
+      shotType: 'normal' as 'normal' | 'power' | 'drop' | 'lob' | 'volley' | 'serve',
       phase: 0,
       bouncesOnSide: 0,
       lastHitter: 'coach' as 'coach' | 'player' | 'npc',
       lastShotPerfect: false,
       serveTimer: 0,
-      rallyCount: 0
+      server: 'player' as 'player' | 'coach',
+      waitingForPlayerServe: false,
+      playerServeAutoTimer: 0,
+      rallyCount: 0,
+      swingBufferTimer: 0,
+      swingBufferMode: 'normal' as 'normal' | 'power' | 'tactical',
+      swingBufferAimX: undefined as number | undefined,
+      swingBufferAimZ: undefined as number | undefined
     };
 
-    // Register Sports Park Grandstand & Perimeter Wall Colliders so characters never pass through obstacles
-    colliders.push(
-      // Tennis East Grandstand
-      {
-        minX: TENNIS_CENTER.x + TENNIS_PLANE_W / 2 + 0.6,
-        maxX: TENNIS_CENTER.x + TENNIS_PLANE_W / 2 + 5.2,
-        minZ: TENNIS_CENTER.z - 14.5,
-        maxZ: TENNIS_CENTER.z + 14.5
+    let tennisPlayerPts = 0;
+    let tennisAiPts = 0;
+    let tennisPlayerGamesCount = 0;
+    let tennisAiGamesCount = 0;
+
+    const awardTennisPoint = (
+      winner: 'player' | 'coach',
+      callLabel: string,
+      toastTitle: string,
+      toastSub: string
+    ) => {
+      if (winner === 'player') {
+        tennisPlayerPts += 1;
+      } else {
+        tennisAiPts += 1;
       }
-    );
+
+      const playerWonGame = tennisPlayerPts >= 4 && tennisPlayerPts - tennisAiPts >= 2;
+      const coachWonGame = tennisAiPts >= 4 && tennisAiPts - tennisPlayerPts >= 2;
+
+      pickleBallState.rallyCount = 0;
+      setTennisRally(0);
+      pickleBallState.lastShotPerfect = false;
+      pickleBallState.bouncesOnSide = 0;
+      pickleBallState.swingBufferTimer = 0;
+      tennisScoreCooldown = 1.4;
+
+      if (playerWonGame) {
+        tennisPlayerGamesCount += 1;
+        tennisPlayerPts = 0;
+        tennisAiPts = 0;
+        setTennisPlayerGames(tennisPlayerGamesCount);
+        setPickleballScore(0);
+        setAiPickleballScore(0);
+        pickleBallState.server = pickleBallState.server === 'player' ? 'coach' : 'player';
+        setTennisLastCall('GAME YOU! 🏆');
+        tennisCallClearTimer = 2.4;
+        soundEngine.playGoalCheer();
+        awardPlayerCurrencyRef.current(10, 0, 65, {
+          source: 'Era Tennis Court',
+          reason: `Won Tennis Game #${tennisPlayerGamesCount} vs Coach Leo`
+        });
+        showToast(
+          `GAME WON! 🏆 +$10 Era Dollars`,
+          `You lead ${tennisPlayerGamesCount}-${tennisAiGamesCount} in Games!`,
+          '#10B981'
+        );
+      } else if (coachWonGame) {
+        tennisAiGamesCount += 1;
+        tennisPlayerPts = 0;
+        tennisAiPts = 0;
+        setTennisAiGames(tennisAiGamesCount);
+        setPickleballScore(0);
+        setAiPickleballScore(0);
+        pickleBallState.server = pickleBallState.server === 'player' ? 'coach' : 'player';
+        setTennisLastCall('GAME COACH');
+        tennisCallClearTimer = 2.2;
+        showToast(
+          `Coach Leo Takes the Game (${tennisPlayerGamesCount}-${tennisAiGamesCount})`,
+          'Click court or press [G] to bounce right back!',
+          '#F59E0B'
+        );
+      } else {
+        setPickleballScore(tennisPlayerPts);
+        setAiPickleballScore(tennisAiPts);
+        setTennisLastCall(callLabel);
+        tennisCallClearTimer = 1.85;
+        if (winner === 'player') {
+          soundEngine.playGoalCheer();
+          awardPlayerCurrencyRef.current(3, 0, 35, {
+            source: 'Era Tennis Court',
+            reason: toastTitle
+          });
+          showToast(`${toastTitle} +$3 Era Dollars`, toastSub, '#10B981');
+        } else {
+          showToast(toastTitle, toastSub, '#F59E0B');
+        }
+      }
+
+      if (pickleBallState.server === 'player') {
+        pickleBallState.waitingForPlayerServe = true;
+        pickleBallState.playerServeAutoTimer = 4.5;
+        pickleBallState.serveTimer = 0;
+        setTennisWaitingServe(true);
+      } else {
+        pickleBallState.waitingForPlayerServe = false;
+        pickleBallState.serveTimer = 1.15;
+        setTennisWaitingServe(false);
+      }
+    };
 
     // 5B. MEGA BATTLE STADIUM ARENA (Hamster Paintball Champions Colosseum — right next to Era Tennis Court!)
     const campusMegaStadium = buildCampusMegaStadiumLandmark();
@@ -10982,6 +11010,8 @@ export function EraVerse() {
     scene.add(pickleOpponentRig.root);
     let coachSwingTimer = 0;
     let coachPrevX = TENNIS_CENTER.x;
+    let coachPrevZ = TENNIS_CENTER.z - 9.5;
+    let coachSwingSide: 1 | -1 = 1;
     const _npcRacketHandPos = new THREE.Vector3();
 
     // Football AI Goalkeeper on North Goal of Football Field
@@ -16161,6 +16191,25 @@ export function EraVerse() {
     let shotChargeValue = 0;
     let lastHudShotPower = 0;
     let lastHudPossessor: 'none' | 'player' | 'messi' | 'ronaldo' = 'none';
+    let lastHudRunEnergy = 0;
+    let lowEnergyToastCooldown = 0;
+    const ensureAssignedFootballTeam = () => {
+      if (footballTeamAssignedRef.current) return footballTeamRef.current;
+      footballTeamAssignedRef.current = true;
+      const peerCount = peerManager.getLiveSummaries().length;
+      const uidSeed =
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('studentUid') || localStorage.getItem('studentEmail') || localStorage.getItem('studentName') || ''
+          : '');
+      let hash = 0;
+      for (let i = 0; i < uidSeed.length; i++) {
+        hash = (hash * 31 + uidSeed.charCodeAt(i)) | 0;
+      }
+      const assigned: 'messi' | 'ronaldo' = ((Math.abs(hash) + peerCount) % 2 === 0) ? 'messi' : 'ronaldo';
+      footballTeamRef.current = assigned;
+      setFootballTeam(assigned);
+      return assigned;
+    };
     let playerTackleCooldown = 0;
     let playerGoalStreak = 0;
     let keeperMaxDiveTimer = 0;
@@ -16546,12 +16595,40 @@ export function EraVerse() {
           return;
         }
         if (landmarkId === 'sports_football') {
-          playerState.x = PITCH_CENTER.x - 9.0;
+          const team = ensureAssignedFootballTeam();
+          playerState.x = team === 'messi' ? PITCH_CENTER.x - 9.0 : PITCH_CENTER.x + 9.0;
           playerState.y = 0;
           playerState.z = PITCH_CENTER.z;
           playerState.vy = 0;
-          playerState.rotY = Math.PI / 2;
-          camState.yaw = -Math.PI / 2;
+          playerState.rotY = team === 'messi' ? Math.PI / 2 : -Math.PI / 2;
+          camState.yaw = team === 'messi' ? -Math.PI / 2 : Math.PI / 2;
+          showToast(
+            team === 'messi' ? 'Assigned to TEAM MESSI! 🇦🇷' : 'Assigned to TEAM RONALDO! ⚡',
+            'Answer a quick question [R] to unlock full running speed! Score = $5!',
+            team === 'messi' ? '#38BDF8' : '#F59E0B'
+          );
+          return;
+        }
+        if (landmarkId === 'sports_tennis') {
+          playerState.x = TENNIS_CENTER.x;
+          playerState.y = 0;
+          playerState.z = TENNIS_CENTER.z + 9.2;
+          playerState.vy = 0;
+          playerState.rotY = Math.PI;
+          camState.yaw = 0;
+          pickleBallState.waitingForPlayerServe = true;
+          pickleBallState.playerServeAutoTimer = 5.0;
+          pickleBallState.serveTimer = 0;
+          pickleBallState.rallyCount = 0;
+          setTennisRally(0);
+          setTennisWaitingServe(true);
+          setTennisLastCall('YOUR SERVE!');
+          tennisCallClearTimer = 2.0;
+          showToast(
+            'Welcome to Open Era Tennis Court! 🎾',
+            'Click court or press [G] Swing • [F] Power Smash • [Q] Drop/Lob!',
+            '#10B981'
+          );
           return;
         }
         if (landmarkId === 'mega_stadium') {
@@ -16633,9 +16710,18 @@ export function EraVerse() {
         playerState.kickTimer = 0.42;
         soundEngine.playBallKick();
         if (!activeInteriorBuilding) {
+          const myTeam = footballTeamRef.current;
+          const rivalId: 'messi' | 'ronaldo' = myTeam === 'messi' ? 'ronaldo' : 'messi';
+          const rivalStar = rivalId === 'ronaldo' ? footballStars.ronaldo : footballStars.messi;
+          const rivalLabel = rivalId === 'ronaldo' ? 'Ronaldo' : 'Messi';
+          const mateLabel = myTeam === 'messi' ? 'Messi' : 'Ronaldo';
+          const attackDir = myTeam === 'messi' ? 1 : -1;
+          const targetGoalX = myTeam === 'messi' ? PITCH_CENTER.x + PITCH_HALF_L : PITCH_CENTER.x - PITCH_HALF_L;
+          const targetKeeperZ =
+            myTeam === 'messi' ? footballKeeperRig.root.position.z : allyKeeperRig.root.position.z;
           const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          // Defending tackle lunge against Ronaldo if player doesn't have the ball
-          if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.6 && playerTackleCooldown <= 0) {
+          // Defending tackle lunge against rival star
+          if (soccerBallState.possessor === rivalId && distToBall < 3.6 && playerTackleCooldown <= 0) {
             playerTackleCooldown = 0.75;
             const toBallX = (soccerBallState.x - playerState.x) / Math.max(0.25, distToBall);
             const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
@@ -16653,11 +16739,11 @@ export function EraVerse() {
             soccerBallState.dribbleCooldown = 0.16;
             soccerBallState.lastTouchBy = 'player';
             soccerBallState.spinY = 0;
-            footballStars.ronaldo.staggerTimer = 0.85;
-            footballStars.ronaldo.tackleCooldown = 1.8;
-            footballStars.ronaldo.actionLockTimer = 0.55;
-            footballStars.ronaldo.setAnimState('stagger', true);
-            showToast('Clean Tackle on Ronaldo! ⚽', 'You won the ball — launch the counter-attack with Messi!', '#10B981');
+            rivalStar.staggerTimer = 0.85;
+            rivalStar.tackleCooldown = 1.8;
+            rivalStar.actionLockTimer = 0.55;
+            rivalStar.setAnimState('stagger', true);
+            showToast(`Clean Tackle on ${rivalLabel}! ⚽`, `You won the ball — attack with ${mateLabel}!`, '#10B981');
             return;
           }
           if (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 4.4)) {
@@ -16667,10 +16753,12 @@ export function EraVerse() {
             const toBallZ = (soccerBallState.z - playerState.z) / Math.max(0.25, distToBall);
             let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.72 + toBallX * 0.28;
             let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.72 + toBallZ * 0.28;
-            if (shotX > 0.65 && soccerBallState.x > PITCH_CENTER.x - 12) {
-              const openCornerZ =
-                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.35 : PITCH_CENTER.z + 2.35;
-              const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
+            const facingTargetGoal = shotX * attackDir > 0.65;
+            const inAssistRange =
+              myTeam === 'messi' ? soccerBallState.x > PITCH_CENTER.x - 12 : soccerBallState.x < PITCH_CENTER.x + 12;
+            if (facingTargetGoal && inAssistRange) {
+              const openCornerZ = targetKeeperZ > PITCH_CENTER.z ? PITCH_CENTER.z - 2.35 : PITCH_CENTER.z + 2.35;
+              const toGoalX = targetGoalX - soccerBallState.x;
               const toGoalZ = openCornerZ - soccerBallState.z;
               const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
               shotX = shotX * 0.76 + (toGoalX / gLen) * 0.24;
@@ -16685,15 +16773,15 @@ export function EraVerse() {
             soccerBallState.vz = (shotZ / norm) * 23.5;
             soccerBallState.vy = 4.2;
             soccerBallState.spinY = steer * 3.5;
-            showToast('Driven Shot! ⚽', 'Hold [F] to charge timed curving strikes or [Q] to pass to Messi!', '#16A34A');
+            showToast('Driven Shot! ⚽', `Hold [F] to charge timed strikes or [Q] to pass to ${mateLabel}!`, '#16A34A');
           }
         }
       },
       startKickCharge: () => {
         if (activeInteriorBuilding) return;
+        const rivalId: 'messi' | 'ronaldo' = footballTeamRef.current === 'messi' ? 'ronaldo' : 'messi';
         const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-        // Instant lunge tackle when Ronaldo has the ball and player presses [F]
-        if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.9 && playerTackleCooldown <= 0) {
+        if (soccerBallState.possessor === rivalId && distToBall < 3.9 && playerTackleCooldown <= 0) {
           gameActionsRef.current?.triggerKick();
           return;
         }
@@ -16713,8 +16801,14 @@ export function EraVerse() {
         playerState.kickTimer = 0.45;
         soundEngine.playBallKick();
         if (!activeInteriorBuilding) {
+          const myTeam = footballTeamRef.current;
+          const rivalId: 'messi' | 'ronaldo' = myTeam === 'messi' ? 'ronaldo' : 'messi';
+          const attackDir = myTeam === 'messi' ? 1 : -1;
+          const targetGoalX = myTeam === 'messi' ? PITCH_CENTER.x + PITCH_HALF_L : PITCH_CENTER.x - PITCH_HALF_L;
+          const targetKeeperZ =
+            myTeam === 'messi' ? footballKeeperRig.root.position.z : allyKeeperRig.root.position.z;
           const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-          if (soccerBallState.possessor === 'ronaldo' && distToBall < 3.8 && playerTackleCooldown <= 0) {
+          if (soccerBallState.possessor === rivalId && distToBall < 3.8 && playerTackleCooldown <= 0) {
             gameActionsRef.current?.triggerKick();
             return;
           }
@@ -16726,10 +16820,12 @@ export function EraVerse() {
             let shotX = soccerBallState.possessor === 'player' ? faceX : faceX * 0.78 + toBallX * 0.22;
             let shotZ = soccerBallState.possessor === 'player' ? faceZ : faceZ * 0.78 + toBallZ * 0.22;
             const isTimedFinish = power >= 0.76 && power <= 0.92;
-            if (shotX > 0.62 && soccerBallState.x > PITCH_CENTER.x - 14) {
-              const openCornerZ =
-                footballKeeperRig.root.position.z > PITCH_CENTER.z ? PITCH_CENTER.z - 2.5 : PITCH_CENTER.z + 2.5;
-              const toGoalX = PITCH_CENTER.x + PITCH_HALF_L - soccerBallState.x;
+            const facingTargetGoal = shotX * attackDir > 0.62;
+            const inAssistRange =
+              myTeam === 'messi' ? soccerBallState.x > PITCH_CENTER.x - 14 : soccerBallState.x < PITCH_CENTER.x + 14;
+            if (facingTargetGoal && inAssistRange) {
+              const openCornerZ = targetKeeperZ > PITCH_CENTER.z ? PITCH_CENTER.z - 2.5 : PITCH_CENTER.z + 2.5;
+              const toGoalX = targetGoalX - soccerBallState.x;
               const toGoalZ = openCornerZ - soccerBallState.z;
               const gLen = Math.hypot(toGoalX, toGoalZ) || 1;
               const assistWeight = isTimedFinish ? 0.36 : 0.24;
@@ -16757,27 +16853,32 @@ export function EraVerse() {
       },
       triggerFootballPass: () => {
         if (activeInteriorBuilding) return;
-        const { messi } = footballStars;
+        const myTeam = footballTeamRef.current;
+        const rivalId: 'messi' | 'ronaldo' = myTeam === 'messi' ? 'ronaldo' : 'messi';
+        const mate = myTeam === 'messi' ? footballStars.messi : footballStars.ronaldo;
+        const mateLabel = myTeam === 'messi' ? 'Messi' : 'Ronaldo';
+        const rivalLabel = rivalId === 'ronaldo' ? 'Ronaldo' : 'Messi';
+        const leadDir = myTeam === 'messi' ? 1.8 : -1.8;
         const distToBall = Math.hypot(playerState.x - soccerBallState.x, playerState.z - soccerBallState.z);
-        // 1. If Messi GOAT has the ball -> call for an instant 1-2 through-ball to the player's stride!
-        if (soccerBallState.possessor === 'messi') {
-          messi.passRequestTimer = 0.9;
-          messi.decisionTimer = 0;
+        // 1. If teammate has the ball -> call for an instant 1-2 through-ball!
+        if (soccerBallState.possessor === myTeam) {
+          mate.passRequestTimer = 0.9;
+          mate.decisionTimer = 0;
           soundEngine.playUiClick();
-          showToast('Calling Messi GOAT! 🇦🇷⚽', 'Messi is threading a precision through-pass to your stride!', '#38BDF8');
+          showToast(`Calling ${mateLabel}! ⚽`, `${mateLabel} is threading a through-pass to your stride!`, '#38BDF8');
           return;
         }
-        // 2. If Player has the ball (or close to a loose ball) -> crisp leading ground pass to Messi GOAT!
+        // 2. If Player has the ball (or close to a loose ball) -> crisp pass to teammate!
         if (soccerBallState.possessor === 'player' || (soccerBallState.possessor === 'none' && distToBall < 4.5)) {
           playerState.kickTimer = 0.34;
           soundEngine.playBallKick();
           const leadX = THREE.MathUtils.clamp(
-            messi.x + Math.max(1.8, messi.vx * 0.45),
+            mate.x + leadDir + mate.vx * 0.45,
             PITCH_CENTER.x - PITCH_HALF_L + 2.0,
             PITCH_CENTER.x + PITCH_HALF_L - 2.0
           );
           const leadZ = THREE.MathUtils.clamp(
-            messi.z + messi.vz * 0.35,
+            mate.z + mate.vz * 0.35,
             PITCH_CENTER.z - PITCH_HALF_W + 1.5,
             PITCH_CENTER.z + PITCH_HALF_W - 1.5
           );
@@ -16792,15 +16893,15 @@ export function EraVerse() {
           soccerBallState.vz = (dz / dist) * passSpeed;
           soccerBallState.vy = 1.65;
           soccerBallState.spinY = 0;
-          messi.decisionTimer = 0.45;
-          showToast('Crisp Pass to Messi GOAT! ⚽', 'Make your run and tap [Q] again for a 1-2 return!', '#38BDF8');
+          mate.decisionTimer = 0.45;
+          showToast(`Crisp Pass to ${mateLabel}! ⚽`, 'Make your run and tap [Q] again for a 1-2 return!', '#38BDF8');
           return;
         }
-        // 3. Defending: call Messi to press Ronaldo
-        if (soccerBallState.possessor === 'ronaldo') {
-          messi.decisionTimer = 0;
+        // 3. Defending: call teammate to press rival
+        if (soccerBallState.possessor === rivalId) {
+          mate.decisionTimer = 0;
           soundEngine.playUiClick();
-          showToast('Pressing Ronaldo! ⚡', 'Get close to Ronaldo and tap [F] to tackle & steal!', '#F59E0B');
+          showToast(`Pressing ${rivalLabel}! ⚡`, `Get close to ${rivalLabel} and tap [F] to tackle!`, '#F59E0B');
         }
       },
       resetFootballMatch: () => {
@@ -16832,28 +16933,35 @@ export function EraVerse() {
         showToast('Match Reset! ⚽', 'You & Messi GOAT vs Ronaldo — kickoff at center!', '#16A34A');
       },
       resetTennisMatch: () => {
-        pickleBallState.x = TENNIS_CENTER.x;
-        pickleBallState.y = 1.55;
-        pickleBallState.z = TENNIS_CENTER.z - 8.8;
+        pickleBallState.x = THREE.MathUtils.clamp(playerState.x, TENNIS_CENTER.x - 4.2, TENNIS_CENTER.x + 4.2);
+        pickleBallState.y = 1.45;
+        pickleBallState.z = TENNIS_CENTER.z + 9.0;
         pickleBallState.vx = 0;
         pickleBallState.vy = 0;
         pickleBallState.vz = 0;
+        pickleBallState.spin = 0;
+        pickleBallState.shotType = 'serve';
         pickleBallState.bouncesOnSide = 0;
         pickleBallState.lastHitter = 'coach';
         pickleBallState.lastShotPerfect = false;
         pickleBallState.rallyCount = 0;
-        pickleBallState.serveTimer = 0.25;
+        pickleBallState.serveTimer = 0;
+        pickleBallState.waitingForPlayerServe = true;
+        pickleBallState.playerServeAutoTimer = 5.0;
+        pickleBallState.swingBufferTimer = 0;
         setTennisRally(0);
-        setTennisLastCall('NEW SERVE!');
-        tennisCallClearTimer = 1.4;
+        setTennisWaitingServe(true);
+        setTennisLastCall('YOUR SERVE!');
+        tennisCallClearTimer = 1.6;
         soundEngine.playUiClick();
-        showToast('New Serve Ready! 🎾', 'Click anywhere on the court to hit & aim your return!', '#10B981');
+        showToast('Your Serve! 🎾', 'Click court to aim • [G] Topspin Serve • [F] Power Ace Serve!', '#10B981');
       },
-      triggerHit: (aimWorldX?: number, aimWorldZ?: number) => {
+      triggerHit: (aimWorldX?: number, aimWorldZ?: number, shotMode: 'normal' | 'power' | 'tactical' = 'normal') => {
         if (!activeInteriorBuilding) {
           const isNearTennisNow =
             lastDetectedSportsZone === 'tennis' ||
-            (Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 2.5 &&
+            (lastDetectedSportsZone !== 'football' &&
+              Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 2.5 &&
               Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 2.5);
 
           // Determine forehand (+1) vs backhand (-1) from ball position relative to player facing
@@ -16870,36 +16978,116 @@ export function EraVerse() {
             const onSouthSide = playerState.z >= TENNIS_CENTER.z - 0.3;
             playerState.rotY = onSouthSide ? Math.PI : 0;
 
-            // If waiting for serve, clicking serves immediately so there's zero downtime!
+            const aimSteer =
+              (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
+              (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+
+            const computeTargetAimX = () => {
+              if (typeof aimWorldX === 'number' && Number.isFinite(aimWorldX)) {
+                return THREE.MathUtils.clamp(
+                  aimWorldX,
+                  TENNIS_CENTER.x - TENNIS_SINGLES_W / 2 + 0.4,
+                  TENNIS_CENTER.x + TENNIS_SINGLES_W / 2 - 0.4
+                );
+              }
+              if (aimSteer !== 0) {
+                return TENNIS_CENTER.x + aimSteer * 4.55;
+              }
+              // Smart open-court cross-court aim away from Coach Leo
+              const coachSide = pickleOpponentRig.root.position.x - TENNIS_CENTER.x;
+              return (
+                TENNIS_CENTER.x +
+                (Math.abs(coachSide) > 0.75
+                  ? -Math.sign(coachSide) * (3.35 + Math.random() * 1.25)
+                  : (Math.random() < 0.5 ? -1 : 1) * (3.0 + Math.random() * 1.4))
+              );
+            };
+
+            // 1. PLAYER SERVE LAUNCH (instant booming flat or kick serve!)
+            if (pickleBallState.waitingForPlayerServe) {
+              pickleBallState.waitingForPlayerServe = false;
+              pickleBallState.playerServeAutoTimer = 0;
+              pickleBallState.serveTimer = 0;
+              setTennisWaitingServe(false);
+
+              const serveStartX = THREE.MathUtils.clamp(
+                playerState.x + 0.35,
+                TENNIS_CENTER.x - TENNIS_SINGLES_W / 2 + 0.6,
+                TENNIS_CENTER.x + TENNIS_SINGLES_W / 2 - 0.6
+              );
+              const serveStartZ = THREE.MathUtils.clamp(
+                playerState.z - 0.45,
+                TENNIS_CENTER.z + 2.5,
+                TENNIS_CENTER.z + TENNIS_HALF_L + 0.5
+              );
+              const targetServeX = computeTargetAimX();
+              const isPowerServe = shotMode === 'power';
+              const isSliceServe = shotMode === 'tactical';
+              const targetServeZ = isSliceServe ? TENNIS_CENTER.z - 5.2 : TENNIS_CENTER.z - 6.8;
+              const vzServe = isPowerServe ? -16.8 : isSliceServe ? -12.6 : -14.4;
+              const flightT = Math.max(0.55, Math.abs((targetServeZ - serveStartZ) / vzServe));
+
+              pickleBallState.x = serveStartX;
+              pickleBallState.y = isPowerServe ? 2.25 : 2.05;
+              pickleBallState.z = serveStartZ;
+              pickleBallState.vx = THREE.MathUtils.clamp((targetServeX - serveStartX) / flightT, -8.8, 8.8);
+              pickleBallState.vz = vzServe;
+              pickleBallState.vy = isPowerServe ? 3.55 : isSliceServe ? 4.4 : 4.05;
+              pickleBallState.spin = isSliceServe ? -0.8 : isPowerServe ? 0.65 : 1.0;
+              pickleBallState.shotType = isPowerServe ? 'power' : 'serve';
+              pickleBallState.bouncesOnSide = 0;
+              pickleBallState.lastHitter = 'player';
+              pickleBallState.lastShotPerfect = isPowerServe;
+              pickleBallState.rallyCount = 1;
+              setTennisRally(1);
+
+              soundEngine.playTennisHit(true);
+              triggerTennisHitBurst(serveStartX, pickleBallState.y, serveStartZ, isPowerServe);
+              showTennisAimMarker(targetServeX, targetServeZ, isPowerServe ? 0xfacc15 : 0x34d399);
+              setTennisLastCall(isPowerServe ? 'ACE SERVE! ⚡' : isSliceServe ? 'SLICE SERVE!' : 'SERVE IN!');
+              tennisCallClearTimer = 1.4;
+              return;
+            }
+
+            // 2. If waiting for Coach serve, clicking skips the pause so Coach serves immediately!
             if (pickleBallState.serveTimer > 0) {
               pickleBallState.serveTimer = 0;
-              pickleBallState.x = TENNIS_CENTER.x + (Math.random() - 0.5) * 2.2;
-              pickleBallState.y = 1.5;
-              pickleBallState.z = TENNIS_CENTER.z - 8.8;
-              const serveTargetX = THREE.MathUtils.clamp(playerState.x + (Math.random() - 0.5) * 2.2, TENNIS_CENTER.x - 4.4, TENNIS_CENTER.x + 4.4);
-              pickleBallState.vz = 10.8;
-              pickleBallState.vx = THREE.MathUtils.clamp((serveTargetX - pickleBallState.x) * 0.55, -4.4, 4.4);
-              pickleBallState.vy = 4.65;
+              pickleBallState.x = pickleOpponentRig.root.position.x + 0.28;
+              pickleBallState.y = 1.95;
+              pickleBallState.z = TENNIS_CENTER.z - 9.2;
+              const serveTargetX = THREE.MathUtils.clamp(
+                playerState.x + (Math.random() - 0.5) * 2.6,
+                TENNIS_CENTER.x - 4.3,
+                TENNIS_CENTER.x + 4.3
+              );
+              pickleBallState.vz = 11.4;
+              pickleBallState.vx = THREE.MathUtils.clamp((serveTargetX - pickleBallState.x) * 0.58, -4.8, 4.8);
+              pickleBallState.vy = 4.5;
+              pickleBallState.spin = 0.5;
+              pickleBallState.shotType = 'serve';
               pickleBallState.bouncesOnSide = 0;
               pickleBallState.lastHitter = 'coach';
               pickleBallState.lastShotPerfect = false;
               coachSwingTimer = 0.44;
               soundEngine.playTennisHit(false);
-              setTennisLastCall('SERVE IN!');
-              tennisCallClearTimer = 1.3;
+              setTennisLastCall('COACH SERVE!');
+              tennisCallClearTimer = 1.25;
               return;
             }
 
+            // 3. ACTIVE RALLY HIT EXECUTION (Forehand / Backhand / Power Smash / Net Volley / Slice Drop / High Lob)
             const distTennis = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
             const ballComingOrNear =
               distTennis < 7.8 &&
-              pickleBallState.y < 3.9 &&
-              (pickleBallState.lastHitter !== 'player' || distTennis < 3.6);
+              pickleBallState.y < 4.4 &&
+              (pickleBallState.lastHitter !== 'player' || distTennis < 3.4);
 
             if (ballComingOrNear) {
-              // Subtle athletic lunge step toward the ball if reaching slightly
-              if (distTennis > 1.8 && distTennis < 7.8) {
-                const lungeStep = Math.min(1.05, (distTennis - 1.4) * 0.32);
+              pickleBallState.swingBufferTimer = 0;
+
+              // Athletic split-step lunge toward the ball
+              if (distTennis > 1.75 && distTennis < 7.8) {
+                const lungeStep = Math.min(1.15, (distTennis - 1.3) * 0.34);
                 const dirX = (pickleBallState.x - playerState.x) / Math.max(0.01, distTennis);
                 const dirZ = (pickleBallState.z - playerState.z) / Math.max(0.01, distTennis);
                 playerState.x = THREE.MathUtils.clamp(
@@ -16909,99 +17097,149 @@ export function EraVerse() {
                 );
                 playerState.z = THREE.MathUtils.clamp(
                   playerState.z + dirZ * lungeStep,
-                  TENNIS_CENTER.z + 1.0,
+                  TENNIS_CENTER.z + 1.1,
                   TENNIS_CENTER.z + TENNIS_PLANE_L / 2 - 1.0
                 );
               }
 
-              const isPerfect = distTennis < 3.5 && pickleBallState.y >= 0.32 && pickleBallState.y <= 2.25;
-              soundEngine.playTennisHit(true);
-              triggerTennisHitBurst(pickleBallState.x, pickleBallState.y, pickleBallState.z, isPerfect);
+              const isVolley = pickleBallState.bouncesOnSide === 0 && pickleBallState.z < TENNIS_CENTER.z + 6.4;
+              const isOverheadSmash =
+                (shotMode === 'power' || isVolley) &&
+                pickleBallState.y >= 1.55 &&
+                pickleBallState.z < TENNIS_CENTER.z + 7.5;
+              const isPerfect = distTennis < 3.7 && pickleBallState.y >= 0.28 && pickleBallState.y <= 2.6;
 
-              const aimSteer =
-                (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
-                (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
-
-              // Use clicked court X if player clicked across the net, otherwise A/D steer or smart open-court cross-court aim!
-              let targetAimX: number;
-              if (typeof aimWorldX === 'number' && Number.isFinite(aimWorldX)) {
-                targetAimX = THREE.MathUtils.clamp(
-                  aimWorldX,
-                  TENNIS_CENTER.x - TENNIS_SINGLES_W / 2 + 0.45,
-                  TENNIS_CENTER.x + TENNIS_SINGLES_W / 2 - 0.45
-                );
-              } else if (aimSteer !== 0) {
-                targetAimX = TENNIS_CENTER.x + aimSteer * 4.5;
-              } else {
-                // Aim cleanly away from Coach Leo's current X for exciting cross-court angles
-                const coachSide = pickleOpponentRig.root.position.x - TENNIS_CENTER.x;
-                targetAimX =
-                  TENNIS_CENTER.x +
-                  (Math.abs(coachSide) > 0.8 ? -Math.sign(coachSide) * (3.2 + Math.random() * 1.4) : (Math.random() - 0.5) * 6.8);
-              }
-
-              const isDropShot =
+              const targetAimX = computeTargetAimX();
+              const clickedNearNet =
                 typeof aimWorldZ === 'number' &&
                 Number.isFinite(aimWorldZ) &&
-                aimWorldZ < TENNIS_CENTER.z - 0.6 &&
-                aimWorldZ > TENNIS_CENTER.z - 5.2;
+                aimWorldZ < TENNIS_CENTER.z - 0.5 &&
+                aimWorldZ > TENNIS_CENTER.z - 5.4;
+              const coachCloseToNet = pickleOpponentRig.root.position.z > TENNIS_CENTER.z - 6.2;
+              const isHighLob = shotMode === 'tactical' && (coachCloseToNet || playerState.z > TENNIS_CENTER.z + 9.4);
+              const isDropShot = !isHighLob && (shotMode === 'tactical' || clickedNearNet);
+              const isPowerDrive = !isDropShot && !isHighLob && shotMode === 'power';
 
-              const targetZ = isDropShot ? TENNIS_CENTER.z - 4.4 : TENNIS_CENTER.z - 9.1;
-              const vzReturn = isDropShot
-                ? -9.4
-                : isPerfect
-                ? -14.8 - Math.random() * 1.1
-                : -12.4 - Math.random() * 1.2;
-              const flightTime = Math.max(0.72, Math.abs((targetZ - pickleBallState.z) / vzReturn));
+              let targetZ = TENNIS_CENTER.z - 9.4;
+              let vzReturn = -13.2;
+              let vyReturn = 4.9;
+              let spinVal = 0.85; // natural topspin
+              let shotKind: 'normal' | 'power' | 'drop' | 'lob' | 'volley' = 'normal';
+              let shotLabel = playerTennisSwingSide === -1 ? 'BACKHAND!' : 'FOREHAND!';
+              let markerColor = 0x34d399;
+
+              if (isOverheadSmash) {
+                targetZ = TENNIS_CENTER.z - 8.2;
+                vzReturn = -17.6;
+                vyReturn = 2.6;
+                spinVal = 0.9;
+                shotKind = 'power';
+                shotLabel = 'SMASH! 💥';
+                markerColor = 0xfacc15;
+              } else if (isHighLob) {
+                targetZ = TENNIS_CENTER.z - 10.6;
+                vzReturn = -8.6;
+                vyReturn = 9.4;
+                spinVal = 0.35;
+                shotKind = 'lob';
+                shotLabel = 'HIGH LOB! 🌈';
+                markerColor = 0x38bdf8;
+              } else if (isDropShot) {
+                targetZ = TENNIS_CENTER.z - 3.9;
+                vzReturn = -8.6;
+                vyReturn = 5.4;
+                spinVal = -1.0; // backspin checks up short after bounce!
+                shotKind = 'drop';
+                shotLabel = 'DROP SHOT! 🪶';
+                markerColor = 0x22d3ee;
+              } else if (isVolley) {
+                targetZ = TENNIS_CENTER.z - 7.8;
+                vzReturn = isPowerDrive ? -16.4 : -14.6;
+                vyReturn = 3.2;
+                spinVal = 0.25;
+                shotKind = 'volley';
+                shotLabel = isPowerDrive ? 'POWER VOLLEY! ⚡' : 'VOLLEY! ⚡';
+                markerColor = 0xfacc15;
+              } else if (isPowerDrive) {
+                targetZ = TENNIS_CENTER.z - 10.0;
+                vzReturn = isPerfect ? -16.6 : -15.0;
+                vyReturn = pickleBallState.y < 1.0 ? 4.8 : 4.05;
+                spinVal = 1.25; // heavy topspin dips cleanly inside baseline!
+                shotKind = 'power';
+                shotLabel = isPerfect ? 'POWER ACE! ⚡' : 'POWER DRIVE! 🔥';
+                markerColor = 0xf59e0b;
+              } else {
+                targetZ = TENNIS_CENTER.z - 9.2;
+                vzReturn = isPerfect ? -14.8 - Math.random() * 0.9 : -12.8 - Math.random() * 1.0;
+                vyReturn = isPerfect
+                  ? pickleBallState.y < 1.0
+                    ? 5.05
+                    : 4.3
+                  : pickleBallState.y < 1.1
+                  ? 5.35
+                  : 4.75;
+                spinVal = isPerfect ? 1.1 : 0.75;
+                shotKind = 'normal';
+                shotLabel = isPerfect
+                  ? 'PERFECT! ⚡'
+                  : playerTennisSwingSide === -1
+                  ? 'BACKHAND!'
+                  : 'FOREHAND!';
+                markerColor = isPerfect ? 0xfacc15 : 0x34d399;
+              }
+
+              const flightTime = Math.max(0.56, Math.abs((targetZ - pickleBallState.z) / vzReturn));
               const dxToTarget = targetAimX - pickleBallState.x;
 
-              pickleBallState.vx = THREE.MathUtils.clamp(dxToTarget / flightTime, -8.2, 8.2);
+              pickleBallState.vx = THREE.MathUtils.clamp(dxToTarget / flightTime, -9.2, 9.2);
               pickleBallState.vz = vzReturn;
-              pickleBallState.vy = isDropShot ? 5.6 : isPerfect ? (pickleBallState.y < 1.0 ? 5.0 : 4.2) : (pickleBallState.y < 1.1 ? 5.3 : 4.7);
+              pickleBallState.vy = vyReturn;
+              pickleBallState.spin = spinVal;
+              pickleBallState.shotType = shotKind;
               pickleBallState.bouncesOnSide = 0;
               pickleBallState.lastHitter = 'player';
-              pickleBallState.lastShotPerfect = isPerfect;
+              pickleBallState.lastShotPerfect = isPerfect || isOverheadSmash || isVolley || isPowerDrive;
               pickleBallState.rallyCount += 1;
 
+              soundEngine.playTennisHit(true);
+              triggerTennisHitBurst(
+                pickleBallState.x,
+                pickleBallState.y,
+                pickleBallState.z,
+                pickleBallState.lastShotPerfect
+              );
+              showTennisAimMarker(targetAimX, targetZ, markerColor);
+
               setTennisRally(pickleBallState.rallyCount);
-              setPickleballScore((s) => s + 1);
-              const gainedXp = isPerfect ? 35 : 25;
+              const gainedXp = pickleBallState.lastShotPerfect ? 30 : 20;
               setXp((x) => x + gainedXp);
-
-              const shotLabel = isDropShot
-                ? 'DROP SHOT!'
-                : isPerfect
-                ? 'PERFECT! ⚡'
-                : playerTennisSwingSide === -1
-                ? 'BACKHAND!'
-                : 'FOREHAND!';
               setTennisLastCall(shotLabel);
-              tennisCallClearTimer = 1.5;
+              tennisCallClearTimer = 1.45;
 
-              // Real EraDollar reward on every 3-hit rally streak!
+              // Rally Streak EraDollar Bonus every 3 consecutive returns!
               if (pickleBallState.rallyCount > 0 && pickleBallState.rallyCount % 3 === 0) {
-                awardPlayerCurrencyRef.current(3, 0, gainedXp, {
+                awardPlayerCurrencyRef.current(2, 0, gainedXp, {
                   source: 'Era Tennis Court',
                   reason: `Tennis Rally x${pickleBallState.rallyCount} streak`
                 });
                 showToast(
-                  `Tennis Rally x${pickleBallState.rallyCount}! +$3 Era Dollars 🎾`,
-                  isPerfect ? 'Perfect timing streak bonus!' : 'Awesome rally consistency!',
+                  `Tennis Rally x${pickleBallState.rallyCount}! +$2 Era Dollars 🎾`,
+                  'Mix wide drives, [Q] drop shots & [F] power smashes to beat Coach Leo!',
                   '#10B981'
                 );
-              } else if (isPerfect) {
-                showToast(
-                  `PERFECT ${playerTennisSwingSide === -1 ? 'Backhand' : 'Forehand'}! ⚡ +${gainedXp} XP`,
-                  isDropShot ? 'Sly drop shot right over the net!' : 'Blazing topspin shot toward your click!',
-                  '#F59E0B'
-                );
               }
-              tennisScoreCooldown = 0.85;
-            } else {
-              // Crisp air swing feedback
+              tennisScoreCooldown = 0.75;
+            } else if (pickleBallState.vz > 0 && pickleBallState.z > TENNIS_CENTER.z - 5.0) {
+              // Forgiving 0.22s swing buffer: if player swings slightly early as ball approaches, auto-connect on arrival!
+              pickleBallState.swingBufferTimer = 0.22;
+              pickleBallState.swingBufferMode = shotMode;
+              pickleBallState.swingBufferAimX = aimWorldX;
+              pickleBallState.swingBufferAimZ = aimWorldZ;
               soundEngine.playTennisHit(false);
-              setTennisLastCall('WAIT FOR BALL');
-              tennisCallClearTimer = 0.85;
+            } else {
+              soundEngine.playTennisHit(false);
+              setTennisLastCall('TIMING!');
+              tennisCallClearTimer = 0.75;
             }
           } else {
             // Lofted Chip / Lob Pass on the Football Pitch (beats a rushing goalkeeper!)
@@ -17836,16 +18074,29 @@ export function EraVerse() {
           if (!e.repeat) {
             gameActionsRef.current?.startKickCharge();
           }
+        } else if (lastDetectedSportsZone === 'tennis') {
+          if (!e.repeat) {
+            gameActionsRef.current?.triggerHit(undefined, undefined, 'power');
+          }
         } else {
           gameActionsRef.current?.triggerKick();
         }
       } else if (code === 'KeyG') {
         e.preventDefault();
-        gameActionsRef.current?.triggerHit();
+        gameActionsRef.current?.triggerHit(undefined, undefined, 'normal');
       } else if (code === 'KeyQ') {
         if (lastDetectedSportsZone === 'football' && !e.repeat) {
           e.preventDefault();
           gameActionsRef.current?.triggerFootballPass();
+        } else if (lastDetectedSportsZone === 'tennis' && !e.repeat) {
+          e.preventDefault();
+          gameActionsRef.current?.triggerHit(undefined, undefined, 'tactical');
+        }
+      } else if (code === 'KeyR') {
+        if (lastDetectedSportsZone === 'football' && !e.repeat && !showFootballQuizModalRef.current) {
+          e.preventDefault();
+          soundEngine.playUiClick();
+          setShowFootballQuizModal(true);
         }
       } else if (code === 'Digit1') {
         e.preventDefault();
@@ -18065,11 +18316,11 @@ export function EraVerse() {
               }
             }
           }
-          // Check if standing at the South Beach, East Beach, or any Fishing Island
+          // Strictly require standing on the South Beach sand, East Beach sand, or a Fishing Island
+          const onSouthBeachSand = playerState.z >= 90 && playerState.x >= -185 && playerState.x <= 155;
+          const onEastBeachSand = playerState.x >= 100 && playerState.z >= -95 && playerState.z <= 136;
           const atBeachFishingZone =
-            boatSim.currentZone !== 'beach' ||
-            playerState.z > 94 ||
-            (playerState.x > 100 && playerState.z > -90 && playerState.z < 135);
+            boatSim.currentZone !== 'beach' || onSouthBeachSand || onEastBeachSand;
           if (atBeachFishingZone && boatSim.phase === 'idle') {
             if (fishingSimState.phase === 'bite_ready' || fishingSimState.phase === 'bobbing') {
               gameActionsRef.current?.reelInFish();
@@ -18180,18 +18431,20 @@ export function EraVerse() {
         mouseVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouseVec, camera);
 
-        // Instant Click-to-Hit & Directional Aiming when playing on Era Tennis Court!
-        if (!activeInteriorBuilding && e.button === 0) {
+        // Instant Click-to-Hit & Directional Aiming when playing on Open Era Tennis Court!
+        if (!activeInteriorBuilding && (e.button === 0 || e.button === 2)) {
           const onActiveTennisCourt =
             lastDetectedSportsZone === 'tennis' ||
-            (Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 1.5 &&
+            (lastDetectedSportsZone !== 'football' &&
+              Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 1.5 &&
               Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 1.5);
           if (onActiveTennisCourt) {
+            const clickMode: 'normal' | 'power' = e.button === 2 || e.shiftKey ? 'power' : 'normal';
             const hitCourtPlane = raycaster.ray.intersectPlane(_tennisGroundPlane, _tennisClickWorldPos);
             if (hitCourtPlane) {
-              gameActionsRef.current?.triggerHit(_tennisClickWorldPos.x, _tennisClickWorldPos.z);
+              gameActionsRef.current?.triggerHit(_tennisClickWorldPos.x, _tennisClickWorldPos.z, clickMode);
             } else {
-              gameActionsRef.current?.triggerHit();
+              gameActionsRef.current?.triggerHit(undefined, undefined, clickMode);
             }
             return;
           }
@@ -18399,12 +18652,9 @@ export function EraVerse() {
         showSeabirds: tier.showSeabirds,
         skyUpdateMod: tier.skyUpdateMod
       });
-      // Toggle distant stadium & tennis crowd visibility on ultra-fast mobile tier
+      // Toggle distant football stadium crowd visibility on ultra-fast mobile tier
       for (let i = 0; i < stadiumSpectators.length; i++) {
         stadiumSpectators[i].visible = tier.showSpectators;
-      }
-      for (let i = 0; i < tennisSpectators.length; i++) {
-        tennisSpectators[i].visible = tier.showSpectators;
       }
     };
     applyPerfTier(activeTier);
@@ -18918,10 +19168,37 @@ export function EraVerse() {
           : effectiveVehicle === 'skateboard'
           ? 1.45
           : 1.0;
-      const isSprintingNow = playerState.sprinting || mobileAutoSprint;
-      const baseSpeed = (playerState.isCrouching ? 5.6 : isSprintingNow ? 16.4 : 10.2) * vehicleBoost;
+      if (lowEnergyToastCooldown > 0) lowEnergyToastCooldown -= dt;
+      const onFootballPitchNow = lastDetectedSportsZone === 'football' && !activeInteriorBuilding;
+      const quizLockedNow = onFootballPitchNow && showFootballQuizModalRef.current;
+      const hasFootballRunEnergy = !onFootballPitchNow || footballRunEnergyRef.current > 0;
+      const isSprintingNow = (playerState.sprinting || mobileAutoSprint) && hasFootballRunEnergy;
+      let baseSpeed = (playerState.isCrouching ? 5.6 : isSprintingNow ? 16.4 : 10.2) * vehicleBoost;
+      if (onFootballPitchNow && !hasFootballRunEnergy) {
+        // Slow jog until the player answers an English question to unlock running
+        baseSpeed = Math.min(baseSpeed, 2.8);
+      }
 
-      if (isMoving && !playerState.isSitting) {
+      if (isMoving && !playerState.isSitting && !quizLockedNow) {
+        if (onFootballPitchNow) {
+          if (footballRunEnergyRef.current > 0) {
+            const drainRate = isSprintingNow ? 8.5 : 5.2;
+            const nextEnergy = Math.max(0, footballRunEnergyRef.current - drainRate * dt);
+            footballRunEnergyRef.current = nextEnergy;
+            const roundedEnergy = Math.ceil(nextEnergy / 5) * 5;
+            if (roundedEnergy !== lastHudRunEnergy) {
+              lastHudRunEnergy = roundedEnergy;
+              setFootballRunEnergy(roundedEnergy);
+            }
+          } else if (lowEnergyToastCooldown <= 0) {
+            lowEnergyToastCooldown = 5.0;
+            showToast(
+              'Answer a Question to Run! ⚡',
+              'Tap "Answer Q to Run" on the scoreboard or press [R] to sprint.',
+              '#F59E0B'
+            );
+          }
+        }
         const fwdX = -Math.sin(camState.yaw);
         const fwdZ = -Math.cos(camState.yaw);
         const rightX = Math.cos(camState.yaw);
@@ -19374,8 +19651,9 @@ export function EraVerse() {
       const nearPlayerTennisStance =
         !activeInteriorBuilding &&
         !isPoleEquipped &&
+        lastDetectedSportsZone !== 'football' &&
         (lastDetectedSportsZone === 'tennis' ||
-          (Math.abs(playerState.x - TENNIS_CENTER.x) < 12 &&
+          (Math.abs(playerState.x - TENNIS_CENTER.x) < 11.5 &&
             Math.abs(playerState.z - TENNIS_CENTER.z) < 16));
 
       const playerGlbState: GlbAnimState =
@@ -19542,13 +19820,14 @@ export function EraVerse() {
         playerFishingPole.group.rotation.set(polePitch, playerState.rotY, -0.05, 'YXZ');
       }
 
-      // Sync Player 3D Tennis Racket directly into GLB right hand bone when on/near Era Tennis Court
+      // Sync Player 3D Tennis Racket directly into GLB right hand bone when on/near Open Era Tennis Court
       const nearPlayerTennisZone =
         !activeInteriorBuilding &&
         !isPoleEquipped &&
+        lastDetectedSportsZone !== 'football' &&
         (lastDetectedSportsZone === 'tennis' ||
-          (Math.abs(playerState.x - TENNIS_CENTER.x) < 14 &&
-            Math.abs(playerState.z - TENNIS_CENTER.z) < 17));
+          (Math.abs(playerState.x - TENNIS_CENTER.x) < 12.2 &&
+            Math.abs(playerState.z - TENNIS_CENTER.z) < 16.5));
       playerTennisRacket.visible = nearPlayerTennisZone;
       if (activeInteriorBuilding) {
         coachRacket.visible = false;
@@ -20580,8 +20859,9 @@ export function EraVerse() {
           Math.abs(playerState.x - PITCH_CENTER.x) < PITCH_HALF_L + 5.5 &&
           Math.abs(playerState.z - PITCH_CENTER.z) < PITCH_HALF_W + 5.5;
         const inTennis =
-          Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 4.0 &&
-          Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 4.0;
+          !inFootball &&
+          Math.abs(playerState.x - TENNIS_CENTER.x) < TENNIS_PLANE_W / 2 + 3.2 &&
+          Math.abs(playerState.z - TENNIS_CENTER.z) < TENNIS_PLANE_L / 2 + 3.5;
         const nextZone: 'football' | 'tennis' | null = inFootball
           ? 'football'
           : inTennis
@@ -20590,11 +20870,40 @@ export function EraVerse() {
         if (nextZone !== lastDetectedSportsZone) {
           lastDetectedSportsZone = nextZone;
           setInSportsZone(nextZone ?? 'none');
-          if (nextZone !== 'football' && shotChargeActive) {
-            shotChargeActive = false;
-            shotChargeValue = 0;
-            lastHudShotPower = 0;
-            setFootballShotPower(0);
+          if (nextZone === 'football') {
+            const wasAssigned = footballTeamAssignedRef.current;
+            const team = ensureAssignedFootballTeam();
+            if (!wasAssigned) {
+              showToast(
+                team === 'messi' ? 'Assigned to TEAM MESSI! 🇦🇷' : 'Assigned to TEAM RONALDO! ⚡',
+                'Answer a question [R] to run fast! Score a goal = $5 Era Dollars!',
+                team === 'messi' ? '#38BDF8' : '#F59E0B'
+              );
+            }
+          } else if (nextZone === 'tennis') {
+            if (!pickleBallState.waitingForPlayerServe && pickleBallState.rallyCount === 0) {
+              pickleBallState.waitingForPlayerServe = true;
+              pickleBallState.playerServeAutoTimer = 4.5;
+              pickleBallState.serveTimer = 0;
+              setTennisWaitingServe(true);
+            }
+            if (shotChargeActive) {
+              shotChargeActive = false;
+              shotChargeValue = 0;
+              lastHudShotPower = 0;
+              setFootballShotPower(0);
+            }
+          } else {
+            if (pickleBallState.waitingForPlayerServe) {
+              pickleBallState.waitingForPlayerServe = false;
+              setTennisWaitingServe(false);
+            }
+            if (shotChargeActive) {
+              shotChargeActive = false;
+              shotChargeValue = 0;
+              lastHudShotPower = 0;
+              setFootballShotPower(0);
+            }
           }
         }
 
@@ -20738,6 +21047,7 @@ export function EraVerse() {
 
           const hasBall = soccerBallState.possessor === star.id;
           const isMessi = star.id === 'messi';
+          const isTeammateOfPlayer = star.id === footballTeamRef.current;
           const playerOnPitch = lastDetectedSportsZone === 'football';
           const distBall = Math.hypot(star.x - soccerBallState.x, star.z - soccerBallState.z);
           const distOpp = Math.hypot(star.x - opponent.x, star.z - opponent.z);
@@ -20750,32 +21060,28 @@ export function EraVerse() {
           let lookAtZ = soccerBallState.z;
 
           if (star.celebrateTimer > 0) {
-            // Goal celebration animation!
             maxSpeed = 0;
             star.vx = 0;
             star.vz = 0;
             star.setAnimState('celebrate');
           } else if (star.staggerTimer > 0) {
-            // Briefly staggered after a clean tackle
             maxSpeed = 0;
             star.vx *= Math.pow(0.05, dt);
             star.vz *= Math.pow(0.05, dt);
             star.setAnimState('stagger');
           } else if (soccerBallState.pendingKickoffReset) {
-            // Jog calmly back toward kickoff spot
             desiredX = star.homeX;
             desiredZ = star.homeZ;
             maxSpeed = 4.6;
           } else if (hasBall) {
-            // --- STAR HAS POSSESSION: DRIBBLE, PASS OR SHOOT! ---
             const targetGoalX = isMessi ? maxPitchX : minPitchX;
             const attackDir = isMessi ? 1 : -1;
             const inShootingRange = isMessi
               ? star.x > PITCH_CENTER.x + 6.5
               : star.x < PITCH_CENTER.x - 5.2;
 
-            // Messi responds IMMEDIATELY when player calls for a pass [Q]
-            if (isMessi && star.passRequestTimer > 0 && playerOnPitch && star.kickCooldown <= 0) {
+            // Teammate responds immediately when player calls for a pass [Q]
+            if (isTeammateOfPlayer && star.passRequestTimer > 0 && playerOnPitch && star.kickCooldown <= 0) {
               const leadX = THREE.MathUtils.clamp(
                 playerState.x + Math.sin(playerState.rotY) * 2.8,
                 minPitchX + 2.0,
@@ -20792,7 +21098,7 @@ export function EraVerse() {
               const spd = THREE.MathUtils.clamp(d * 1.35 + 5.5, 13.5, 22.0);
               soccerBallState.possessor = 'none';
               soccerBallState.dribbleCooldown = 0.28;
-              soccerBallState.lastTouchBy = 'messi';
+              soccerBallState.lastTouchBy = star.id;
               soccerBallState.vx = (dx / d) * spd;
               soccerBallState.vz = (dz / d) * spd;
               soccerBallState.vy = 1.6;
@@ -20804,17 +21110,17 @@ export function EraVerse() {
               star.setAnimState('kick', true);
               if (distPlayer < 30) soundEngine.playBallKick();
             } else if (
-              isMessi &&
+              isTeammateOfPlayer &&
               playerOnPitch &&
               star.decisionTimer <= 0 &&
               star.kickCooldown <= 0 &&
-              playerState.x > star.x + 2.5 &&
+              (playerState.x - star.x) * attackDir > 2.5 &&
               distPlayer < 17.5 &&
               !inShootingRange &&
               Math.random() < 0.6
             ) {
-              // Messi spots player making a forward run & threads a slick through-ball!
-              const leadX = THREE.MathUtils.clamp(playerState.x + 3.2, minPitchX + 2.0, maxPitchX - 2.0);
+              // Teammate spots player making a forward run & threads a through-ball
+              const leadX = THREE.MathUtils.clamp(playerState.x + attackDir * 3.2, minPitchX + 2.0, maxPitchX - 2.0);
               const leadZ = THREE.MathUtils.clamp(playerState.z, minPitchZ + 1.5, maxPitchZ - 1.5);
               const dx = leadX - soccerBallState.x;
               const dz = leadZ - soccerBallState.z;
@@ -20822,7 +21128,7 @@ export function EraVerse() {
               const spd = THREE.MathUtils.clamp(d * 1.3 + 5.2, 13.0, 21.0);
               soccerBallState.possessor = 'none';
               soccerBallState.dribbleCooldown = 0.3;
-              soccerBallState.lastTouchBy = 'messi';
+              soccerBallState.lastTouchBy = star.id;
               soccerBallState.vx = (dx / d) * spd;
               soccerBallState.vz = (dz / d) * spd;
               soccerBallState.vy = 1.8;
@@ -20834,10 +21140,13 @@ export function EraVerse() {
               star.setAnimState('kick', true);
               if (distPlayer < 30) soundEngine.playBallKick();
               if (playerOnPitch) {
-                showToast('Messi Through-Ball! 🇦🇷⚽', 'Messi spotted your run — smash it top corner!', '#38BDF8');
+                showToast(
+                  isMessi ? 'Messi Through-Ball! 🇦🇷⚽' : 'Ronaldo Through-Ball! ⚡⚽',
+                  'Smash it into the corner for $5!',
+                  isMessi ? '#38BDF8' : '#F59E0B'
+                );
               }
             } else if (inShootingRange && star.kickCooldown <= 0 && star.decisionTimer <= 0) {
-              // Signature Shot! Messi curls finesse into open East corner; Ronaldo rockets dipping strike West!
               const keeperZ = isMessi ? footballKeeperRig.root.position.z : allyKeeperRig.root.position.z;
               const cornerOffset = keeperZ > PITCH_CENTER.z ? -2.35 : 2.35;
               const aimZ = PITCH_CENTER.z + cornerOffset + (Math.random() - 0.5) * 0.7;
@@ -20864,8 +21173,7 @@ export function EraVerse() {
               star.setAnimState('kick', true);
               if (distPlayer < 36) soundEngine.playBallKick();
             } else {
-              // Dribble dynamically toward goal with agile weave around blockers!
-              const blockerDist = isMessi ? distOpp : Math.min(distOpp, distPlayer);
+              const blockerDist = isTeammateOfPlayer ? distOpp : Math.min(distOpp, distPlayer);
               const lateralWeave = blockerDist < 4.5 ? star.jukeDir * 4.8 : star.jukeDir * 1.4;
               desiredX = THREE.MathUtils.clamp(star.x + attackDir * 6.5, minPitchX + 2.4, maxPitchX - 2.4);
               desiredZ = THREE.MathUtils.clamp(
@@ -20878,13 +21186,12 @@ export function EraVerse() {
               lookAtZ = desiredZ;
             }
           } else if (soccerBallState.possessor === 'none') {
-            // Loose ball — chase it aggressively!
             const playerCloserAndOnPitch =
-              isMessi && playerOnPitch && distToBall < distBall - 1.6 && distToBall < 7.5;
+              isTeammateOfPlayer && playerOnPitch && distToBall < distBall - 1.6 && distToBall < 7.5;
             if (playerCloserAndOnPitch) {
-              // Messi yields to player and makes an overlapping attacking run
+              const attackDir = isMessi ? 1 : -1;
               const openSide = playerState.z > PITCH_CENTER.z ? -4.8 : 4.8;
-              desiredX = THREE.MathUtils.clamp(playerState.x + 7.5, minPitchX + 3.0, maxPitchX - 4.2);
+              desiredX = THREE.MathUtils.clamp(playerState.x + attackDir * 7.5, minPitchX + 3.0, maxPitchX - 4.2);
               desiredZ = THREE.MathUtils.clamp(PITCH_CENTER.z + openSide, minPitchZ + 2.2, maxPitchZ - 2.2);
               maxSpeed = 7.4;
             } else {
@@ -20903,20 +21210,18 @@ export function EraVerse() {
                 star.decisionTimer = 0.55 + Math.random() * 0.45;
               }
             }
-          } else if (isMessi && soccerBallState.possessor === 'player') {
-            // Messi makes intelligent overlapping attacking runs on the opposite wing for 1-2 passes!
+          } else if (isTeammateOfPlayer && soccerBallState.possessor === 'player') {
+            const attackDir = isMessi ? 1 : -1;
             const openWingZ = playerState.z >= PITCH_CENTER.z ? PITCH_CENTER.z - 5.2 : PITCH_CENTER.z + 5.2;
-            desiredX = THREE.MathUtils.clamp(playerState.x + 8.5, PITCH_CENTER.x - 4.0, maxPitchX - 4.0);
+            desiredX = THREE.MathUtils.clamp(playerState.x + attackDir * 8.5, minPitchX + 4.0, maxPitchX - 4.0);
             desiredZ = THREE.MathUtils.clamp(openWingZ, minPitchZ + 2.2, maxPitchZ - 2.2);
             maxSpeed = 7.8;
             lookAtX = soccerBallState.x;
             lookAtZ = soccerBallState.z;
           } else {
-            // Defending! Press the ball carrier & attempt a timed tackle when in range
             desiredX = THREE.MathUtils.clamp(soccerBallState.x, minPitchX + 1.8, maxPitchX - 1.8);
             desiredZ = THREE.MathUtils.clamp(soccerBallState.z, minPitchZ + 1.4, maxPitchZ - 1.4);
-            // Slightly restrain Ronaldo's sprint when chasing player so human dribbling feels responsive & fun
-            const chasingPlayer = !isMessi && soccerBallState.possessor === 'player';
+            const chasingPlayer = !isTeammateOfPlayer && soccerBallState.possessor === 'player';
             maxSpeed = chasingPlayer ? 6.65 : isMessi ? 7.6 : 7.8;
 
             const canChallenge =
@@ -20941,7 +21246,11 @@ export function EraVerse() {
                 }
                 if (distPlayer < 26) soundEngine.playBallKick();
                 if (chasingPlayer && playerOnPitch) {
-                  showToast('Ronaldo Tackled You! ⚡', 'Chase CR7 and tap [F] to win the ball back!', '#F59E0B');
+                  showToast(
+                    `${isMessi ? 'Messi' : 'Ronaldo'} Tackled You! ⚡`,
+                    'Chase them and tap [F] to win the ball back!',
+                    '#F59E0B'
+                  );
                 }
               }
             }
@@ -21277,7 +21586,7 @@ export function EraVerse() {
 
         if (withinGoalMouth && !soccerBallState.pendingKickoffReset && keeperGoalCooldown <= 0) {
           if (soccerBallState.x > maxPitchX + 0.12) {
-            // PLAYER OR MESSI GOAT SCORED IN EAST GOAL!
+            // TEAM MESSI SCORED IN EAST GOAL! (Never auto-reset match score)
             keeperGoalCooldown = 2.0;
             soccerBallState.pendingKickoffReset = true;
             soccerBallState.kickoffResetTimer = 1.85;
@@ -21285,39 +21594,38 @@ export function EraVerse() {
             soccerBallState.vx *= 0.22;
             soccerBallState.vz *= 0.35;
             soundEngine.playGoalCheer();
-            playerGoalStreak += 1;
             setFootballGoals((g) => g + 1);
-            setFootballStreak(playerGoalStreak);
             footballStars.messi.celebrateTimer = 1.75;
             footballStars.messi.setAnimState('celebrate', true);
             if (footballGoalNets[1]) {
               footballGoalNets[1].userData.rippleIntensity = 1.0;
             }
             triggerGoalConfettiBurst(maxPitchX + 0.8, soccerBallState.z);
-            const scoredByMessi = soccerBallState.lastTouchBy === 'messi';
-            const bonusCash = playerGoalStreak >= 2 ? 5 : 0;
-            awardPlayerCurrencyRef.current(10 + bonusCash, 0, 50, {
-              source: 'Beachside Football',
-              reason:
-                playerGoalStreak >= 2
-                  ? `Goal scored (${playerGoalStreak}x streak bonus)`
-                  : scoredByMessi
-                  ? 'Team goal with Messi GOAT'
-                  : 'Goal scored at Beachside Pitch'
-            });
-            showToast(
-              scoredByMessi
-                ? `GOOOOAL! MESSI GOAT! 🇦🇷 +$${10 + bonusCash}`
-                : playerGoalStreak >= 2
-                ? `GOOOOAL! ${playerGoalStreak}x Streak! +$${10 + bonusCash}`
-                : 'GOOOOAL! +$10 Era Dollars',
-              scoredByMessi
-                ? 'Magic curling finish by #10 Messi GOAT!'
-                : 'Clinical finish past Keeper Max at the Football Arena!',
-              '#16A34A'
-            );
+            const playerKickedGoal = soccerBallState.lastTouchBy === 'player' && footballTeamRef.current === 'messi';
+            if (footballTeamRef.current === 'messi') {
+              playerGoalStreak += 1;
+              setFootballStreak(playerGoalStreak);
+            } else {
+              playerGoalStreak = 0;
+              setFootballStreak(0);
+            }
+            if (playerKickedGoal) {
+              awardPlayerCurrencyRef.current(5, 0, 25, {
+                source: 'Beachside Football',
+                reason: 'Goal scored for Team Messi'
+              });
+              showToast('GOOOOAL! +$5 Era Dollars 🇦🇷⚽', 'Clinical finish for Team Messi!', '#16A34A');
+            } else {
+              showToast(
+                'TEAM MESSI SCORED! 🇦🇷⚽',
+                footballTeamRef.current === 'messi'
+                  ? 'Messi buried it! Kick the next goal yourself for $5!'
+                  : 'Team Messi struck! Answer [R] to run and strike back!',
+                '#38BDF8'
+              );
+            }
           } else if (soccerBallState.x < minPitchX - 0.12) {
-            // RONALDO SCORED IN WEST GOAL!
+            // TEAM RONALDO SCORED IN WEST GOAL! (Never auto-reset match score)
             keeperGoalCooldown = 2.0;
             soccerBallState.pendingKickoffReset = true;
             soccerBallState.kickoffResetTimer = 1.85;
@@ -21325,8 +21633,6 @@ export function EraVerse() {
             soccerBallState.vx *= 0.22;
             soccerBallState.vz *= 0.35;
             soundEngine.playGoalCheer();
-            playerGoalStreak = 0;
-            setFootballStreak(0);
             setAiFootballGoals((g) => g + 1);
             footballStars.ronaldo.celebrateTimer = 1.75;
             footballStars.ronaldo.setAnimState('celebrate', true);
@@ -21334,7 +21640,29 @@ export function EraVerse() {
               footballGoalNets[0].userData.rippleIntensity = 1.0;
             }
             triggerGoalConfettiBurst(minPitchX - 0.8, soccerBallState.z);
-            showToast('SIUUU! RONALDO SCORED! ⚡⚽', 'CR7 buried it! Team up with Messi [Q] to strike back!', '#EF4444');
+            const playerKickedGoal = soccerBallState.lastTouchBy === 'player' && footballTeamRef.current === 'ronaldo';
+            if (footballTeamRef.current === 'ronaldo') {
+              playerGoalStreak += 1;
+              setFootballStreak(playerGoalStreak);
+            } else {
+              playerGoalStreak = 0;
+              setFootballStreak(0);
+            }
+            if (playerKickedGoal) {
+              awardPlayerCurrencyRef.current(5, 0, 25, {
+                source: 'Beachside Football',
+                reason: 'Goal scored for Team Ronaldo'
+              });
+              showToast('SIUUU! GOOOOAL! +$5 Era Dollars ⚡⚽', 'Clinical finish for Team Ronaldo!', '#16A34A');
+            } else {
+              showToast(
+                'TEAM RONALDO SCORED! ⚡⚽',
+                footballTeamRef.current === 'ronaldo'
+                  ? 'Ronaldo buried it! Kick the next goal yourself for $5!'
+                  : 'CR7 struck! Answer [R] to run and strike back!',
+                '#EF4444'
+              );
+            }
           }
         } else if (soccerBallState.pendingKickoffReset) {
           // Keep ball nestled inside the back net during the goal celebration
@@ -21504,27 +21832,90 @@ export function EraVerse() {
           if (tennisHitBurstTimer <= 0) tennisHitBurstRing.visible = false;
         }
 
+        // Animate grass bounce ripple & opponent aim marker
+        if (tennisRippleTimer > 0) {
+          tennisRippleTimer = Math.max(0, tennisRippleTimer - dt);
+          const rp = 1 - tennisRippleTimer / 0.36;
+          tennisBounceRipple.scale.setScalar(0.5 + rp * 2.4);
+          tennisRippleMat.opacity = Math.max(0, (1 - rp) * 0.82);
+          if (tennisRippleTimer <= 0) tennisBounceRipple.visible = false;
+        }
+        if (tennisAimMarkerTimer > 0) {
+          tennisAimMarkerTimer = Math.max(0, tennisAimMarkerTimer - dt);
+          const ap = 1 - tennisAimMarkerTimer / 0.55;
+          tennisAimMarker.scale.setScalar(1.05 - ap * 0.28);
+          tennisAimMarkerMat.opacity = Math.max(0, (1 - ap) * 0.85);
+          if (tennisAimMarkerTimer <= 0) tennisAimMarker.visible = false;
+        }
+
         const nearTennisCourt =
           Math.abs(playerState.x - TENNIS_CENTER.x) < 80 &&
           Math.abs(playerState.z - TENNIS_CENTER.z) < 80;
         const playerOnSouthCourtNow =
-          Math.abs(playerState.x - TENNIS_CENTER.x) < 8.6 &&
+          lastDetectedSportsZone !== 'football' &&
+          Math.abs(playerState.x - TENNIS_CENTER.x) < 9.2 &&
           playerState.z > TENNIS_CENTER.z - 0.6 &&
-          playerState.z < TENNIS_CENTER.z + 14.2;
+          playerState.z < TENNIS_CENTER.z + 15.2;
 
-        const maxCourtX = TENNIS_DOUBLES_W / 2 - 0.4;
-        if (pickleBallState.serveTimer > 0) {
+        const maxCourtX = TENNIS_DOUBLES_W / 2 - 0.35;
+
+        // Execute buffered early swing automatically as soon as ball enters reach!
+        if (pickleBallState.swingBufferTimer > 0) {
+          pickleBallState.swingBufferTimer = Math.max(0, pickleBallState.swingBufferTimer - dt);
+          if (
+            playerOnSouthCourtNow &&
+            pickleBallState.lastHitter !== 'player' &&
+            pickleBallState.serveTimer <= 0 &&
+            !pickleBallState.waitingForPlayerServe
+          ) {
+            const bufDist = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
+            if (bufDist < 6.4 && pickleBallState.y < 3.6 && pickleBallState.z > TENNIS_CENTER.z - 0.4) {
+              const bMode = pickleBallState.swingBufferMode;
+              const bAimX = pickleBallState.swingBufferAimX;
+              const bAimZ = pickleBallState.swingBufferAimZ;
+              pickleBallState.swingBufferTimer = 0;
+              gameActionsRef.current?.triggerHit(bAimX, bAimZ, bMode);
+            }
+          }
+        }
+
+        if (pickleBallState.waitingForPlayerServe && playerOnSouthCourtNow) {
+          // Ball hovers right beside player's hand ready for a Serve (click, [G], or [F])
+          const holdX = THREE.MathUtils.clamp(
+            playerState.x + 0.36,
+            TENNIS_CENTER.x - TENNIS_SINGLES_W / 2 + 0.5,
+            TENNIS_CENTER.x + TENNIS_SINGLES_W / 2 - 0.5
+          );
+          const holdZ = THREE.MathUtils.clamp(
+            playerState.z - 0.42,
+            TENNIS_CENTER.z + 2.4,
+            TENNIS_CENTER.z + TENNIS_HALF_L + 0.5
+          );
+          pickleBallState.x = THREE.MathUtils.damp(pickleBallState.x, holdX, 14, dt);
+          pickleBallState.z = THREE.MathUtils.damp(pickleBallState.z, holdZ, 14, dt);
+          pickleBallState.y = 1.38 + Math.abs(Math.sin(elapsed * 4.2)) * 0.42;
+          pickleBallState.playerServeAutoTimer = Math.max(0, pickleBallState.playerServeAutoTimer - dt);
+          if (pickleBallState.playerServeAutoTimer <= 0) {
+            // Keep match flowing if player waits without pressing serve: Coach serves cleanly!
+            pickleBallState.waitingForPlayerServe = false;
+            setTennisWaitingServe(false);
+            pickleBallState.serveTimer = 0.5;
+          }
+        } else if (pickleBallState.serveTimer > 0) {
           pickleBallState.serveTimer = Math.max(0, pickleBallState.serveTimer - dt);
           pickleBallState.x = THREE.MathUtils.damp(pickleBallState.x, pickleOpponentRig.root.position.x + 0.25, 10, dt);
-          pickleBallState.z = TENNIS_CENTER.z - 9.0;
-          pickleBallState.y = 1.45 + Math.sin(elapsed * 8) * 0.12;
+          pickleBallState.z = THREE.MathUtils.damp(pickleBallState.z, TENNIS_CENTER.z - 9.2, 10, dt);
+          pickleBallState.y = 1.48 + Math.sin(elapsed * 8) * 0.14;
           if (pickleBallState.serveTimer <= 0) {
-            pickleBallState.vz = 10.6;
+            const serveSpeed = 11.0 + Math.random() * 1.4;
+            pickleBallState.vz = serveSpeed;
             const serveAimX = playerOnSouthCourtNow
-              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 3.0, -4.4, 4.4)
+              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 3.8, -4.4, 4.4)
               : (Math.random() - 0.5) * 4.4;
-            pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + serveAimX - pickleBallState.x) * 0.58, -4.6, 4.6);
-            pickleBallState.vy = 4.65;
+            pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + serveAimX - pickleBallState.x) * 0.62, -4.8, 4.8);
+            pickleBallState.vy = 4.6;
+            pickleBallState.spin = 0.55;
+            pickleBallState.shotType = 'serve';
             pickleBallState.bouncesOnSide = 0;
             pickleBallState.lastHitter = 'coach';
             pickleBallState.lastShotPerfect = false;
@@ -21532,141 +21923,208 @@ export function EraVerse() {
             if (nearTennisCourt) soundEngine.playTennisHit(false);
           }
         } else {
+          if (pickleBallState.waitingForPlayerServe && !playerOnSouthCourtNow) {
+            pickleBallState.waitingForPlayerServe = false;
+            setTennisWaitingServe(false);
+          }
+
           const prevBallZ = pickleBallState.z;
-          pickleBallState.vy -= 14.2 * dt;
+          // Magnus spin gravity: topspin (+1) dips downward sharply, slice (-1) floats gently!
+          const effectiveGravity = 14.4 + pickleBallState.spin * 2.6;
+          pickleBallState.vy -= effectiveGravity * dt;
           pickleBallState.x += pickleBallState.vx * dt;
           pickleBallState.y += pickleBallState.vy * dt;
           pickleBallState.z += pickleBallState.vz * dt;
-          pickleBallState.phase += dt * 7.2;
+          pickleBallState.phase += dt * (7.2 + Math.abs(pickleBallState.spin) * 4.5);
 
-          // Court surface bounce
+          // Realistic Grass Court Bounce with Spin Kick / Slice Check
           if (pickleBallState.y <= 0.24 && pickleBallState.vy < 0) {
             pickleBallState.y = 0.24;
-            pickleBallState.vy = Math.max(3.6, Math.abs(pickleBallState.vy) * 0.72);
+            const bounceRestitution = pickleBallState.spin < -0.4 ? 0.54 : pickleBallState.spin > 0.6 ? 0.76 : 0.70;
+            pickleBallState.vy = Math.max(2.6, Math.abs(pickleBallState.vy) * bounceRestitution);
+            if (pickleBallState.spin < -0.4) {
+              // Backspin drop shot checks up short after bouncing!
+              pickleBallState.vz *= 0.62;
+              pickleBallState.vx *= 0.72;
+            } else if (pickleBallState.spin > 0.6) {
+              // Heavy topspin kicks forward cleanly!
+              pickleBallState.vz *= 1.06;
+            }
+            pickleBallState.spin *= 0.45;
             pickleBallState.bouncesOnSide += 1;
+            if (nearTennisCourt) {
+              const rippleCol =
+                pickleBallState.bouncesOnSide >= 2
+                  ? 0xfacc15
+                  : pickleBallState.shotType === 'drop'
+                  ? 0x22d3ee
+                  : 0xf8fafc;
+              triggerTennisBounceRipple(pickleBallState.x, pickleBallState.z, rippleCol);
+            }
           }
 
-          // Ensure crossing ball smoothly clears the tennis net (TENNIS_NET_H = 1.0)
+          // Net Crossing + Realistic Net-Cord Clip Deflection
           if (
-            ((prevBallZ < TENNIS_CENTER.z && pickleBallState.z >= TENNIS_CENTER.z) ||
-              (prevBallZ > TENNIS_CENTER.z && pickleBallState.z <= TENNIS_CENTER.z)) &&
-            pickleBallState.y < TENNIS_NET_H + 0.28
+            (prevBallZ < TENNIS_CENTER.z && pickleBallState.z >= TENNIS_CENTER.z) ||
+            (prevBallZ > TENNIS_CENTER.z && pickleBallState.z <= TENNIS_CENTER.z)
           ) {
-            pickleBallState.y = TENNIS_NET_H + 0.32;
-            pickleBallState.vy = Math.max(2.2, pickleBallState.vy);
+            pickleBallState.bouncesOnSide = 0;
+            if (pickleBallState.y < TENNIS_NET_H + 0.14) {
+              // Dramatic Net Cord clip! Ball pops up slightly & loses forward speed as it tumbles over
+              pickleBallState.y = TENNIS_NET_H + 0.18;
+              pickleBallState.vy = Math.max(2.9, pickleBallState.vy + 1.4);
+              pickleBallState.vz *= 0.74;
+              pickleBallState.vx *= 0.82;
+              if (playerOnSouthCourtNow) {
+                setTennisLastCall('NET CORD! 🎾');
+                tennisCallClearTimer = 1.25;
+                soundEngine.playTennisHit(false);
+              }
+            } else if (pickleBallState.y < TENNIS_NET_H + 0.26) {
+              pickleBallState.y = TENNIS_NET_H + 0.26;
+              pickleBallState.vy = Math.max(1.8, pickleBallState.vy);
+            }
           }
 
-          // Clamp tennis ball X within doubles court lines
+          // Keep tennis ball within playable doubles sidelines
           if (pickleBallState.x < TENNIS_CENTER.x - maxCourtX) {
             pickleBallState.x = TENNIS_CENTER.x - maxCourtX;
-            pickleBallState.vx = Math.abs(pickleBallState.vx) * 0.85;
+            pickleBallState.vx = Math.abs(pickleBallState.vx) * 0.8;
           }
           if (pickleBallState.x > TENNIS_CENTER.x + maxCourtX) {
             pickleBallState.x = TENNIS_CENTER.x + maxCourtX;
-            pickleBallState.vx = -Math.abs(pickleBallState.vx) * 0.85;
+            pickleBallState.vx = -Math.abs(pickleBallState.vx) * 0.8;
           }
 
-          // Coach Leo (Tennis Pro) returns ball from North baseline — winnable with crisp cross-court or drop winners!
-          const coachReachDist = Math.abs(pickleBallState.x - pickleOpponentRig.root.position.x);
-          const playerHitWinner =
+          // NORTH SIDE (Coach Leo's half): Check 2-Bounce Winner, Passing Winner, or Coach Return!
+          const coachDist2D = Math.hypot(
+            pickleBallState.x - pickleOpponentRig.root.position.x,
+            pickleBallState.z - pickleOpponentRig.root.position.z
+          );
+          const ballOnCoachSide = pickleBallState.z < TENNIS_CENTER.z - 0.5;
+          const ballPastCoachBaseline = pickleBallState.z < TENNIS_CENTER.z - 11.4 && pickleBallState.vz < 0;
+          const ballDoubleBouncedCoach = ballOnCoachSide && pickleBallState.bouncesOnSide >= 2;
+
+          const playerScoredWinner =
             playerOnSouthCourtNow &&
             pickleBallState.lastHitter === 'player' &&
-            ((pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0 && coachReachDist > 3.65 && pickleBallState.lastShotPerfect) ||
-              (pickleBallState.z < TENNIS_CENTER.z - 1.2 && pickleBallState.bouncesOnSide >= 2 && coachReachDist > 2.4));
+            ((ballDoubleBouncedCoach && coachDist2D > 1.95) ||
+              (ballPastCoachBaseline && coachDist2D > 2.85));
 
-          if (playerHitWinner) {
-            // Player scored an unreturnable Winner past Coach Leo!
-            coachSwingTimer = 0.44;
-            setPickleballScore((s) => s + 1);
-            setTennisLastCall('WINNER! 🏆');
-            tennisCallClearTimer = 2.0;
-            tennisScoreCooldown = 1.4;
-            pickleBallState.rallyCount = 0;
-            setTennisRally(0);
-            pickleBallState.serveTimer = 1.25;
-            pickleBallState.lastShotPerfect = false;
+          if (playerScoredWinner) {
+            const winLabel =
+              pickleBallState.shotType === 'drop'
+                ? 'DROP WINNER! 🪶'
+                : pickleBallState.shotType === 'lob'
+                ? 'LOB WINNER! 🌈'
+                : pickleBallState.shotType === 'volley'
+                ? 'VOLLEY WINNER! ⚡'
+                : pickleBallState.shotType === 'serve' || (pickleBallState.rallyCount === 1 && pickleBallState.shotType === 'power')
+                ? 'ACE! ⚡🏆'
+                : 'WINNER! 🏆';
             triggerTennisHitBurst(pickleBallState.x, 0.5, pickleBallState.z, true);
-            soundEngine.playGoalCheer();
-            awardPlayerCurrencyRef.current(5, 0, 40, {
-              source: 'Era Tennis Court',
-              reason: 'Scored Tennis Winner past Coach Leo'
-            });
-            showToast('TENNIS WINNER! 🏆 +$5 Era Dollars', 'Unreturnable placement past Coach Leo!', '#10B981');
-          } else if (pickleBallState.z < TENNIS_CENTER.z - 8.8 && pickleBallState.vz < 0) {
-            pickleBallState.z = TENNIS_CENTER.z - 8.8;
-            pickleBallState.vz = 10.4 + Math.random() * 1.5;
+            awardTennisPoint(
+              'player',
+              winLabel,
+              `TENNIS ${winLabel}`,
+              'Unreturnable placement past Coach Leo!'
+            );
+          } else if (
+            ballOnCoachSide &&
+            pickleBallState.vz < 0 &&
+            ((coachDist2D < 2.25 && pickleBallState.y < 2.55 && (pickleBallState.bouncesOnSide >= 1 || pickleBallState.z < TENNIS_CENTER.z - 8.5)) ||
+              pickleBallState.z < TENNIS_CENTER.z - 10.6)
+          ) {
+            // Coach Leo connects and returns with varied tactical placement!
+            coachSwingSide = pickleBallState.x < pickleOpponentRig.root.position.x ? -1 : 1;
+            const coachShotRoll = Math.random();
+            const isCoachDrop = playerOnSouthCourtNow && playerState.z > TENNIS_CENTER.z + 8.8 && coachShotRoll < 0.16;
+            const isCoachAngle = coachShotRoll >= 0.16 && coachShotRoll < 0.62;
+            const targetSouthZ = isCoachDrop ? TENNIS_CENTER.z + 4.4 : TENNIS_CENTER.z + 9.0;
             const aimPlayerOffset = playerOnSouthCourtNow
-              ? THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 4.4, -4.4, 4.4)
+              ? isCoachAngle
+                ? THREE.MathUtils.clamp(
+                    -(playerState.x - TENNIS_CENTER.x) * 0.55 + (Math.random() - 0.5) * 3.8,
+                    -4.5,
+                    4.5
+                  )
+                : THREE.MathUtils.clamp(playerState.x - TENNIS_CENTER.x + (Math.random() - 0.5) * 4.2, -4.4, 4.4)
               : (Math.random() - 0.5) * 5.2;
-            pickleBallState.vx = THREE.MathUtils.clamp((TENNIS_CENTER.x + aimPlayerOffset - pickleBallState.x) * 0.65, -4.8, 4.8);
-            pickleBallState.vy = 4.65;
+
+            const vzCoach = isCoachDrop
+              ? 8.4
+              : 10.8 + Math.min(2.6, pickleBallState.rallyCount * 0.25) + Math.random() * 1.1;
+            const flightT = Math.max(0.75, Math.abs((targetSouthZ - pickleBallState.z) / vzCoach));
+            pickleBallState.vx = THREE.MathUtils.clamp(
+              (TENNIS_CENTER.x + aimPlayerOffset - pickleBallState.x) / flightT,
+              -5.6,
+              5.6
+            );
+            pickleBallState.vz = vzCoach;
+            pickleBallState.vy = isCoachDrop ? 5.3 : 4.7;
+            pickleBallState.spin = isCoachDrop ? -0.75 : 0.65;
+            pickleBallState.shotType = isCoachDrop ? 'drop' : 'normal';
             pickleBallState.bouncesOnSide = 0;
             pickleBallState.lastHitter = 'coach';
             pickleBallState.lastShotPerfect = false;
             coachSwingTimer = 0.44;
-            if (Math.hypot(playerState.x - TENNIS_CENTER.x, playerState.z - TENNIS_CENTER.z) < 26) {
+            if (Math.hypot(playerState.x - TENNIS_CENTER.x, playerState.z - TENNIS_CENTER.z) < 28) {
               soundEngine.playTennisHit(false);
             }
           }
 
-          // South baseline / Player click-or-proximity return zone
-          if (pickleBallState.z > TENNIS_CENTER.z + 8.8 && pickleBallState.vz > 0) {
-            const playerDistToBall = Math.hypot(
-              playerState.x - pickleBallState.x,
-              playerState.z - pickleBallState.z
-            );
-            if (playerOnSouthCourtNow && (playerDistToBall < 3.4 || playerState.hitTimer > 0)) {
-              const aimSteer =
-                (keys['KeyA'] || keys['ArrowLeft'] ? -1 : 0) +
-                (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
-              soundEngine.playTennisHit(playerState.hitTimer > 0);
-              triggerTennisHitBurst(pickleBallState.x, pickleBallState.y, pickleBallState.z, playerState.hitTimer > 0);
-              playerState.hitTimer = 0.42;
-              playerState.rotY = Math.PI;
-              pickleBallState.z = TENNIS_CENTER.z + 8.6;
-              pickleBallState.vz = -11.6 - Math.random() * 1.4;
-              pickleBallState.vx = aimSteer !== 0 ? aimSteer * 4.5 : (Math.random() - 0.5) * 4.8;
-              pickleBallState.vy = 4.9;
-              pickleBallState.bouncesOnSide = 0;
-              pickleBallState.lastHitter = 'player';
-              pickleBallState.lastShotPerfect = false;
-              pickleBallState.rallyCount += 1;
-              setTennisRally(pickleBallState.rallyCount);
-              setTennisLastCall('RETURN!');
-              tennisCallClearTimer = 1.2;
-              setPickleballScore((s) => s + 1);
-              setXp((x) => x + 20);
-              if (pickleBallState.rallyCount > 0 && pickleBallState.rallyCount % 3 === 0) {
-                awardPlayerCurrencyRef.current(3, 0, 25, {
-                  source: 'Era Tennis Court',
-                  reason: `Tennis Rally x${pickleBallState.rallyCount} streak`
-                });
-                showToast(`Tennis Rally x${pickleBallState.rallyCount}! +$3 Era Dollars 🎾`, 'Click court to aim your next winner!', '#10B981');
+          // SOUTH SIDE (Player's half): True 2-Bounce Rule, Past-Baseline Miss, or Ambient NPC Return
+          const ballOnSouthSide = pickleBallState.z > TENNIS_CENTER.z + 0.5;
+          const ballDoubleBouncedSouth = ballOnSouthSide && pickleBallState.bouncesOnSide >= 2;
+          const ballPastSouthBaseline = pickleBallState.z > TENNIS_CENTER.z + 12.6 && pickleBallState.vz > 0;
+
+          if (ballDoubleBouncedSouth || ballPastSouthBaseline) {
+            if (playerOnSouthCourtNow && lastDetectedSportsZone === 'tennis') {
+              const playerDistToBall = Math.hypot(
+                playerState.x - pickleBallState.x,
+                playerState.z - pickleBallState.z
+              );
+              if (playerDistToBall < 2.85 && playerState.hitTimer > 0) {
+                // Clutch last-millisecond diving return!
+                gameActionsRef.current?.triggerHit(undefined, undefined, 'normal');
+              } else {
+                awardTennisPoint(
+                  'coach',
+                  ballDoubleBouncedSouth ? '2 BOUNCES' : 'COACH POINT',
+                  ballDoubleBouncedSouth ? 'Double Bounce — Coach Point! 🎾' : 'Coach Leo Point! 🎾',
+                  'Move to the green bounce ring & press [G], [F] Smash, or [Q] Drop/Lob!'
+                );
               }
-              tennisScoreCooldown = 0.85;
-            } else if (playerOnSouthCourtNow && lastDetectedSportsZone === 'tennis') {
-              // Missed ball when player is actively on court -> Coach Leo point & quick serve reset
-              setAiPickleballScore((s) => s + 1);
-              pickleBallState.rallyCount = 0;
-              setTennisRally(0);
-              setTennisLastCall('COACH POINT');
-              tennisCallClearTimer = 1.4;
-              pickleBallState.serveTimer = 1.05;
-              showToast('Coach Leo Point! 🎾', 'Click anywhere on the court to hit & aim!', '#F59E0B');
             } else {
-              // Ambient campus tennis match return by South Court NPC
-              pickleBallState.z = TENNIS_CENTER.z + 8.5;
-              pickleBallState.vz = -10.4 - Math.random() * 1.4;
+              // Ambient campus rally when player is not playing
+              pickleBallState.z = TENNIS_CENTER.z + 8.6;
+              pickleBallState.vz = -10.8 - Math.random() * 1.4;
               pickleBallState.vx = (Math.random() - 0.5) * 5.0;
-              pickleBallState.vy = 4.65;
+              pickleBallState.vy = 4.7;
+              pickleBallState.spin = 0.5;
+              pickleBallState.shotType = 'normal';
               pickleBallState.bouncesOnSide = 0;
               pickleBallState.lastHitter = 'npc';
             }
+          } else if (
+            !playerOnSouthCourtNow &&
+            pickleBallState.z > TENNIS_CENTER.z + 8.6 &&
+            pickleBallState.vz > 0
+          ) {
+            // Ambient campus tennis match return by South Court NPC
+            pickleBallState.z = TENNIS_CENTER.z + 8.5;
+            pickleBallState.vz = -10.6 - Math.random() * 1.4;
+            pickleBallState.vx = (Math.random() - 0.5) * 5.0;
+            pickleBallState.vy = 4.65;
+            pickleBallState.spin = 0.5;
+            pickleBallState.shotType = 'normal';
+            pickleBallState.bouncesOnSide = 0;
+            pickleBallState.lastHitter = 'npc';
           }
         }
 
         pickleBallMesh.position.set(pickleBallState.x, pickleBallState.y, pickleBallState.z);
-        pickleBallMesh.rotation.x += pickleBallState.vz * dt * 0.9;
+        pickleBallMesh.rotation.x += pickleBallState.vz * dt * (0.9 + Math.abs(pickleBallState.spin) * 0.6);
         pickleBallMesh.rotation.z -= pickleBallState.vx * dt * 0.9;
         pickleBallShadow.visible = nearTennisCourt;
         pickleBallShadow.position.set(pickleBallState.x, 0.095, pickleBallState.z);
@@ -21674,24 +22132,30 @@ export function EraVerse() {
         pickleBallShadow.scale.set(tBallScale, tBallScale, 1);
         pickleBallShadowMat.opacity = 0.34 * tBallScale;
 
-        // Update 3D Tennis Ball Flight Trail
-        if (nearTennisCourt && pickleBallState.serveTimer <= 0) {
+        // Update 3D Tennis Ball Flight Trail (color-coded: gold for power/perfect, cyan for drop/lob, lime for topspin!)
+        if (nearTennisCourt && pickleBallState.serveTimer <= 0 && !pickleBallState.waitingForPlayerServe) {
           tennisTrailAccum += dt;
-          if (tennisTrailAccum >= 0.022) {
+          if (tennisTrailAccum >= 0.02) {
             tennisTrailAccum = 0;
             for (let i = TENNIS_TRAIL_COUNT - 1; i > 0; i--) {
               tennisTrailPositions[i].copy(tennisTrailPositions[i - 1]);
             }
             tennisTrailPositions[0].set(pickleBallState.x, pickleBallState.y, pickleBallState.z);
           }
+          const trailColorHex =
+            pickleBallState.shotType === 'drop' || pickleBallState.shotType === 'lob'
+              ? 0x38bdf8
+              : pickleBallState.lastShotPerfect && pickleBallState.lastHitter === 'player'
+              ? 0xfacc15
+              : 0xd9f905;
           const isFastShot = pickleBallState.lastShotPerfect && pickleBallState.lastHitter === 'player';
           for (let i = 0; i < TENNIS_TRAIL_COUNT; i++) {
             const frac = 1 - i / TENNIS_TRAIL_COUNT;
             tennisBallTrailMeshes[i].visible = true;
             tennisBallTrailMeshes[i].position.copy(tennisTrailPositions[i]);
-            tennisBallTrailMeshes[i].scale.setScalar(0.35 + frac * 0.72);
-            tennisBallTrailMats[i].color.setHex(isFastShot ? 0xfacc15 : 0xd9f905);
-            tennisBallTrailMats[i].opacity = frac * (isFastShot ? 0.52 : 0.34);
+            tennisBallTrailMeshes[i].scale.setScalar(0.35 + frac * 0.74);
+            tennisBallTrailMats[i].color.setHex(trailColorHex);
+            tennisBallTrailMats[i].opacity = frac * (isFastShot ? 0.56 : 0.36);
           }
         } else {
           for (let i = 0; i < TENNIS_TRAIL_COUNT; i++) {
@@ -21699,14 +22163,15 @@ export function EraVerse() {
           }
         }
 
-        // Update Court Landing Target Ring (shows exact predicted bounce spot when ball is flying toward player!)
+        // Update Court Landing Target Ring (shows exact predicted bounce spot when ball flies toward player!)
         if (
           nearTennisCourt &&
           playerOnSouthCourtNow &&
           pickleBallState.serveTimer <= 0 &&
+          !pickleBallState.waitingForPlayerServe &&
           pickleBallState.vz > 0
         ) {
-          const g = 14.2;
+          const g = Math.max(8.5, 14.4 + pickleBallState.spin * 2.6);
           const hAboveGround = Math.max(0.01, pickleBallState.y - 0.24);
           const disc = pickleBallState.vy * pickleBallState.vy + 2 * g * hAboveGround;
           const tLand = Math.max(0.04, (pickleBallState.vy + Math.sqrt(Math.max(0, disc))) / g);
@@ -21718,39 +22183,74 @@ export function EraVerse() {
           const landZ = THREE.MathUtils.clamp(
             pickleBallState.z + pickleBallState.vz * tLand,
             TENNIS_CENTER.z + 0.8,
-            TENNIS_CENTER.z + 11.2
+            TENNIS_CENTER.z + 12.0
           );
           const playerDistBall = Math.hypot(playerState.x - pickleBallState.x, playerState.z - pickleBallState.z);
-          const inPerfectZone = playerDistBall < 3.6 && pickleBallState.z > TENNIS_CENTER.z;
+          const inPerfectZone = playerDistBall < 3.8 && pickleBallState.z > TENNIS_CENTER.z - 0.2;
           tennisBounceRingGroup.visible = true;
           tennisBounceRingGroup.position.set(landX, 0.105, landZ);
-          const shrinkPulse = THREE.MathUtils.clamp(0.55 + tLand * 0.75, 0.55, 1.35);
+          const shrinkPulse = THREE.MathUtils.clamp(0.52 + tLand * 0.72, 0.52, 1.35);
           tennisBounceInner.scale.setScalar(shrinkPulse);
           tennisBounceOuterMat.color.setHex(inPerfectZone ? 0xfacc15 : 0x34d399);
           tennisBounceInnerMat.color.setHex(inPerfectZone ? 0xfde047 : 0x6ee7b7);
-          tennisBounceOuterMat.opacity = inPerfectZone ? 0.92 : 0.7;
+          tennisBounceOuterMat.opacity = inPerfectZone ? 0.94 : 0.72;
         } else {
           tennisBounceRingGroup.visible = false;
         }
 
-        const targetCoachX = THREE.MathUtils.clamp(
-          pickleBallState.x,
-          TENNIS_CENTER.x - 5.2,
-          TENNIS_CENTER.x + 5.2
-        );
-        pickleOpponentRig.root.position.x = THREE.MathUtils.damp(
-          pickleOpponentRig.root.position.x,
-          targetCoachX,
-          5.2,
-          dt
-        );
-        const coachMoveRate = (pickleOpponentRig.root.position.x - coachPrevX) / Math.max(0.008, dt);
+        // Dynamic 2D Coach Leo AI: chases drop shots forward, backs up for lobs, recovers smoothly to center baseline!
+        let desiredCoachX = TENNIS_CENTER.x;
+        let desiredCoachZ = TENNIS_CENTER.z - 9.4;
+        if (pickleBallState.vz < 0 && !pickleBallState.waitingForPlayerServe && pickleBallState.serveTimer <= 0) {
+          // Predict intercept point on Coach's half
+          const gCoach = Math.max(8.5, 14.4 + pickleBallState.spin * 2.6);
+          const hCoach = Math.max(0.01, pickleBallState.y - 0.24);
+          const tBounce = Math.max(
+            0.05,
+            (pickleBallState.vy + Math.sqrt(Math.max(0, pickleBallState.vy * pickleBallState.vy + 2 * gCoach * hCoach))) /
+              gCoach
+          );
+          const predX = pickleBallState.x + pickleBallState.vx * tBounce;
+          const predZ = pickleBallState.z + pickleBallState.vz * tBounce;
+          desiredCoachX = THREE.MathUtils.clamp(predX, TENNIS_CENTER.x - 5.3, TENNIS_CENTER.x + 5.3);
+          desiredCoachZ = THREE.MathUtils.clamp(
+            predZ < TENNIS_CENTER.z - 0.8 ? predZ - 0.55 : TENNIS_CENTER.z - 9.2,
+            TENNIS_CENTER.z - 10.6,
+            TENNIS_CENTER.z - 2.6
+          );
+        } else {
+          // Recover smoothly toward center baseline between shots
+          desiredCoachX = TENNIS_CENTER.x + Math.sin(elapsed * 0.9) * 0.45;
+          desiredCoachZ = TENNIS_CENTER.z - 9.4;
+        }
+
+        const coachDx = desiredCoachX - pickleOpponentRig.root.position.x;
+        const coachDz = desiredCoachZ - pickleOpponentRig.root.position.z;
+        const coachDistNeed = Math.hypot(coachDx, coachDz);
+        // Fair athletic speed cap so wide cross-court + drop-shot combos genuinely beat Coach Leo!
+        const coachMaxSpeed = pickleBallState.vz < 0 ? 7.45 : 4.8;
+        if (coachDistNeed > 0.06) {
+          const step = Math.min(coachDistNeed, coachMaxSpeed * dt);
+          pickleOpponentRig.root.position.x += (coachDx / coachDistNeed) * step;
+          pickleOpponentRig.root.position.z += (coachDz / coachDistNeed) * step;
+        }
+
+        const coachVelX = (pickleOpponentRig.root.position.x - coachPrevX) / Math.max(0.008, dt);
+        const coachVelZ = (pickleOpponentRig.root.position.z - coachPrevZ) / Math.max(0.008, dt);
+        const coachSpeedNow = Math.hypot(coachVelX, coachVelZ);
         coachPrevX = pickleOpponentRig.root.position.x;
+        coachPrevZ = pickleOpponentRig.root.position.z;
 
         pickleOpponentRig.glb.setAnimState(
-          coachSwingTimer > 0 ? 'swing' : Math.abs(coachMoveRate) > 0.35 ? 'walk' : 'tennis_hold',
+          coachSwingTimer > 0
+            ? 'swing'
+            : coachSpeedNow > 5.2
+            ? 'run'
+            : coachSpeedNow > 0.4
+            ? 'walk'
+            : 'tennis_hold',
           false,
-          Math.abs(coachMoveRate)
+          coachSpeedNow
         );
         pickleOpponentRig.glb.update(dt);
 
@@ -21763,28 +22263,12 @@ export function EraVerse() {
             pickleOpponentRig.root.position.y,
             pickleOpponentRig.root.position.z,
             0,
-            Math.abs(coachMoveRate),
+            coachSpeedNow,
             elapsed * 6.0,
             coachSwingTimer,
             0.44,
-            1
+            coachSwingSide
           );
-        }
-
-        // Animate Grandstand Spectators only when near Era Tennis Court & enabled by tier
-        if (activeTier.showSpectators && nearTennisCourt && (fxMod <= 1 || tickFrameCount % Math.max(2, fxMod) === 0)) {
-          for (let i = 0; i < tennisSpectators.length; i++) {
-            const spec = tennisSpectators[i];
-            if (tennisScoreCooldown > 0) {
-              spec.position.y = spec.userData.baseY + Math.abs(Math.sin(elapsed * 12 + spec.userData.phase)) * 0.28;
-            } else {
-              spec.position.y = spec.userData.baseY;
-            }
-            if (spec.userData.headPivot) {
-              const ballRelZ = (pickleBallState.z - spec.position.z) * 0.035;
-              spec.userData.headPivot.rotation.y = THREE.MathUtils.clamp(ballRelZ, -0.5, 0.5);
-            }
-          }
         }
       }
 
@@ -22066,12 +22550,15 @@ export function EraVerse() {
             playerState.z < TENNIS_CENTER.z + 14.2;
 
           if (playerOnSouthCourt) {
-            // Politely clear the playing court to well-spaced sideline viewing spots so the player has an unobstructed 1v1 match!
-            const slotIdx = idx % 4;
-            npc.targetX = TENNIS_CENTER.x + (slotIdx % 2 === 0 ? -8.4 : 8.2);
-            npc.targetZ = TENNIS_CENTER.z + (slotIdx < 2 ? -10.5 + slotIdx * 4.0 : 5.5 + (slotIdx - 2) * 4.0);
+            // Keep the open tennis court completely clear and spectator-free when the player steps on!
             npc.racketMesh.visible = false;
             npc.swingTimer = 0;
+            npc.activity = 'going_to_room';
+            npc.activityTimer = 18 + Math.random() * 14;
+            const nextB = pickNextBuildingForNpc(npc.profile, idx);
+            npc.targetBuilding = nextB;
+            npc.targetX = nextB.doorX + (Math.random() - 0.5) * 4;
+            npc.targetZ = nextB.doorZ + nextB.frontDir * 4.2;
           } else if (npc.courtRole === 'south_player') {
             npc.racketMesh.visible = true;
             npc.targetX = THREE.MathUtils.clamp(
@@ -22917,12 +23404,12 @@ export function EraVerse() {
           setNearBikeRack(closestRack);
         }
 
+        const onSouthSandNow = playerState.z >= 90 && playerState.x >= -185 && playerState.x <= 155;
+        const onEastSandNow = playerState.x >= 100 && playerState.z >= -95 && playerState.z <= 136;
         const isNearAnyBeachFishingSpot =
           boatSim.phase === 'idle' &&
           playerState.y < 15 &&
-          (boatSim.currentZone !== 'beach' ||
-            playerState.z > 94 ||
-            (playerState.x > 100 && playerState.z > -90 && playerState.z < 135));
+          (boatSim.currentZone !== 'beach' || onSouthSandNow || onEastSandNow);
         if (isNearAnyBeachFishingSpot !== hudSyncCache.nearFishing) {
           hudSyncCache.nearFishing = isNearAnyBeachFishingSpot;
           setNearFishingZone(isNearAnyBeachFishingSpot);
@@ -23996,11 +24483,16 @@ export function EraVerse() {
         inSportsZone={inSportsZone}
         footballGoals={footballGoals}
         aiFootballGoals={aiFootballGoals}
+        playerFootballTeam={footballTeam}
+        footballRunEnergy={footballRunEnergy}
         footballShotPower={footballShotPower}
         footballStreak={footballStreak}
         footballPossessor={footballPossessor}
         pickleballScore={pickleballScore}
         aiPickleballScore={aiPickleballScore}
+        tennisPlayerGames={tennisPlayerGames}
+        tennisAiGames={tennisAiGames}
+        tennisWaitingServe={tennisWaitingServe}
         tennisRally={tennisRally}
         tennisLastCall={tennisLastCall}
         isCrouching={isCrouching}
@@ -24014,13 +24506,36 @@ export function EraVerse() {
         onKickChargeStart={() => gameActionsRef.current?.startKickCharge()}
         onKickChargeRelease={() => gameActionsRef.current?.releaseKickCharge()}
         onFootballPass={() => gameActionsRef.current?.triggerFootballPass()}
-        onResetFootball={() => gameActionsRef.current?.resetFootballMatch()}
+        onOpenFootballQuiz={() => {
+          soundEngine.playUiClick();
+          setShowFootballQuizModal(true);
+        }}
         onResetTennis={() => gameActionsRef.current?.resetTennisMatch()}
+        onTennisPowerShot={() => gameActionsRef.current?.triggerHit(undefined, undefined, 'power')}
+        onTennisTacticalShot={() => gameActionsRef.current?.triggerHit(undefined, undefined, 'tactical')}
         onJump={() => gameActionsRef.current?.triggerJump()}
-        onHit={() => gameActionsRef.current?.triggerHit()}
+        onHit={() => gameActionsRef.current?.triggerHit(undefined, undefined, 'normal')}
         onToggleCrouch={() => gameActionsRef.current?.toggleCrouch()}
         onTriggerEmote={(emote) => gameActionsRef.current?.triggerEmote(emote)}
-        hideScoreboard={showSettingsModal || showChatModal}
+        hideScoreboard={showSettingsModal || showChatModal || showFootballQuizModal}
+      />
+
+      <FootballRunQuizModal
+        open={showFootballQuizModal}
+        courseLevel={studentCourseLevel}
+        team={footballTeam}
+        onClose={() => setShowFootballQuizModal(false)}
+        onAnsweredCorrect={() => {
+          footballRunEnergyRef.current = 100;
+          setFootballRunEnergy(100);
+          setShowFootballQuizModal(false);
+          soundEngine.playGoalCheer();
+          showToast(
+            'Full Run Energy Unlocked! ⚡🏃',
+            'Sprint down the pitch and kick a goal for $5 Era Dollars!',
+            '#10B981'
+          );
+        }}
       />
 
       {/* 2B-2. CLICKED CHARACTER INTERACTION CARD (CHAT, WAVE, HIGH-FIVE) */}
@@ -24967,7 +25482,8 @@ export function EraVerse() {
 
       {/* Caught fish & trash names and prices now float cleanly directly underneath the 3D caught model (no popup boxes) */}
 
-      {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle' || caughtFishBasket.length > 0) &&
+      {(nearFishingZone || nearFishMarket || fishingPhase !== 'idle') &&
+        inSportsZone === 'none' &&
         !boatRideState.active &&
         !nearBuildingPrompt &&
         !insideBuilding &&
