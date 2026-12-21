@@ -1,10 +1,105 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link, useSearchParams, Navigate, useNavigate } from 'react-router';
+import { Link, useSearchParams, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { ArrowLeft } from 'lucide-react';
-import { Search, Headphones, Book, Pen, Mic, Clock, BarChart, Users, Star, ArrowRight, LayoutDashboard, Edit3, X, Check, User } from 'lucide-react';
+import { Search, Headphones, Book, Pen, Mic, Clock, BarChart, Users, ArrowRight, Edit3, X, User } from 'lucide-react';
+import listeningTest7Img from '../assets/images/listening_test_7_music_therapy_1797850527377.jpg';
+import listeningTest8Img from '../assets/images/listening_test_8_theatre_stage_1797850527850.jpg';
+import listeningTest9Img from '../assets/images/listening_test_9_victor_hugo_museum_1797850528231.jpg';
+import listeningTest10Img from '../assets/images/listening_test_10_polynesian_canoe_1797850530461.jpg';
+import listeningTest11Img from '../assets/images/listening_test_11_railway_station_1797850529671.jpg';
+import listeningTest12Img from '../assets/images/listening_test_12_australian_heritage_clinic_1797850531277.jpg';
+
+const IELTS_READING_TITLES: Record<number, [string, string, string]> = {
+  1: ['What Lucy Taught Us', 'The History of Tea', 'Knowledge in Medicine'],
+  5: ['Why Good Ideas Fail', 'The Return of Monkey Life', 'The Value of Research into Mite Harvestmen'],
+  9: ['The Development of the Silk Industry', 'The Culture of Chimpanzees', 'History of Telegraph in Communication'],
+  13: ['Thomas Young: The Last True Know-It-All', 'The Dugong: Sea Cow', 'Can Scientists Tell Us What Happiness Is?'],
+  17: ['A Wonder Plant: Bamboo', 'Finding Our Way', 'Designed to Last'],
+  21: ['The Impact of the Potato', 'Public Libraries', 'Blind to Change'],
+  25: ['The Davies Sisters', 'Why We Need Silence', 'Book Review: The World of Sugar by Ulbe Bosma'],
+  29: ['Do Animals Dream?', 'Mapungubwe', 'Artificial Intelligence'],
+  33: ['Seaweeds of New Zealand', 'The Art of Deception', 'Mapping the Mind'],
+  37: ['River Management and Flood Control', 'Whale Culture', 'Non-Verbal Communication'],
+  41: ['Saving the Saiga', 'Getting Around the City of Dar es Salaam', 'Rethinking the Past'],
+  45: ['The Spread of the Water Hyacinth in Kenya', "Multilingualism in India's Poorest Schools", 'The Globemakers: An Ancient Craft'],
+  49: ['Satellite Technology', 'A Brief History of Humans and Food', 'Jellyfish: A Remarkable Marine Life Form'],
+  53: ['The History of the Chicken', 'Introvert and Extrovert Characters', 'Seeing the Colour of Sounds and Numbers'],
+  57: ['Katherine Mansfield', 'Satellite Technology Boosting Crop Yields', 'Information Theory: The Big Idea'],
+  61: ['William Gilbert and Magnetism', 'Tasmanian Tiger', 'Endangered Languages'],
+  65: ['Rural Transport Plan of "Practical Action"', 'Making Documentary Films', 'Additional Academic Passage'],
+  69: ['Case Study: Tourism New Zealand Website', 'Why Being Bored Is Stimulating and Useful', 'Artificial Artists: Can Computers Create Art?'],
+  73: ['Nutmeg: A Valuable Spice', 'Driverless Cars', 'What Is Exploration?'],
+  77: ['Academic Reading Section 1', 'Academic Reading Section 2', 'Academic Reading Section 3'],
+  81: ['Academic Reading Section 1', 'Academic Reading Section 2', 'Academic Reading Section 3'],
+};
+
+const IELTS_LISTENING_TITLES: Record<number, [string, string, string, string]> = {
+  2: ['Oyster Bay Sailing Club Courses', 'Working as a Makeup Trainee', 'Ocean Biodiversity', 'Sources of Rubber'],
+  6: ['Lifeguard Application', 'Cycling on the Elmsden Way', 'Types of Volcanoes Presentation', 'Dolphin Intelligence'],
+  10: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of Nursing in Australia', 'Road Congestion and Market Failure'],
+  14: ['Student Accommodation', 'Hobson Park', 'Business and IT Career Advice', 'A Museum in Japan'],
+  18: ['One-Day Classes at Steynford College', 'Marsden Coastal Walk and Melby Coal Mine', 'Food Safety and Developing a New Product', 'Challenges Facing the Cruise Ship Industry'],
+  22: ['Ferry to Shetland Islands', 'Starting a Street Food Business', 'Ethical and Sustainable Fashion', 'Invasive Species'],
+  26: ['Survey About Shopping in Broadbeach', 'Business Exhibition and Speaker Topics', 'Urban Housing Presentation', 'Music Therapy for Surgical Patients'],
+  30: ['Voluntary Work in Southoe Village', 'Oniton Hall', "The Emporium's Production of Romeo and Juliet", 'Digital Technology and the Icelandic Language'],
+  34: ['Job Details from Employment Agency', 'Information on Museum Building and Areas', 'Children Doing Origami', 'Victor Hugo'],
+  38: ['Island Transport', 'The Community Garden', 'The Benefits of Playing Video Games', 'Traditional Polynesian Navigation'],
+  42: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of Nursing in Australia', 'Road Congestion and Market Failure'],
+  46: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of Nursing in Australia', 'Road Congestion and Market Failure'],
+};
+
+const IELTS_WRITING_TITLES: Record<number, [string, string]> = {
+  3: ['Table — Weekly Food Consumption per Person in Europe', 'Discuss Both Views — Printed Books vs Digital Storage'],
+  7: ['Diagram — Prehistoric Stone Cutting Tools (Tool A & B)', 'Positive/Negative — Researching Family History'],
+  11: ['Diagram — Typical American and Japanese Office Layouts', 'Discuss Both Views — Hosting an International Sports Event'],
+  15: ['Line Graph — US Employment in Four Economic Sectors', 'Agree/Disagree — Building Tall Apartment Blocks in Cities'],
+  19: ['Map — College Café Before and After Redesign', 'Discuss Both Views — Theatres and Cinemas vs Online Media'],
+  23: ['Map — Student Common Room Five Years Ago and Now', 'Agree/Disagree — Banning Youth from Sports Competitions'],
+  27: ['Line Graph — Birth and Death Rates in New Zealand', 'Discuss Both Views — Protecting All Wild Animals vs a Few'],
+  31: ['Bar & Pie Charts — Electronic Game Players in South Korea', 'Causes & Solutions — Buying Imported Food vs Local Food'],
+  35: ['Process Diagram — Manufacturing Carbonated Drinks', 'Agree/Disagree — Punishing Parents When Children Break Rules'],
+  39: ['Table & Bar Chart — Student Expenditure Studying Abroad', 'Advantages/Disadvantages — Credit Cards and Debt Problems'],
+  43: ['Process Diagram — Life Cycle of a Salmon', 'Agree/Disagree — Solving Global Environmental Problems'],
+  47: ['Map — Student Accommodation Building in 2010 and Now', 'Problems & Solutions — Growing Gap Between Rich and Poor'],
+};
+
+const IELTS_SPEAKING_TITLES: Record<number, [string, string, string]> = {
+  4: ['Hometown, Work and Studies', 'Cue Card — An Important Life Decision', 'Decision Making & Technology in Choices'],
+  8: ['Where You Live, Study & Singing', 'Cue Card — A Tall Building You Like or Dislike', 'Skyscrapers & Urban Architecture'],
+  12: ['Headphones & Beautiful Scenery', 'Cue Card — A Rule at School or Work You Dislike', 'Rules, Laws & Society'],
+  16: ['Weather, Seasons & Reading Books', 'Cue Card — An Interesting Conversation with a Stranger', 'Communication & Generational Differences'],
+  20: ['Travel Habits & Morning Routines', 'Cue Card — A Memorable Journey by Public Transport', 'Public Transport & Urban Mobility'],
+  24: ['Sports, Exercise & Shopping Habits', 'Cue Card — An Exciting Sports Event You Watched', 'Sports in Society & Youth Fitness Culture'],
+  28: ['Art Galleries, Drawing & Weekends', 'Cue Card — A Captivating Piece of Art', 'Art Education, Culture & Public Art'],
+  32: ['Food, Cooking & Social Gatherings', 'Cue Card — A Special Meal with Family or Friends', 'Culinary Traditions, Sustainability & Food Waste'],
+  36: ['Spare-Time Hobbies & Musical Tastes', 'Cue Card — A Hobby or Skill You Want to Learn', 'Lifelong Learning, Traditional Crafts & Wellbeing'],
+  40: ['Animals, Pets & Green Spaces', 'Cue Card — An Encounter with a Wild Animal', 'Wildlife Conservation, Zoos & Biodiversity'],
+  44: ['Films, Cinema & Ways to Relax', 'Cue Card — A Movie That Left a Strong Impression', 'Cinema vs Streaming, Film Culture & Censorship'],
+  48: ['Daily Technology & Time Management', 'Cue Card — An Indispensable Piece of Technology', 'Artificial Intelligence, Digital Wellbeing & Privacy'],
+};
+
+const getTestSectionItems = (courseName: string, skill: string, testId: number): { label: string; text: string }[] => {
+  if (courseName !== 'IELTS') return [];
+  if (skill === 'Reading') {
+    const titles = IELTS_READING_TITLES[testId] || ['Academic Reading Section 1', 'Academic Reading Section 2', 'Academic Reading Section 3'];
+    return titles.map((text, idx) => ({ label: `Passage ${idx + 1}`, text }));
+  }
+  if (skill === 'Listening') {
+    const titles = IELTS_LISTENING_TITLES[testId] || ['Listening Section 1', 'Listening Section 2', 'Listening Section 3', 'Listening Section 4'];
+    return titles.map((text, idx) => ({ label: `Part ${idx + 1}`, text }));
+  }
+  if (skill === 'Writing') {
+    const titles = IELTS_WRITING_TITLES[testId] || ['Writing Task 1', 'Writing Task 2'];
+    return titles.map((text, idx) => ({ label: `Task ${idx + 1}`, text }));
+  }
+  if (skill === 'Speaking') {
+    const titles = IELTS_SPEAKING_TITLES[testId] || ['Interview & Introduction', 'Individual Long Turn', 'Two-Way Discussion'];
+    return titles.map((text, idx) => ({ label: `Part ${idx + 1}`, text }));
+  }
+  return [];
+};
 
 const generateMockTests = (courseName: string) => {
   if (courseName === 'PET') {
@@ -141,12 +236,12 @@ const generateMockTests = (courseName: string) => {
     14: '/src/assets/images/listening_test_4_japan_museum_1796399160469.jpg', // Test 4: A museum in Japan
     18: '/src/assets/images/listening_test_5_cruise_1796399160188.jpg', // Test 5: Challenges facing the cruise ship industry
     22: '/src/assets/images/listening_test_6_shetland_ferry_1796399160706.jpg', // Test 6: Ferry to Shetland Islands
-    26: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=80', // Test 7: Music therapy for surgical patients
-    30: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80', // Test 8: The Emporium's production of Romeo and Juliet
-    34: 'https://images.unsplash.com/photo-1565034946487-077786996e27?auto=format&fit=crop&w=600&q=80', // Test 9: Information on museum building and areas / Victor Hugo
-    38: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80', // Test 10: Listening Practice Collection
-    42: 'https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=600&q=80', // Test 11: Map of Fitchton Railway Station
-    46: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=600&q=80', // Test 12: History of nursing in Australia
+    26: listeningTest7Img, // Test 7: Music Therapy for Surgical Patients
+    30: listeningTest8Img, // Test 8: The Emporium's Production of Romeo and Juliet
+    34: listeningTest9Img, // Test 9: Victor Hugo & Museum
+    38: listeningTest10Img, // Test 10: Traditional Polynesian Navigation / Island Transport
+    42: listeningTest11Img, // Test 11: Map of Fitchton Railway Station
+    46: listeningTest12Img, // Test 12: History of Nursing in Australia
   };
 
   const writingTestImages: Record<number, string> = {
@@ -270,9 +365,9 @@ export function PracticeTests() {
 
   const allMockTests = useMemo(() => generateMockTests(courseInfo.name), [courseInfo.name]);
 
-  const [activeTab, setActiveTab] = useState('Dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('Newest');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [speakingModeModalTest, setSpeakingModeModalTest] = useState<any | null>(null);
   const [candidateName, setCandidateName] = useState(user?.displayName || '');
   const [speakingIsPublished, setSpeakingIsPublished] = useState(true);
@@ -332,85 +427,106 @@ export function PracticeTests() {
   const filteredTests = useMemo(() => {
     let result = allMockTests;
 
-    // Filter by Tab (Academic vs General is mocked here since we don't have distinct tags on the generated dataset, let's keep it simple)
-    // If you need Academic/General distinct, you'd add tracking to the generator, but standard prompt means just filter by what's possible
-    
     // Filter by skill
     result = result.filter(t => t.skill === activeSkill);
 
-    // Filter by search
+    // Filter by search (matches title, month, skill, and section/topic titles)
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      result = result.filter(t => 
-        t.title.toLowerCase().includes(q) || 
-        t.month.toLowerCase().includes(q) ||
-        t.skill.toLowerCase().includes(q)
-      );
+      result = result.filter(t => {
+        const sections = getTestSectionItems(courseInfo.name, t.skill, t.id);
+        const matchesSection = sections.some(s => s.text.toLowerCase().includes(q));
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.month.toLowerCase().includes(q) ||
+          t.skill.toLowerCase().includes(q) ||
+          matchesSection
+        );
+      });
     }
 
     // Sort
     result = [...result].sort((a, b) => {
       if (sortBy === 'Newest') {
-        return a.createdAt - b.createdAt; // Chronological (January to December)
+        return a.createdAt - b.createdAt;
       }
       if (sortBy === 'Most Popular' || sortBy === 'Most Attempted') {
         return b.attempts - a.attempts;
       }
       if (sortBy === 'Difficulty') {
-        const rank: any = { 'Hard': 3, 'Medium': 2, 'Easy': 1 };
-        return rank[b.difficulty] - rank[a.difficulty];
+        const rank: Record<string, number> = { Hard: 3, Medium: 2, Easy: 1 };
+        return (rank[b.difficulty] || 0) - (rank[a.difficulty] || 0);
       }
       return 0;
     });
 
     return result;
-  }, [activeSkill, activeTab, searchQuery, sortBy]);
+  }, [allMockTests, activeSkill, searchQuery, sortBy, courseInfo.name]);
+
+  const skillMetaIcon = (skill: string) => {
+    if (skill === 'Listening') return <Headphones className="w-5 h-5" />;
+    if (skill === 'Reading') return <Book className="w-5 h-5" />;
+    if (skill === 'Writing') return <Pen className="w-5 h-5" />;
+    return <Mic className="w-5 h-5" />;
+  };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">{courseInfo.title}</h1>
-        <p className="text-slate-600 text-lg">{courseInfo.desc}</p>
-      </div>
-
-      <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-        <div className="relative w-full lg:w-[300px] ml-auto">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input 
-            type="text" 
-            placeholder="Search tests..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E4DB7] focus:border-transparent transition-all"
-          />
+    <div className="max-w-7xl mx-auto space-y-7 pb-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-slate-200/80">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900 text-balance">
+            {courseInfo.title}
+          </h1>
+          <p className="text-slate-600 text-[15px] mt-1.5 max-w-2xl">
+            {courseInfo.desc}
+          </p>
+        </div>
+        <div className="text-sm font-medium text-slate-500 tabular-nums whitespace-nowrap shrink-0">
+          {filteredTests.length} {activeSkill} {filteredTests.length === 1 ? 'test' : 'tests'}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 items-center">
-        {['Listening', 'Reading', 'Writing', 'Speaking'].map(skill => (
-          <button 
-            key={skill}
-            onClick={() => {
-              setSearchParams(prev => {
-                prev.set('skill', skill);
-                return prev;
-              });
-            }}
-            className={`px-5 py-2 rounded-full font-semibold text-sm transition-all border ${
-              activeSkill === skill 
-                ? 'bg-[#1E4DB7] border-[#1E4DB7] text-white shadow-md' 
-                : 'bg-white border-slate-200 text-slate-600 hover:border-[#1E4DB7] hover:text-[#1E4DB7]'
-            }`}
-          >
-            {skill}
-          </button>
-        ))}
-        
-        <div className="ml-auto">
-          <select 
+      {/* Unified Filter & Search Toolbar */}
+      <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between bg-white p-3 rounded-2xl border border-slate-200/90 shadow-xs">
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-100/90 rounded-xl overflow-x-auto">
+          {['Listening', 'Reading', 'Writing', 'Speaking'].map(skill => (
+            <button
+              key={skill}
+              type="button"
+              onClick={() => {
+                setSearchParams(prev => {
+                  prev.set('skill', skill);
+                  return prev;
+                });
+              }}
+              className={`px-4 py-2 rounded-lg font-semibold text-sm transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeSkill === skill
+                  ? 'bg-white text-[#1E4DB7] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {skill}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:ml-auto">
+          <div className="relative flex-1 sm:w-[270px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search tests or topics..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1E4DB7]/25 focus:border-[#1E4DB7] transition-all"
+            />
+          </div>
+
+          <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[#1E4DB7]"
+            aria-label="Sort tests"
+            className="bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-xl px-3.5 py-2 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1E4DB7]/25 focus:border-[#1E4DB7] transition-all cursor-pointer"
           >
             <option>Newest</option>
             <option>Most Popular</option>
@@ -420,294 +536,151 @@ export function PracticeTests() {
         </div>
       </div>
 
+      {/* Test Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredTests.map((test) => (
-          <div key={test.id} className="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group flex flex-col">
-            <div className="relative h-48 overflow-hidden">
-              <div className="absolute inset-0 bg-slate-900/20 group-hover:bg-transparent transition-colors z-10"></div>
-              <img 
-                src={test.image || undefined} 
-                alt={test.title} 
-                referrerPolicy="no-referrer" 
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = `https://placehold.co/600x400/1E4DB7/ffffff?text=${test.skill}`;
-                }}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-              />
-              <div className="absolute top-4 left-4 z-20">
-                <span className="bg-white/90 backdrop-blur-sm text-slate-900 text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">
-                  {test.skill}
-                </span>
-              </div>
-            </div>
-            
-            <div className="p-6 flex flex-col flex-1">
-              <h3 className="text-xl font-bold text-slate-900 mb-3 line-clamp-2">{test.title}</h3>
-              
-              <div className="space-y-2 mb-6">
-                {courseInfo.name === 'IELTS' && test.skill === 'Reading' ? (
-                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
-{(() => {
-                      const readingTitles: Record<number, [string, string, string]> = {
-                        1: ['What Lucy Taught Us', 'The history of tea', 'Knowledge in medicine'],
-                        5: ['Why good ideas fail', 'The return of monkey life', 'The value of research into mite harvestmen'],
-                        9: ['The development of the silk industry', 'The culture of Chimpanzees', 'History of telegraph in communication'],
-                        13: ['Thomas Young The Last True Know-it-all', 'The Dugong: Sea Cow', 'Can Scientists Tell Us: What happiness is?'],
-                        17: ['A Wonder Plant-Bamboo', 'Finding Our Way', 'Designed to Last'],
-                        21: ['The Impact of the Potato', 'Public Libraries', 'Blind to Change'],
-                        25: ['The Davies Sisters', 'Why we need silence', 'Book review: The World of Sugar by Ulbe Bosma'],
-                        29: ['Do animals dream?', 'Mapungubwe', 'Artificial Intelligence'],
-                        33: ['Seaweeds of New Zealand', 'The art of deception', 'Mapping the Mind'],
-                        37: ['River Management and Flood Control', 'Whale Culture', 'Non-verbal Communication'],
-                        41: ['Saving the saiga', 'The problems of getting around the city of Dar es Salaam', 'Rethinking the Past'],
-                        45: ['The problems and benefits created by the spread of the water hyacinth in Kenya', "How could multilingualism benefit India's poorest schoolchildren?", 'The Globemakers: The Curious Story of an Ancient Craft'],
-                        49: ['Satellite Technology', 'A Brief History of Humans and Food', 'Jellyfish: A Remarkable Marine Life Form'],
-                        53: ['The History of the Chicken', 'A study of introvert and extrovert characters', 'Seeing the colour of sounds, hearing the colour of numbers'],
-                        57: ['Katherine Mansfield', 'Click more for less: Satellite technology is helping farmers boost crop yields.', 'Information Theory- the Big Idea'],
-                        61: ['William Gilbert and Magnetism', 'Tasmanian Tiger', 'Endangered Languages'],
-                        65: ['Rural transport plan of “Practical action”', 'Making Documentary Films', 'Passage 3'],
-                        69: ['Case Study: Tourism New Zealand website', 'Why being bored is stimulating – and useful, too', 'Artificial artists: Can computers really create works of art?'],
-                        73: ['Nutmeg - a valuable spice', 'Driverless cars', 'What is exploration?'],
-                        77: ['Passage 1', 'Passage 2', 'Passage 3'],
-                        81: ['Passage 1', 'Passage 2', 'Passage 3']
-                      };
-                      const titles = readingTitles[test.id] || ['Passage 1', 'Passage 2', 'Passage 3'];
-                      return (
-                        <>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 1:</span> {titles[0]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 2:</span> {titles[1]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Passage 3:</span> {titles[2]}</span></div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : courseInfo.name === 'IELTS' && test.skill === 'Listening' ? (
-                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
-                    {(() => {
-                      const listeningTitles: Record<number, [string, string, string, string]> = {
-                        2: ['Oyster Bay Sailing Club Courses', 'Working as a makeup trainee', 'Ocean biodiversity', 'Sources of rubber'],
-                        6: ['Lifeguard Application', 'Cycling on the Elmsden Way', 'Presentation on types of volcanoes', 'Dolphin Intelligence'],
-                        10: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure'],
-                        14: ['Student Accommodation', 'Hobson Park', 'Business and IT career advice', 'A museum in Japan'],
-                        18: ['One-day classes at Steynford College', 'Marsden Coastal Walk and Melby Coal Mine', 'Food safety and developing a new food product', 'Challenges facing the cruise ship industry'],
-                        22: ['Ferry to Shetland Islands', 'Starting a street food business', 'Ethical and sustainable fashion', 'Invasive species'],
-                        26: ['Survey about shopping in Broadbeach', 'Business exhibition and speaker topics', 'Urban housing presentation', 'Music therapy for surgical patients'],
-                        30: ['Opportunities for voluntary work in Southoe village', 'Oniton Hall', "The Emporium's production of Romeo and Juliet", 'The impact of digital technology on the Icelandic language'],
-                        34: ['Job details from employment agency', 'Information on museum building and areas', 'Children doing origami', 'Victor Hugo'],
-                        38: ['Part 1', 'Part 2', 'Part 3', 'Part 4'],
-                        42: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure'],
-                        46: ['Eco-Farm', 'Map of Fitchton Railway Station', 'History of nursing in Australia', 'Road congestion and market failure']
-                      };
-                      const titles = listeningTitles[test.id] || ['Part 1', 'Part 2', 'Part 3', 'Part 4'];
-                      return (
-                        <>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 1:</span> {titles[0]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 2:</span> {titles[1]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 3:</span> {titles[2]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 4:</span> {titles[3]}</span></div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : courseInfo.name === 'IELTS' && test.skill === 'Writing' ? (
-                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
-                    {(() => {
-                      const writingTitles: Record<number, [string, string]> = {
-                        3: [
-                          'Table – Weekly food consumption per person in Europe',
-                          'Discuss Both Views – Printed books vs digital storage'
-                        ],
-                        7: [
-                          'Diagram – Prehistoric stone cutting tools (Tool A & B)',
-                          'Positive/Negative – Researching family history'
-                        ],
-                        11: [
-                          'Diagram – Typical American and Japanese office layouts',
-                          'Discuss Both Views – Hosting an international sports event'
-                        ],
-                        15: [
-                          'Line Graph – US employment in four economic sectors',
-                          'Agree/Disagree – Building tall apartment blocks in cities'
-                        ],
-                        19: [
-                          'Map – College café before and after redesign',
-                          'Discuss Both Views – Theatres and cinemas vs online media'
-                        ],
-                        23: [
-                          'Map – Student common room five years ago and now',
-                          'Agree/Disagree – Banning youth from sports competitions'
-                        ],
-                        27: [
-                          'Line Graph – Birth and death rates in New Zealand',
-                          'Discuss Both Views – Protecting all wild animals vs a few'
-                        ],
-                        31: [
-                          'Bar & Pie Charts – Electronic game players in South Korea',
-                          'Causes & Solutions – Buying imported food vs local food'
-                        ],
-                        35: [
-                          'Process Diagram – Manufacturing carbonated drinks',
-                          'Agree/Disagree – Punishing parents when children break rules'
-                        ],
-                        39: [
-                          'Table & Bar Chart – Student expenditure studying abroad',
-                          'Advantages/Disadvantages – Credit cards and debt problems'
-                        ],
-                        43: [
-                          'Process Diagram – Life cycle of a salmon',
-                          'Agree/Disagree – Solving global environmental problems'
-                        ],
-                        47: [
-                          'Map – Student accommodation building in 2010 and now',
-                          'Problems & Solutions – Growing gap between rich and poor'
-                        ]
-                      };
-                      const titles = writingTitles[test.id] || ['Task 1', 'Task 2'];
-                      return (
-                        <>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Task 1:</span> {titles[0]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Task 2:</span> {titles[1]}</span></div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : courseInfo.name === 'IELTS' && test.skill === 'Speaking' ? (
-                  <div className="flex flex-col gap-1.5 text-sm text-slate-600">
-                    {(() => {
-                      const speakingTitles: Record<number, [string, string, string]> = {
-                        4: [
-                          'Hometown & Work and Studies',
-                          'Cue Card – An important life decision',
-                          'Decision Making & Technology in Choices'
-                        ],
-                        8: [
-                          'Where You Live, Study & Singing',
-                          'Cue Card – A tall building you like or dislike',
-                          'Skyscrapers & Urban Architecture'
-                        ],
-                        12: [
-                          'Headphones & Beautiful Scenery',
-                          'Cue Card – A rule at school or work you dislike',
-                          'Rules, Laws & Society'
-                        ],
-                        16: [
-                          'Weather, Seasons & Reading Books',
-                          'Cue Card – An interesting conversation with a stranger',
-                          'Communication & Generational Differences'
-                        ],
-                        20: [
-                          'Travel Habits & Morning Routines',
-                          'Cue Card – A memorable journey by public transport',
-                          'Public Transport & Urban Mobility'
-                        ],
-                        24: [
-                          'Sports, Exercise & Shopping Habits',
-                          'Cue Card – An exciting sports event you watched',
-                          'Sports in Society & Youth Fitness Culture'
-                        ],
-                        28: [
-                          'Art Galleries, Drawing & Weekends',
-                          'Cue Card – A captivating piece of art',
-                          'Art Education, Culture & Public Art'
-                        ],
-                        32: [
-                          'Food, Cooking & Social Gatherings',
-                          'Cue Card – A special meal with family or friends',
-                          'Culinary Traditions, Sustainability & Food Waste'
-                        ],
-                        36: [
-                          'Spare-time Hobbies & Musical Tastes',
-                          'Cue Card – A hobby or skill you want to learn',
-                          'Lifelong Learning, Traditional Crafts & Wellbeing'
-                        ],
-                        40: [
-                          'Animals, Pets & Green Spaces',
-                          'Cue Card – An encounter with a wild animal',
-                          'Wildlife Conservation, Zoos & Biodiversity'
-                        ],
-                        44: [
-                          'Films, Cinema & Ways to Relax',
-                          'Cue Card – A movie that left a strong impression',
-                          'Cinema vs Streaming, Film Culture & Censorship'
-                        ],
-                        48: [
-                          'Daily Technology & Time Management',
-                          'Cue Card – An indispensable piece of technology',
-                          'Artificial Intelligence, Digital Wellbeing & Privacy'
-                        ]
-                      };
-                      const titles = speakingTitles[test.id] || ['Part 1', 'Part 2', 'Part 3'];
-                      return (
-                        <>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 1:</span> {titles[0]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 2:</span> {titles[1]}</span></div>
-                          <div className="flex items-start gap-2"><Book className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" /> <span><span className="font-semibold">Part 3:</span> {titles[2]}</span></div>
-                        </>
-                      );
-                    })()}
+        {filteredTests.map((test) => {
+          const sectionItems = getTestSectionItems(courseInfo.name, test.skill, test.id);
+          const imageKey = String(test.id);
+          const showFallback = !test.image || failedImages[imageKey];
+          const sectionCountLabel =
+            test.skill === 'Listening'
+              ? '4 Parts'
+              : test.skill === 'Reading'
+              ? '3 Passages'
+              : test.skill === 'Writing'
+              ? '2 Tasks'
+              : '3 Parts';
+
+          return (
+            <article
+              key={test.id}
+              className="bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-xs hover:shadow-lg hover:border-slate-300/90 hover:-translate-y-0.5 transition-all duration-200 group flex flex-col"
+            >
+              {/* Cover Artwork */}
+              <div className="relative h-48 overflow-hidden bg-slate-100">
+                {showFallback ? (
+                  <div className="w-full h-full bg-gradient-to-br from-slate-800 via-[#1E4DB7] to-slate-900 flex flex-col items-center justify-center p-6 text-white/90 text-center">
+                    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center mb-2.5">
+                      {skillMetaIcon(test.skill)}
+                    </div>
+                    <span className="text-sm font-semibold tracking-tight line-clamp-2">{test.title}</span>
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2 text-sm text-slate-600">
-                      <Users className="w-4 h-4 text-slate-400" /> {test.attempts.toLocaleString()} attempts
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-slate-600">
-                      <BarChart className="w-4 h-4 text-[#F4A340]" /> Difficulty: <span className="font-semibold text-slate-800">{test.difficulty}</span>
-                    </div>
+                    <img
+                      src={test.image}
+                      alt={test.title}
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedImages(prev => ({ ...prev, [imageKey]: true }))}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300 ease-out"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/35 via-transparent to-transparent pointer-events-none" />
                   </>
                 )}
-                <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <Clock className="w-4 h-4 text-[#1E4DB7]" /> {test.duration}
+              </div>
+
+              {/* Card Body */}
+              <div className="p-5 flex flex-col flex-1">
+                {/* Quiet Unboxed Metadata Line */}
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-1.5 tabular-nums">
+                  <span className="font-semibold text-[#1E4DB7]">{test.skill}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{test.duration}</span>
+                  {courseInfo.name === 'IELTS' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{sectionCountLabel}</span>
+                    </>
+                  )}
+                </div>
+
+                {/* Test Title */}
+                <h3 className="text-[19px] font-bold tracking-tight text-slate-900 leading-snug mb-3.5 text-balance">
+                  {test.title}
+                </h3>
+
+                {/* Structured Section / Topic List */}
+                <div className="mb-5 flex-1">
+                  {sectionItems.length > 0 ? (
+                    <dl className="divide-y divide-slate-100 border-t border-slate-100">
+                      {sectionItems.map((item) => (
+                        <div key={item.label} className="py-2 flex items-baseline gap-3 text-[13.5px] leading-snug">
+                          <dt className="text-[12px] font-semibold text-slate-400 tabular-nums whitespace-nowrap shrink-0 w-[62px]">
+                            {item.label}
+                          </dt>
+                          <dd className="text-slate-700 font-medium line-clamp-2">
+                            {item.text}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <div className="pt-2.5 border-t border-slate-100 flex items-center gap-3 text-sm text-slate-600 tabular-nums">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-slate-400" />
+                        {test.attempts.toLocaleString()} attempts
+                      </span>
+                      <span aria-hidden="true" className="text-slate-300">·</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <BarChart className="w-3.5 h-3.5 text-slate-400" />
+                        {test.difficulty}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Footer */}
+                <div className="mt-auto pt-1 flex flex-col gap-2">
+                  {test.skill === 'Speaking' && isAdmin && (
+                    <Link
+                      to={`/test/speaking/${test.id}?lobby=true`}
+                      className="w-full py-2 px-4 bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold rounded-xl border border-slate-200 transition-colors flex items-center justify-center gap-2 text-sm whitespace-nowrap"
+                    >
+                      <Edit3 className="w-4 h-4 text-[#1E4DB7]" /> Edit Speaking Test
+                    </Link>
+                  )}
+
+                  {test.skill === 'Speaking' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCandidateName(user?.displayName || '');
+                        setSpeakingModeModalTest(test);
+                      }}
+                      className="group/btn w-full py-2.5 px-4 bg-[#1E4DB7] hover:bg-[#173d94] text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                    >
+                      Start Test
+                      <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover/btn:translate-x-0.5" />
+                    </button>
+                  ) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 53, 57, 61, 65, 69, 73, 77, 81, 'IELTS-READING-JAN2026-001'].includes(test.id) ? (
+                    <Link
+                      to={`/test/${test.skill.toLowerCase()}/${test.id}`}
+                      className="group/btn w-full py-2.5 px-4 bg-[#1E4DB7] hover:bg-[#173d94] text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      Start Test
+                      <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover/btn:translate-x-0.5" />
+                    </Link>
+                  ) : test.externalLink && test.externalLink !== '#' ? (
+                    <Link
+                      to={`/test/embed?src=${encodeURIComponent(test.externalLink)}`}
+                      className="group/btn w-full py-2.5 px-4 bg-[#1E4DB7] hover:bg-[#173d94] text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      Start Test
+                      <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover/btn:translate-x-0.5" />
+                    </Link>
+                  ) : (
+                    <button
+                      disabled
+                      className="w-full py-2.5 px-4 bg-slate-100 text-slate-400 font-semibold text-sm rounded-xl cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      Coming Soon
+                    </button>
+                  )}
                 </div>
               </div>
-              
-              <div className="mt-auto flex flex-col gap-2">
-                {test.skill === 'Speaking' && isAdmin && (
-                  <Link 
-                    to={`/test/speaking/${test.id}?lobby=true`}
-                    className="w-full py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold rounded-xl border border-slate-300 transition-colors flex items-center justify-center gap-2 text-sm shadow-sm"
-                  >
-                    <Edit3 className="w-4 h-4 text-[#1E4DB7]" /> Edit Speaking Test
-                  </Link>
-                )}
-
-                {test.skill === 'Speaking' ? (
-                  <button 
-                    type="button"
-                    onClick={() => {
-                      setCandidateName(user?.displayName || '');
-                      setSpeakingModeModalTest(test);
-                    }}
-                    className="w-full py-3 bg-[#1E4DB7] hover:bg-blue-800 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-blue-900/10"
-                  >
-                    Start Test <ArrowRight className="w-4 h-4" />
-                  </button>
-                ) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 53, 57, 61, 65, 69, 73, 77, 81, 'IELTS-READING-JAN2026-001'].includes(test.id) ? (
-                  <Link 
-                    to={`/test/${test.skill.toLowerCase()}/${test.id}`}
-                    className="w-full py-3 bg-[#1E4DB7] text-white font-bold rounded-xl hover:bg-blue-800 transition-colors flex items-center justify-center gap-2"
-                  >
-                    Start Test <ArrowRight className="w-4 h-4" />
-                  </Link>
-                ) : test.externalLink && test.externalLink !== '#' ? (
-                  <Link 
-                    to={`/test/embed?src=${encodeURIComponent(test.externalLink)}`}
-                    className="w-full py-3 bg-[#1E4DB7] text-white font-bold rounded-xl hover:bg-blue-800 transition-colors flex items-center justify-center gap-2"
-                  >
-                    Start Test <ArrowRight className="w-4 h-4" />
-                  </Link>
-                ) : (
-                  <button 
-                    disabled
-                    className="w-full py-3 bg-slate-200 text-slate-500 font-bold rounded-xl cursor-not-allowed flex items-center justify-center gap-2"
-                  >
-                    Coming Soon
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
+            </article>
+          );
+        })}
       </div>
       
       {filteredTests.length === 0 && (
