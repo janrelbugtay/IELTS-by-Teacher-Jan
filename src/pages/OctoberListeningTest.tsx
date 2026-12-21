@@ -114,6 +114,46 @@ const CustomStyles = () => (
 );
 
 export const OCTOBER_LISTENING_ANSWER_KEY: Record<number, string> = {
+  1: '49.99',
+  2: 'gloves',
+  3: 'Battenburg',
+  4: 'Green Bay',
+  5: 'air conditioning',
+  6: '52.20',
+  7: 'heavy',
+  8: 'brakes',
+  9: 'lock',
+  10: 'licence / license',
+  11: 'B',
+  12: 'B',
+  13: 'A',
+  14: 'B',
+  15: 'C',
+  16: 'F',
+  17: 'C',
+  18: 'G',
+  19: 'E',
+  20: 'A',
+  21: 'A',
+  22: 'C',
+  23: 'B',
+  24: 'C',
+  25: 'A',
+  26: 'F',
+  27: 'B',
+  28: 'D',
+  29: 'G',
+  30: 'E',
+  31: 'Asia',
+  32: 'faster',
+  33: 'steering',
+  34: 'bark',
+  35: 'songs',
+  36: 'waves',
+  37: 'birds',
+  38: 'colour / color',
+  39: 'instruments',
+  40: 'language / languages',
 };
 
 
@@ -870,16 +910,586 @@ export function OctoberListeningTest({ submissionId }: { submissionId?: string }
 
 
 <div className={`bg-white p-10 border border-gray-300 shadow-sm text-[16px] leading-[1.8] ${currentPartIndex === 1 ? 'block' : 'hidden'}`}>
-    <h2 className="text-xl font-bold mb-4">Part 1 Placeholder</h2>
+    <div className="mb-3 font-bold text-[18px] text-gray-900">Questions 1–10</div>
+    <div className="mb-2 italic text-[15px] text-gray-800">Complete the notes below.</div>
+    <div className="mb-6 italic text-[15px] text-gray-800">
+      Write <span className="font-bold not-italic uppercase">NO MORE THAN TWO WORDS AND / OR A NUMBER</span> for each answer.
+    </div>
+
+    <div className="overflow-x-auto mb-8">
+      <table className="w-full border-collapse border border-gray-400 text-left">
+        <thead>
+          <tr className="bg-[#c5c7d6] text-gray-900">
+            <th colSpan={3} className="border border-gray-400 px-4 py-2.5 text-center font-bold text-[17px]">
+              Island Transport
+            </th>
+          </tr>
+          <tr className="bg-[#c5c7d6] text-gray-900">
+            <th className="border border-gray-400 px-4 py-2 text-center font-bold w-[20%]">Vehicles</th>
+            <th className="border border-gray-400 px-4 py-2 text-center font-bold w-[26%]">Cost</th>
+            <th className="border border-gray-400 px-4 py-2 text-center font-bold w-[54%]">Comments</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="align-top">
+            <td className="border border-gray-400 px-4 py-3 italic">
+              <div>Example</div>
+              <div>Motor scooter</div>
+            </td>
+            <td className="border border-gray-400 px-4 py-3">
+              <span className="font-bold mr-1">1</span>$
+              <input
+                type="text"
+                placeholder="1"
+                className={`ielts-input ${theme.inputBg} ${answers[1] ? 'active-state' : ''}`}
+                value={answers[1] || ''}
+                onChange={(e) => handleAnswerChange(1, e.target.value)}
+                disabled={isSubmitted}
+              />
+              per day
+            </td>
+            <td className="border border-gray-400 px-4 py-3">
+              <ul className="list-disc pl-5 space-y-2">
+                <li>fun to ride</li>
+                <li>
+                  they provide helmets and <span className="font-bold">2</span>
+                  <input
+                    type="text"
+                    placeholder="2"
+                    className={`ielts-input ${theme.inputBg} ${answers[2] ? 'active-state' : ''}`}
+                    value={answers[2] || ''}
+                    onChange={(e) => handleAnswerChange(2, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                </li>
+                <li>
+                  don't ride on <span className="font-bold">3</span>
+                  <input
+                    type="text"
+                    placeholder="3"
+                    className={`ielts-input ${theme.inputBg} ${answers[3] ? 'active-state' : ''}`}
+                    value={answers[3] || ''}
+                    onChange={(e) => handleAnswerChange(3, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                  Road
+                </li>
+              </ul>
+            </td>
+          </tr>
+          <tr className="align-top">
+            <td className="border border-gray-400 px-4 py-3 font-bold">Economy car</td>
+            <td className="border border-gray-400 px-4 py-3">$87.80 per day</td>
+            <td className="border border-gray-400 px-4 py-3">
+              <ul className="list-disc pl-5 space-y-2">
+                <li>four doors, five passengers</li>
+                <li>
+                  can drive on all the roads and to <span className="font-bold">4</span>
+                  <input
+                    type="text"
+                    placeholder="4"
+                    className={`ielts-input ${theme.inputBg} ${answers[4] ? 'active-state' : ''}`}
+                    value={answers[4] || ''}
+                    onChange={(e) => handleAnswerChange(4, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                  for a swim
+                </li>
+                <li>
+                  no <span className="font-bold">5</span>
+                  <input
+                    type="text"
+                    placeholder="5"
+                    className={`ielts-input ${theme.inputBg} ${answers[5] ? 'active-state' : ''}`}
+                    value={answers[5] || ''}
+                    onChange={(e) => handleAnswerChange(5, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                  in the Economy car
+                </li>
+              </ul>
+            </td>
+          </tr>
+          <tr className="align-top">
+            <td className="border border-gray-400 px-4 py-3 font-bold">E-Bike</td>
+            <td className="border border-gray-400 px-4 py-3">
+              <span className="font-bold mr-1">6</span>$
+              <input
+                type="text"
+                placeholder="6"
+                className={`ielts-input ${theme.inputBg} ${answers[6] ? 'active-state' : ''}`}
+                value={answers[6] || ''}
+                onChange={(e) => handleAnswerChange(6, e.target.value)}
+                disabled={isSubmitted}
+              />
+              per day
+            </td>
+            <td className="border border-gray-400 px-4 py-3">
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  battery is not very <span className="font-bold">7</span>
+                  <input
+                    type="text"
+                    placeholder="7"
+                    className={`ielts-input ${theme.inputBg} ${answers[7] ? 'active-state' : ''}`}
+                    value={answers[7] || ''}
+                    onChange={(e) => handleAnswerChange(7, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                </li>
+                <li>
+                  a quality bike with two good <span className="font-bold">8</span>
+                  <input
+                    type="text"
+                    placeholder="8"
+                    className={`ielts-input ${theme.inputBg} ${answers[8] ? 'active-state' : ''}`}
+                    value={answers[8] || ''}
+                    onChange={(e) => handleAnswerChange(8, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                </li>
+                <li>
+                  a map and <span className="font-bold">9</span>
+                  <input
+                    type="text"
+                    placeholder="9"
+                    className={`ielts-input ${theme.inputBg} ${answers[9] ? 'active-state' : ''}`}
+                    value={answers[9] || ''}
+                    onChange={(e) => handleAnswerChange(9, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                  are provided
+                </li>
+                <li>
+                  no <span className="font-bold">10</span>
+                  <input
+                    type="text"
+                    placeholder="10"
+                    className={`ielts-input ${theme.inputBg} ${answers[10] ? 'active-state' : ''}`}
+                    value={answers[10] || ''}
+                    onChange={(e) => handleAnswerChange(10, e.target.value)}
+                    disabled={isSubmitted}
+                  />
+                  is needed
+                </li>
+              </ul>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 </div>
+
 <div className={`bg-white p-10 border border-gray-300 shadow-sm text-[16px] leading-[1.8] ${currentPartIndex === 2 ? 'block' : 'hidden'}`}>
-    <h2 className="text-xl font-bold mb-4">Part 2 Placeholder</h2>
+    <div className="mb-2 font-bold text-[18px] text-gray-900">Questions 11–15</div>
+    <div className="mb-4 italic text-[15px] text-gray-800">
+      Choose the correct letter, <span className="font-bold">A</span>, <span className="font-bold">B</span> or <span className="font-bold">C</span>.
+    </div>
+    <h3 className="text-center font-bold text-[19px] mb-6 text-gray-900">The Community Garden</h3>
+
+    {[
+      {
+        num: 11,
+        q: "What was recently discovered at this site?",
+        options: [
+          "a written text about the area",
+          "various tools used for farming",
+          "some drawings showing the garden",
+        ],
+      },
+      {
+        num: 12,
+        q: "This location is good for gardening because",
+        options: [
+          "the weather is warm.",
+          "there is enough water.",
+          "it is protected from the wind.",
+        ],
+      },
+      {
+        num: 13,
+        q: "In 1860, what was built on this site?",
+        options: [
+          "a medical centre",
+          "a type of factory",
+          "a base for soldiers",
+        ],
+      },
+      {
+        num: 14,
+        q: "Today, the fruit and vegetables from the gardens",
+        options: [
+          "are sold to businesses in the area.",
+          "are given to certain local people.",
+          "are used by those who work in the garden.",
+        ],
+      },
+      {
+        num: 15,
+        q: "The local college now uses the gardens",
+        options: [
+          "as a location for scientific research.",
+          "for educating the wider community.",
+          "to teach its students gardening skills.",
+        ],
+      },
+    ].map((q) => (
+      <div key={q.num} className="mb-6">
+        <div className="flex gap-4 mb-3">
+          <span className="font-bold text-[16px]">{q.num}</span>
+          <span>{q.q}</span>
+        </div>
+        <div className="pl-8 space-y-3">
+          {q.options.map((opt, i) => {
+            const letter = String.fromCharCode(65 + i);
+            return (
+              <label key={i} className={`mcq-label ${answers[q.num] === letter ? 'selected' : ''}`}>
+                <input
+                  type="radio"
+                  name={`q${q.num}`}
+                  className="mcq-radio"
+                  checked={answers[q.num] === letter}
+                  onChange={() => handleAnswerChange(q.num, letter)}
+                  disabled={isSubmitted}
+                />
+                <span className="font-bold mr-2">{letter}</span>
+                <span>{opt}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    ))}
+
+    <div className="mt-10 pt-8 border-t border-gray-200">
+      <div className="mb-2 font-bold text-[18px] text-gray-900">Questions 16–20</div>
+      <div className="mb-2 italic text-[15px] text-gray-800">Label the map below.</div>
+      <div className="mb-6 italic text-[15px] text-gray-800">
+        Write the correct letter, <span className="font-bold">A–H</span>, next to <span className="font-bold">Questions 16–20</span>.
+      </div>
+
+      <div className="w-full max-w-[660px] mx-auto mb-8 overflow-hidden border border-gray-300 rounded bg-white">
+        <img
+          src="/assets/aistudio/image_0dbdfff5.png"
+          alt="The Community Garden Map"
+          className="w-full h-auto block -mt-[13.5%] -mb-[28%]"
+        />
+      </div>
+
+      <div className="space-y-4 mb-4 max-w-md">
+        {[
+          { num: 16, text: "worm farms" },
+          { num: 17, text: "seed store" },
+          { num: 18, text: "machinery shed" },
+          { num: 19, text: "compost heaps" },
+          { num: 20, text: "drying room" },
+        ].map((q) => (
+          <div key={q.num} className="flex items-center gap-4">
+            <span className="font-bold w-6">{q.num}</span>
+            <span className="w-44">{q.text}</span>
+            <input
+              type="text"
+              placeholder={q.num.toString()}
+              className={`ielts-input w-12 ${theme.inputBg} ${answers[q.num] ? 'active-state' : ''}`}
+              value={answers[q.num] || ''}
+              onChange={(e) => handleAnswerChange(q.num, e.target.value.toUpperCase().slice(0, 1))}
+              disabled={isSubmitted}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
 </div>
+
 <div className={`bg-white p-10 border border-gray-300 shadow-sm text-[16px] leading-[1.8] ${currentPartIndex === 3 ? 'block' : 'hidden'}`}>
-    <h2 className="text-xl font-bold mb-4">Part 3 Placeholder</h2>
+    <div className="mb-2 font-bold text-[18px] text-gray-900">Questions 21–25</div>
+    <div className="mb-4 italic text-[15px] text-gray-800">
+      Write the correct letter, <span className="font-bold">A</span>, <span className="font-bold">B</span> or <span className="font-bold">C</span>, next to <span className="font-bold">Questions 21–25</span>.
+    </div>
+    <h3 className="text-center font-bold text-[19px] mb-6 text-gray-900">The Benefits of Playing Video Games</h3>
+
+    {[
+      {
+        num: 21,
+        q: "According to Alya and Jason, Dr Franklin showed that video games have",
+        options: [
+          "been used in therapy for a long time.",
+          "only a limited number of uses in therapy.",
+          "been accepted by most doctors working in therapy.",
+        ],
+      },
+      {
+        num: 22,
+        q: "According to the students, what is the biggest advantage of games in therapy?",
+        options: [
+          "Some injuries occur less frequently.",
+          "Costs are lower than other treatments.",
+          "Patients work harder at their recovery.",
+        ],
+      },
+      {
+        num: 23,
+        q: "When discussing the Singapore study, the students disagree about",
+        options: [
+          "the purpose of the research.",
+          "the methodology used in the research.",
+          "the conclusions reached by the researchers.",
+        ],
+      },
+      {
+        num: 24,
+        q: "What impresses the students about the anxiety research?",
+        options: [
+          "the variety of games that were used",
+          "results were confirmed in another study",
+          "both patients and their families benefitted",
+        ],
+      },
+      {
+        num: 25,
+        q: "The students agree that the Rhode Island research",
+        options: [
+          "provided reliable evidence.",
+          "has received widespread publicity.",
+          "has been criticised by some academics.",
+        ],
+      },
+    ].map((q) => (
+      <div key={q.num} className="mb-6">
+        <div className="flex gap-4 mb-3">
+          <span className="font-bold text-[16px]">{q.num}</span>
+          <span>{q.q}</span>
+        </div>
+        <div className="pl-8 space-y-3">
+          {q.options.map((opt, i) => {
+            const letter = String.fromCharCode(65 + i);
+            return (
+              <label key={i} className={`mcq-label ${answers[q.num] === letter ? 'selected' : ''}`}>
+                <input
+                  type="radio"
+                  name={`q${q.num}`}
+                  className="mcq-radio"
+                  checked={answers[q.num] === letter}
+                  onChange={() => handleAnswerChange(q.num, letter)}
+                  disabled={isSubmitted}
+                />
+                <span className="font-bold mr-2">{letter}</span>
+                <span>{opt}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    ))}
+
+    <div className="mt-10 pt-8 border-t border-gray-200">
+      <div className="mb-2 font-bold text-[18px] text-gray-900">Questions 26–30</div>
+      <div className="mb-2 italic text-[15px] text-gray-800">
+        What opinion do the students express about each research study?
+      </div>
+      <div className="mb-6 italic text-[15px] text-gray-800">
+        Choose FIVE answers from the box and write the correct letter, <span className="font-bold">A–G</span>, next to <span className="font-bold">Questions 26–30</span>.
+      </div>
+
+      <div className="border border-black p-5 mb-8 max-w-lg mx-auto">
+        <h4 className="font-bold text-center text-[17px] mb-4">Opinions</h4>
+        <ul className="space-y-2">
+          <li><span className="font-bold mr-4">A</span>the finding may disappoint some businesses</li>
+          <li><span className="font-bold mr-4">B</span>the finding contradicts other research</li>
+          <li><span className="font-bold mr-4">C</span>the finding is relevant in particular countries</li>
+          <li><span className="font-bold mr-4">D</span>the finding is not believable</li>
+          <li><span className="font-bold mr-4">E</span>the finding is supported by various studies</li>
+          <li><span className="font-bold mr-4">F</span>the finding is not a surprise</li>
+          <li><span className="font-bold mr-4">G</span>the finding will become increasingly important</li>
+        </ul>
+      </div>
+
+      <div className="space-y-4 mb-4 max-w-md">
+        {[
+          { num: 26, text: "surgeon study" },
+          { num: 27, text: "vision study" },
+          { num: 28, text: "sport study" },
+          { num: 29, text: "ageing study" },
+          { num: 30, text: "career study" },
+        ].map((q) => (
+          <div key={q.num} className="flex items-center gap-4">
+            <span className="font-bold w-6">{q.num}</span>
+            <span className="w-40">{q.text}</span>
+            <input
+              type="text"
+              placeholder={q.num.toString()}
+              className={`ielts-input w-12 ${theme.inputBg} ${answers[q.num] ? 'active-state' : ''}`}
+              value={answers[q.num] || ''}
+              onChange={(e) => handleAnswerChange(q.num, e.target.value.toUpperCase().slice(0, 1))}
+              disabled={isSubmitted}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
 </div>
+
 <div className={`bg-white p-10 border border-gray-300 shadow-sm text-[16px] leading-[1.8] ${currentPartIndex === 4 ? 'block' : 'hidden'}`}>
-    <h2 className="text-xl font-bold mb-4">Part 4 Placeholder</h2>
+    <div className="mb-2 font-bold text-[18px] text-gray-900">Questions 31–40</div>
+    <div className="mb-2 italic text-[15px] text-gray-800">Complete the notes below.</div>
+    <div className="mb-6 italic text-[15px] text-gray-800">
+      Write <span className="font-bold uppercase">ONE WORD ONLY</span> for each answer.
+    </div>
+
+    <div className="border border-gray-700 mb-8">
+      <div className="border-b border-gray-700 py-4 px-6 text-center font-bold text-[20px] text-gray-900">
+        Traditional Polynesian Navigation
+      </div>
+      <div className="p-6 space-y-5">
+        <div>
+          <div className="font-bold text-[17px] mb-2">Introduction</div>
+          <ul className="list-disc pl-6 space-y-2">
+            <li>the islands of Polynesia are in the Pacific Ocean</li>
+            <li>
+              the Polynesian peoples originally migrated from <span className="font-bold">31</span>
+              <input
+                type="text"
+                placeholder="31"
+                className={`ielts-input ${theme.inputBg} ${answers[31] ? 'active-state' : ''}`}
+                value={answers[31] || ''}
+                onChange={(e) => handleAnswerChange(31, e.target.value)}
+                disabled={isSubmitted}
+              />
+              to the Pacific islands
+            </li>
+            <li>
+              European explorers were impressed that Polynesian canoes were <span className="font-bold">32</span>
+              <input
+                type="text"
+                placeholder="32"
+                className={`ielts-input ${theme.inputBg} ${answers[32] ? 'active-state' : ''}`}
+                value={answers[32] || ''}
+                onChange={(e) => handleAnswerChange(32, e.target.value)}
+                disabled={isSubmitted}
+              />
+              than European ships
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-bold text-[17px] mb-2">Equipment on ocean-going canoes</div>
+          <ul className="list-disc pl-6 space-y-2">
+            <li>
+              paddles were used for <span className="font-bold">33</span>
+              <input
+                type="text"
+                placeholder="33"
+                className={`ielts-input ${theme.inputBg} ${answers[33] ? 'active-state' : ''}`}
+                value={answers[33] || ''}
+                onChange={(e) => handleAnswerChange(33, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+            <li>sails were made from the pandanus plant</li>
+            <li>
+              warm clothes were made from the <span className="font-bold">34</span>
+              <input
+                type="text"
+                placeholder="34"
+                className={`ielts-input ${theme.inputBg} ${answers[34] ? 'active-state' : ''}`}
+                value={answers[34] || ''}
+                onChange={(e) => handleAnswerChange(34, e.target.value)}
+                disabled={isSubmitted}
+              />
+              of the paper mulberry tree
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-bold text-[17px] mb-2">How Polynesians navigated at sea</div>
+          <ul className="list-disc pl-6 space-y-2">
+            <li>they did not have the magnetic compass</li>
+            <li>
+              they remembered where stars rose and set by making up detailed <span className="font-bold">35</span>
+              <input
+                type="text"
+                placeholder="35"
+                className={`ielts-input ${theme.inputBg} ${answers[35] ? 'active-state' : ''}`}
+                value={answers[35] || ''}
+                onChange={(e) => handleAnswerChange(35, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+            <li>
+              when it was cloudy, they found the direction by using <span className="font-bold">36</span>
+              <input
+                type="text"
+                placeholder="36"
+                className={`ielts-input ${theme.inputBg} ${answers[36] ? 'active-state' : ''}`}
+                value={answers[36] || ''}
+                onChange={(e) => handleAnswerChange(36, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-bold text-[17px] mb-2">Finding new islands</div>
+          <ul className="list-disc pl-6 space-y-2">
+            <li>
+              they could identify certain <span className="font-bold">37</span>
+              <input
+                type="text"
+                placeholder="37"
+                className={`ielts-input ${theme.inputBg} ${answers[37] ? 'active-state' : ''}`}
+                value={answers[37] || ''}
+                onChange={(e) => handleAnswerChange(37, e.target.value)}
+                disabled={isSubmitted}
+              />
+              that only live near land
+            </li>
+            <li>
+              close to land, they could read changes in the sea's <span className="font-bold">38</span>
+              <input
+                type="text"
+                placeholder="38"
+                className={`ielts-input ${theme.inputBg} ${answers[38] ? 'active-state' : ''}`}
+                value={answers[38] || ''}
+                onChange={(e) => handleAnswerChange(38, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-bold text-[17px] mb-2">Recent history</div>
+          <ul className="list-disc pl-6 space-y-2">
+            <li>
+              in 1976 the canoe <i>Hokule'a</i> sailed from Hawaii to Tahiti without <span className="font-bold">39</span>
+              <input
+                type="text"
+                placeholder="39"
+                className={`ielts-input ${theme.inputBg} ${answers[39] ? 'active-state' : ''}`}
+                value={answers[39] || ''}
+                onChange={(e) => handleAnswerChange(39, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+            <li>now replica traditional canoes have sailed across the Pacific and around the world</li>
+            <li>
+              as well as sailing, these voyages have created fresh interest in Polynesian culture, music and <span className="font-bold">40</span>
+              <input
+                type="text"
+                placeholder="40"
+                className={`ielts-input ${theme.inputBg} ${answers[40] ? 'active-state' : ''}`}
+                value={answers[40] || ''}
+                onChange={(e) => handleAnswerChange(40, e.target.value)}
+                disabled={isSubmitted}
+              />
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
 </div>
           </div>
       </div>
