@@ -40,6 +40,8 @@ import {
 } from '../utils/eraverseQuestsAndLife';
 import { DORM_THEME_PALETTES, SkyPresetMode } from '../utils/eraverseWorldUpgrades';
 import { LivePeerSummary } from '../utils/eraverseMultiplayer';
+import { useSyncedHamsterQuestions } from '../lib/useHamsterQuestionSync';
+import { normalizeCourseLevel } from '../data/eraGamesCourseDecks';
 
 export interface MinimapLandmark {
   id: string;
@@ -608,7 +610,39 @@ export const ClassroomSprintModal: React.FC<ClassroomSprintModalProps> = ({
   onClose,
   onCompleteSprint
 }) => {
-  const questions = pickSprintQuestions(courseLevel, dateKey, 3);
+  const normalizedLevel = normalizeCourseLevel(courseLevel);
+  const { questions: syncedQuestions } = useSyncedHamsterQuestions(normalizedLevel);
+  const questions = React.useMemo(() => {
+    const base = pickSprintQuestions(courseLevel, dateKey, 3);
+    if (syncedQuestions.length === 0) return base;
+    // Rotate live hamsterenglish.online questions deterministically by dateKey so every day feels fresh
+    let hash = 0;
+    for (let i = 0; i < dateKey.length; i++) {
+      hash = (hash * 31 + dateKey.charCodeAt(i)) | 0;
+    }
+    const start = Math.abs(hash) % syncedQuestions.length;
+    const pickedLive = [];
+    for (let i = 0; i < Math.min(2, syncedQuestions.length); i++) {
+      const item = syncedQuestions[(start + i) % syncedQuestions.length];
+      pickedLive.push({
+        id: item.id,
+        prompt: item.prompt,
+        options: item.options,
+        correctIndex: item.correctIndex,
+        explanation: `Synced from ${item.sourceTitle}.`
+      });
+    }
+    const combined = [...pickedLive, ...base];
+    const seen = new Set<string>();
+    return combined
+      .filter((q) => {
+        const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 3);
+  }, [courseLevel, dateKey, syncedQuestions]);
   const [idx, setIdx] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);

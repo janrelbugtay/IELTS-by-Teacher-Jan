@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Fish,
   GraduationCap,
+  RefreshCw,
   ShoppingBag,
   X,
   XCircle
@@ -13,12 +14,10 @@ import {
   playGameSfx
 } from '../data/eraGamesCourseDecks';
 import {
-  adaptGameForBubbleIsland,
-  extractCambridgeCourse,
-  fetchLiveHamsterCommunityGames,
   resolveCanonicalEslCourse,
   sanitizeTextQuizQuestion
 } from '../lib/hamsterSync';
+import { useSyncedHamsterQuestions } from '../lib/useHamsterQuestionSync';
 import type { EslCourseLevel, GameQuestion as GameQuestionItem } from '../types';
 import {
   type FishingZoneId
@@ -1380,10 +1379,6 @@ interface EraFishingClubModalProps {
   onGoToFishMarket?: () => void;
 }
 
-// Module-level cache so live community questions never reload or flicker on modal reopen
-let cachedCommunityQuestionsByCourse: Record<string, GameQuestionItem[]> | null = null;
-let inflightCommunityQuestionsPromise: Promise<Record<string, GameQuestionItem[]>> | null = null;
-
 function buildBaseCourseQuestions(course: EslCourseLevel): GameQuestionItem[] {
   const curated = CURATED_FISHING_QUESTIONS[course] || [];
   const nativeDecks = NATIVE_COURSE_DECKS.filter((d) => d.course === course);
@@ -1418,53 +1413,6 @@ function buildBaseCourseQuestions(course: EslCourseLevel): GameQuestionItem[] {
   return shuffled;
 }
 
-function loadCommunityQuestionsCached(): Promise<Record<string, GameQuestionItem[]>> {
-  if (cachedCommunityQuestionsByCourse) {
-    return Promise.resolve(cachedCommunityQuestionsByCourse);
-  }
-  if (!inflightCommunityQuestionsPromise) {
-    inflightCommunityQuestionsPromise = fetchLiveHamsterCommunityGames()
-      .then((res) => {
-        const games = Array.isArray(res) ? res : res?.games || [];
-        const grouped: Record<string, GameQuestionItem[]> = {};
-        for (const g of games) {
-          const cam = extractCambridgeCourse(g);
-          if (!cam) continue;
-          const adapted = adaptGameForBubbleIsland(g);
-          if (adapted.questions && adapted.questions.length > 0) {
-            const targetLevels: EslCourseLevel[] =
-              cam === 'Starters' ? ['Pre-Starter', 'Starter'] : [cam as EslCourseLevel];
-            targetLevels.forEach((lvl) => {
-              if (!grouped[lvl]) grouped[lvl] = [];
-              adapted.questions.forEach((q, idx) => {
-                const clean = sanitizeTextQuizQuestion({
-                  text: q.text,
-                  options: q.options,
-                  answerIndex: q.answerIndex
-                });
-                if (clean) {
-                  grouped[lvl].push({
-                    id: `live-${g.id}-${idx}`,
-                    prompt: clean.prompt,
-                    options: clean.options,
-                    correctIndex: clean.correctIndex
-                  });
-                }
-              });
-            });
-          }
-        }
-        cachedCommunityQuestionsByCourse = grouped;
-        return grouped;
-      })
-      .catch(() => {
-        inflightCommunityQuestionsPromise = null;
-        return {};
-      });
-  }
-  return inflightCommunityQuestionsPromise;
-}
-
 export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   isOpen,
   onClose,
@@ -1497,6 +1445,12 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   );
   const isBagFull = realFishInBag.length >= bagTier.capacity;
 
+  const {
+    questions: syncedHamsterQuestions,
+    isSyncing: isSyncingExtraQuestions,
+    refreshNow: refreshHamsterQuestions
+  } = useSyncedHamsterQuestions(activeCourse);
+
   const [activeTab, setActiveTab] = useState<'quiz' | 'market'>(initialTab);
   const [questionQueue, setQuestionQueue] = useState<GameQuestionItem[]>(() =>
     buildBaseCourseQuestions(activeCourse)
@@ -1504,7 +1458,6 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const [questionIndex, setQuestionIndex] = useState<number>(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<boolean>(false);
-  const [isSyncingExtraQuestions, setIsSyncingExtraQuestions] = useState<boolean>(false);
   const [advanceProgressPct, setAdvanceProgressPct] = useState<number>(0);
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const advanceRafRef = useRef<number | null>(null);
@@ -1537,53 +1490,31 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
     setAdvanceProgressPct(0);
     setQuestionIndex(0);
     const base = buildBaseCourseQuestions(activeCourse);
-    const cachedLive = cachedCommunityQuestionsByCourse?.[activeCourse] || [];
-    if (cachedLive.length > 0) {
-      const seen = new Set(base.map((q) => q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '')));
-      const extras = cachedLive.filter((q) => {
-        const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      setQuestionQueue([...base, ...extras]);
-    } else {
-      setQuestionQueue(base);
-    }
+    setQuestionQueue(base);
   }, [activeCourse]);
 
-  // Load extra live EraGames questions in the background & strictly APPEND to the tail (never jumps the active question!)
+  // Automatically sync live hamsterenglish.online questions and strictly APPEND to the tail
+  // so the student's active question NEVER jumps while answering!
   useEffect(() => {
-    if (!isOpen) return;
-    if (cachedCommunityQuestionsByCourse) return;
-    let mounted = true;
-    setIsSyncingExtraQuestions(true);
-    loadCommunityQuestionsCached()
-      .then((grouped) => {
-        if (!mounted) return;
-        const liveQs = grouped[activeCourse] || [];
-        if (liveQs.length > 0) {
-          setQuestionQueue((prev) => {
-            const seen = new Set(prev.map((q) => q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '')));
-            const additions: GameQuestionItem[] = [];
-            for (const q of liveQs) {
-              const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
-              if (!key || seen.has(key)) continue;
-              if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
-              seen.add(key);
-              additions.push(q);
-            }
-            return additions.length > 0 ? [...prev, ...additions] : prev;
-          });
-        }
-      })
-      .finally(() => {
-        if (mounted) setIsSyncingExtraQuestions(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [isOpen, activeCourse]);
+    if (syncedHamsterQuestions.length === 0) return;
+    setQuestionQueue((prev) => {
+      const seen = new Set(prev.map((q) => q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '')));
+      const additions: GameQuestionItem[] = [];
+      for (const q of syncedHamsterQuestions) {
+        const key = q.prompt.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!key || seen.has(key)) continue;
+        if (q.correctIndex < 0 || q.correctIndex >= q.options.length) continue;
+        seen.add(key);
+        additions.push({
+          id: q.id,
+          prompt: q.prompt,
+          options: q.options,
+          correctIndex: q.correctIndex
+        });
+      }
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+  }, [syncedHamsterQuestions]);
 
   const currentQuestion = useMemo<GameQuestionItem | null>(() => {
     if (questionQueue.length === 0) return null;
@@ -1657,35 +1588,73 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
   const exactDisplayNum = (questionIndex % Math.max(1, questionQueue.length)) + 1;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border-2 border-sky-200 overflow-hidden">
-        {/* Clean Ocean-Teal Header */}
-        <div className="bg-gradient-to-r from-sky-700 via-teal-700 to-cyan-700 px-4 sm:px-5 py-3.5 text-white flex items-center justify-between gap-2 shrink-0 border-b border-cyan-300/30">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-              <Fish className="w-5 h-5 text-cyan-100" />
+    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4">
+      <div className="bg-white rounded-2xl sm:rounded-3xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-sky-200/90 overflow-hidden">
+        {/* Clean Ocean-Teal Header — Zero Overlap on Mobile & Desktop */}
+        <div className="bg-gradient-to-r from-sky-700 via-teal-700 to-cyan-700 px-3.5 sm:px-5 pt-3 pb-2.5 sm:py-3.5 text-white shrink-0 border-b border-cyan-300/30 space-y-2.5 sm:space-y-0">
+          <div className="flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+              <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                <Fish className="w-5 h-5 text-cyan-100" />
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0 overflow-hidden">
+                <h2 className="text-base sm:text-lg font-black tracking-tight leading-tight truncate">
+                  Fishing
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-extrabold text-cyan-100 leading-tight truncate">
+                  <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span className="truncate">{activeCourse}</span>
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-base sm:text-lg font-black tracking-tight whitespace-nowrap">
-                Fishing
-              </h2>
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-cyan-100 whitespace-nowrap">
-                <GraduationCap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>{activeCourse}</span>
-              </span>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Desktop inline stats */}
+              <div className="hidden sm:flex items-center gap-1.5">
+                <div className="bg-white/15 border border-white/25 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
+                  <span>🪱</span>
+                  <span>{baitCount}</span>
+                </div>
+                <div
+                  className={`rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap border ${
+                    isBagFull
+                      ? 'bg-amber-400 text-slate-950 border-amber-200'
+                      : 'bg-white/15 text-white border-white/25'
+                  }`}
+                >
+                  <span>🎒</span>
+                  <span>
+                    {realFishInBag.length}/{bagTier.capacity}
+                  </span>
+                </div>
+                <div className="bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
+                  <span>💵</span>
+                  <span>{formattedDollars}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="bg-white/15 border border-white/25 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
+          {/* Mobile-only clean 3-column stat bar (prevents any collision with title or Close button) */}
+          <div className="grid grid-cols-3 gap-1.5 sm:hidden">
+            <div className="bg-white/15 border border-white/20 rounded-xl px-2 py-1.5 flex items-center justify-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
               <span>🪱</span>
               <span>{baitCount}</span>
             </div>
             <div
-              className={`rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap border ${
+              className={`rounded-xl px-2 py-1.5 flex items-center justify-center gap-1 text-xs font-black tabular-nums whitespace-nowrap border ${
                 isBagFull
                   ? 'bg-amber-400 text-slate-950 border-amber-200'
-                  : 'bg-white/15 text-white border-white/25'
+                  : 'bg-white/15 text-white border-white/20'
               }`}
             >
               <span>🎒</span>
@@ -1693,64 +1662,67 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                 {realFishInBag.length}/{bagTier.capacity}
               </span>
             </div>
-            <div className="bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 rounded-xl px-2.5 py-1 flex items-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
+            <div className="bg-emerald-400/20 border border-emerald-300/35 text-emerald-100 rounded-xl px-2 py-1.5 flex items-center justify-center gap-1 text-xs font-black tabular-nums whitespace-nowrap">
               <span>💵</span>
               <span>{formattedDollars}</span>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="px-4 sm:px-5 bg-sky-50/90 border-b border-sky-200/80 flex items-center gap-5 shrink-0">
+        {/* Navigation Tabs + Clean Auto-Sync Refresh Trigger */}
+        <div className="px-3.5 sm:px-5 bg-sky-50/95 border-b border-sky-200/80 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('quiz')}
+              className={`py-2.5 sm:py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'quiz'
+                  ? 'border-teal-600 text-teal-800'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>🪱 Get Bait</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('market')}
+              className={`py-2.5 sm:py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                activeTab === 'market'
+                  ? 'border-teal-600 text-teal-800'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>🎒 Fish Bag ({realFishInBag.length}/{bagTier.capacity})</span>
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setActiveTab('quiz')}
-            className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'quiz'
-                ? 'border-teal-600 text-teal-800'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+            onClick={() => void refreshHamsterQuestions()}
+            disabled={isSyncingExtraQuestions}
+            title="Sync latest questions from hamsterenglish.online"
+            className="p-1.5 rounded-lg text-teal-700 hover:bg-sky-100/90 transition-colors cursor-pointer shrink-0 disabled:opacity-60"
           >
-            <span>🪱 Get Bait</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('market')}
-            className={`py-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              activeTab === 'market'
-                ? 'border-teal-600 text-teal-800'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>🎒 Fish Bag ({realFishInBag.length}/{bagTier.capacity})</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingExtraQuestions ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto">
+        <div className="p-3.5 sm:p-6 overflow-y-auto flex-1 min-h-0">
           {activeTab === 'quiz' ? (
             <>
               {currentQuestion && (
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   {/* Clean Question Prompt Box with Exact Deck Progress */}
-                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border-2 border-sky-200/90 p-4 sm:p-5 shadow-xs overflow-hidden relative">
-                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-sky-700 mb-2">
-                      <span className="tabular-nums">
+                  <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-cyan-50/70 to-white border border-sky-200 p-3.5 sm:p-5 shadow-xs overflow-hidden relative">
+                    <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-extrabold text-sky-700 mb-2">
+                      <span className="tabular-nums truncate min-w-0">
                         {activeCourse} · Question {exactDisplayNum} of {questionQueue.length}
-                        {isSyncingExtraQuestions ? ' · Loading more…' : ''}
                       </span>
-                      <span className="text-amber-700">+1 Bait 🪱</span>
+                      <span className="text-amber-700 shrink-0 whitespace-nowrap">+1 Bait 🪱</span>
                     </div>
 
-                    <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
+                    <h3 className="text-base sm:text-lg font-black text-slate-900 leading-snug break-words">
                       {currentQuestion.prompt}
                     </h3>
 
@@ -1767,13 +1739,13 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                     )}
                   </div>
 
-                  {/* 2x2 Option Grid (Auto-advances cleanly on click) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Responsive Option Grid (Auto-advances cleanly on click) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                     {displayedOptions.map((opt, idx) => {
                       const letter = ['A', 'B', 'C', 'D'][idx] || 'A';
                       const isSelected = selectedOption === idx;
                       let btnStyle =
-                        'bg-white hover:bg-sky-50/90 text-slate-800 border-2 border-slate-200 hover:border-sky-400 shadow-xs hover:shadow-md';
+                        'bg-white hover:bg-sky-50/90 text-slate-800 border-2 border-slate-200/90 hover:border-sky-400 shadow-xs hover:shadow-md active:scale-[0.99]';
 
                       if (isAnswerSubmitted) {
                         if (opt.isCorrect) {
@@ -1793,10 +1765,10 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                           type="button"
                           disabled={isAnswerSubmitted}
                           onClick={() => handleSelectQuizAnswer(idx)}
-                          className={`p-3.5 sm:p-4 rounded-2xl text-left transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${btnStyle}`}
+                          className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl text-left transition-all flex items-center gap-2.5 sm:gap-3 cursor-pointer disabled:cursor-default min-w-0 ${btnStyle}`}
                         >
                           <span
-                            className={`w-8 h-8 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center shrink-0 transition-colors ${
+                            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl font-black text-xs sm:text-sm flex items-center justify-center shrink-0 transition-colors ${
                               isAnswerSubmitted && opt.isCorrect
                                 ? 'bg-emerald-600 text-white'
                                 : isAnswerSubmitted && isSelected && !opt.isCorrect
@@ -1806,7 +1778,7 @@ export const EraFishingClubModal: React.FC<EraFishingClubModalProps> = ({
                           >
                             {letter}
                           </span>
-                          <span className="font-bold text-sm sm:text-[15px] leading-snug">
+                          <span className="font-bold text-sm sm:text-[15px] leading-snug break-words min-w-0">
                             {opt.text}
                           </span>
                         </button>

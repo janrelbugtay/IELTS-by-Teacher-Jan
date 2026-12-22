@@ -52,12 +52,9 @@ import {
   normalizeCourseLevel
 } from '../data/eraGamesCourseDecks';
 import {
-  adaptGameForBubbleIsland,
-  extractCambridgeCourse,
-  fetchLiveHamsterCommunityGames,
-  resolveCanonicalEslCourse,
-  sanitizeTextQuizQuestion
+  resolveCanonicalEslCourse
 } from '../lib/hamsterSync';
+import { useAllSyncedHamsterQuestions } from '../lib/useHamsterQuestionSync';
 import type { EslCourseLevel } from '../types';
 
 const DOLLARS_PER_AI_HAMSTER_KO = 10;
@@ -766,10 +763,7 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     [studentCourse, studentCohort]
   );
   const [activeCourse, setActiveCourse] = useState<EslCourseLevel>(autoDetectedCourse);
-  const [communityQuestionsByCourse, setCommunityQuestionsByCourse] = useState<
-    Record<string, StadiumQuizQuestion[]>
-  >({});
-  const [communityLoaded, setCommunityLoaded] = useState(false);
+  const { byCourse: communityQuestionsByCourse } = useAllSyncedHamsterQuestions();
 
   useEffect(() => {
     setActiveCourse(autoDetectedCourse);
@@ -777,56 +771,6 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
     setQuizSelectedIdx(null);
     setQuizFeedback(null);
   }, [autoDetectedCourse]);
-
-  // Fetch live Community Games from hamsterSync & classify strictly by Cambridge / IELTS course
-  useEffect(() => {
-    if (!isOpen) return;
-    let mounted = true;
-    fetchLiveHamsterCommunityGames()
-      .then((res) => {
-        if (!mounted) return;
-        const games = Array.isArray(res) ? res : res?.games || [];
-        const grouped: Record<string, StadiumQuizQuestion[]> = {};
-        for (const g of games) {
-          const cam = extractCambridgeCourse(g);
-          if (!cam) continue;
-          const adapted = adaptGameForBubbleIsland(g);
-          if (adapted.questions && adapted.questions.length > 0) {
-            const targetLevels: EslCourseLevel[] =
-              cam === 'Starters' ? ['Pre-Starter', 'Starter'] : [cam as EslCourseLevel];
-            const gameTitle = String(g.title || `${cam} Community`).trim();
-            targetLevels.forEach((lvl) => {
-              if (!grouped[lvl]) grouped[lvl] = [];
-              adapted.questions.forEach((q, idx) => {
-                const clean = sanitizeTextQuizQuestion({
-                  text: q.text,
-                  options: q.options,
-                  answerIndex: q.answerIndex
-                });
-                if (clean) {
-                  grouped[lvl].push({
-                    id: `community-${g.id}-${idx}`,
-                    prompt: clean.prompt,
-                    options: clean.options,
-                    correctIndex: clean.correctIndex,
-                    sourceTitle: gameTitle,
-                    isCommunity: true
-                  });
-                }
-              });
-            });
-          }
-        }
-        setCommunityQuestionsByCourse(grouped);
-        setCommunityLoaded(true);
-      })
-      .catch(() => {
-        if (mounted) setCommunityLoaded(true);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [isOpen]);
 
   // Build deduplicated course-specific question pool: Live Community Games (for this course) + Native Course Decks + Curated fallback
   const courseQuestionPool = useMemo<StadiumQuizQuestion[]>(() => {
@@ -4234,7 +4178,6 @@ export const EraVerseMegaStadiumModal: React.FC<MegaStadiumModalProps> = ({
             <div className="flex items-center justify-between gap-2 mb-3 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-[11px]">
               <div className="text-slate-300 font-bold truncate">
                 Deck: <span className="text-amber-300 font-extrabold">{currentQuestion.sourceTitle}</span>
-                {!communityLoaded && <span className="text-sky-300 ml-1.5">(Syncing community...)</span>}
               </div>
               {isAdmin && (
                 <select
